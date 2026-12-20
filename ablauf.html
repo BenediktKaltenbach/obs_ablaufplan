@@ -62,6 +62,13 @@
   .warnung { margin: 2px 0 0 14px; font-size: 12px; color: #f0c674; }
   button.ok { padding: 0 6px; font-size: 11px; margin-left: 4px; }
   button.entfernen.scharf { border-color: var(--rot); color: #ffb3b0; }
+  .mk-chip { padding: 1px 7px; font-size: 11px; margin: 2px 3px 0 0; border-radius: 10px; }
+  .mk-chip.an { background: var(--gruen-bg); border-color: var(--gruen); color: #8ee6ab; }
+  .mk-chip.aus { background: var(--rot-bg); border-color: var(--rot); color: #ffb3b0; }
+  .mk-tab { width: 100%; border-collapse: collapse; margin-top: 6px; font-size: 12px; }
+  .mk-tab td { padding: 2px 3px; vertical-align: middle; }
+  .mk-tab input[type=text] { width: 100%; box-sizing: border-box; }
+  .mk-tab input[type=number], .mk-zahl { width: 52px; }
   details.hinweis summary { cursor: pointer; }
   .auswahl { margin: 6px 0 2px 14px; padding: 6px; border: 1px solid var(--rand); border-radius: 6px; }
   .auswahl input { min-width: 0; }
@@ -245,6 +252,59 @@ function beginnText(s) {
   return `<span class="marke">beginnt in ${dauer}</span>`;
 }
 
+// --- Mikrofone (Pult) ---
+let mkNeuName = "", mkNeuKanal = "";
+const mkZustand = k => !k.gelernt ? `<span class="marke" title="Noch nicht gelernt: „Lernen“ klicken und am Pult die ON-Taste drücken">nicht gelernt</span>`
+  : k.an === null ? `<span class="marke" title="Zustand unbekannt – kommt, sobald die ON-Taste einmal gedrückt oder geschaltet wurde">?</span>`
+  : `<span class="marke ${k.an ? "gruen" : "rot"}">${k.an ? "an" : "aus"}</span>`;
+
+function mikroJetzt(m) {
+  if (!m) return "";
+  const soll = m.kanaele.filter(k => k.soll !== null && k.soll !== undefined);
+  if (!soll.length) return "";
+  const offen = Object.fromEntries(m.ausstehend.map(a => [a.name, a.in_s]));
+  const teile = soll.map(k => {
+    const falsch = k.an !== null && k.gelernt && k.an !== k.soll && !(k.name in offen);
+    const zus = k.name in offen ? ` (aus in ${offen[k.name]} s)` : falsch ? " ⚠" : "";
+    return `<span class="marke ${falsch ? "gelb" : k.soll ? "gruen" : "rot"}">${esc(k.name)} ${k.soll ? "an" : "aus"}${zus}</span>`;
+  }).join(" ");
+  return `<div class="leise" style="margin-top:4px">Mikros${m.automatisch ? "" : " (von Hand)"}: ${teile}</div>`
+    + m.warnungen.map(w => `<div class="warnung">⚠ ${esc(w)}</div>`).join("");
+}
+
+function mikroBereich(s) {
+  const m = s.mikros;
+  if (!m) return "";
+  const kat = (key, name) => {
+    const z = m.kategorien[key] || { an: [], aus: [] };
+    const w = z.an.includes(name) ? "an" : z.aus.includes(name) ? "aus" : "";
+    return `<button class="klein mk-chip ${w}" data-aktion="mk_zuordnung" data-kategorie="${key}" data-name="${esc(name)}" data-wert="${w}"
+      title="Klicken: – → an → aus → –">${esc(name)} ${w || "–"}</button>`;
+  };
+  return `<details data-k="mikros"${offenDetails.has("mikros") ? " open" : ""}><summary>Mikrofone (Pult)${m.warnungen.length ? " ⚠" : ""}</summary>
+    <div class="leise" style="margin-top:6px">${m.verbunden ? "Pult verbunden: " + esc(m.port)
+      : "<span class='marke rot'>Pult nicht gefunden</span> USB-Kabel und am Pult MIDI/HOST (USB 1) prüfen – neuer Versuch alle 20 s"}</div>
+    <table class="mk-tab"><tr class="leise"><td>Name</td><td>Kanal</td><td>Zustand</td><td></td></tr>
+    ${m.kanaele.map(k => `<tr>
+      <td><input type="text" data-aktion="mk_name" data-alt="${esc(k.name)}" value="${esc(k.name)}"></td>
+      <td><input type="text" data-aktion="mk_kanal" data-alt="${esc(k.name)}" value="${esc(k.kanal)}" style="width:44px" title="Kanalnummer am Pult (nur zur Erinnerung)"></td>
+      <td>${mkZustand(k)}</td>
+      <td style="white-space:nowrap">${m.lernen === k.name
+        ? `<span class="marke gelb">ON-Taste drücken …</span> <button class="klein" data-aktion="mk_lernen_abbrechen">Abbrechen</button>`
+        : `<button class="klein" data-aktion="mk_lernen" data-name="${esc(k.name)}" title="Klicken, dann am Pult die ON-Taste dieses Kanals drücken">${k.gelernt ? "Neu lernen" : "Lernen"}</button>`}
+        ${k.gelernt && m.verbunden ? `<button class="klein" data-aktion="mk_schalten" data-name="${esc(k.name)}" data-wert="${k.an ? "" : "1"}" title="Zum Ausprobieren am Pult schalten">${k.an ? "aus" : "ein"}schalten</button>` : ""}
+        <button class="klein entfernen" data-aktion="mk_loeschen" data-name="${esc(k.name)}" data-key="mk-${esc(k.name)}">Entfernen</button></td></tr>`).join("")}
+    <tr><td><input type="text" id="mk-neu-name" placeholder="z. B. Kanzel" value="${esc(mkNeuName)}"></td>
+      <td><input type="text" id="mk-neu-kanal" placeholder="17" value="${esc(mkNeuKanal)}" style="width:44px"></td>
+      <td colspan="2"><button class="klein" id="b-mk-neu">+ Hinzufügen</button></td></tr></table>
+    ${m.kanaele.length ? `<div class="leise" style="margin-top:10px">Je Kategorie: was beim Punkt an bzw. aus sein soll (– = nicht anfassen)</div>
+    <div class="raster">${s.kategorien.map(k => `<span>${esc(k.label)}</span><span>${m.kanaele.map(c => kat(k.key, c.name)).join("")}</span>`).join("")}</div>` : ""}
+    <div class="zeile" style="margin-top:8px"><span class="leise">Ausschalten erst nach</span>
+      <input type="number" class="mk-zahl" id="mk-verz" min="0" max="30" step="0.5" value="${m.verzoegerung}"> <span class="leise">s</span></div>
+    <div class="leise" style="margin-top:4px">Schalter „Mikros“ oben: automatisch = beim Punktwechsel schalten; von Hand = nur warnen.</div>
+  </details>`;
+}
+
 function zeichnen(s) {
   if (s.laedt) { $("inhalt").innerHTML = `<div class="leer">Liedfilter startet …</div>`; return; }
   stand = s;
@@ -265,6 +325,10 @@ function zeichnen(s) {
         title="Automatisch: Kommt ein Punkt dran, geht seine Kamera live und die des nächsten Punkts in die Vorschau. Von Hand: Kameras schaltest du selbst.">
         <span class="bahn"><span class="knopf"></span></span>Kameras
         <span class="zustandtext">${s.kameras_auto ? "automatisch" : "von Hand"}</span></button>
+      ${s.mikros ? `<button id="b-mikros" class="schalter" role="switch" aria-checked="${s.mikros.automatisch}"
+        title="Automatisch: Kommt ein Punkt dran, schaltet der Liedfilter am Pult die Mikros seiner Kategorie (aus mit Verzögerung). Von Hand: nur Warnungen, wenn ein Mikro anders steht.">
+        <span class="bahn"><span class="knopf"></span></span>Mikros
+        <span class="zustandtext">${s.mikros.automatisch ? "automatisch" : "von Hand"}</span>${s.mikros.verbunden ? "" : " <span class='marke rot'>Pult?</span>"}</button>` : ""}
       ${s.aktuell !== null || s.punkte.some(p => p.erledigt)
         ? `<button id="b-anfang" class="klein" data-key="anfang"
              title="Alles wieder offen, kein Punkt dran – z. B. nach dem Ausprobieren. Schaltet keine Kamera.">⟲ Auf Anfang</button>` : ""}
@@ -316,7 +380,7 @@ function zeichnen(s) {
       h += `<div class="jetzt k-${p.kategorie}">
         <div class="leise">Jetzt · ${esc(katName(p.kategorie) || "ohne Kategorie")}${p.kamera_wirkt && s.kameras_auto ?" · Kamera " + esc(p.kamera_wirkt) : ""}</div>
         <div class="text">${esc(p.text)}</div>
-        ${sbZeilen(p, s.aktuell)}${medienZeilen(p, s.aktuell)}${auswahlKasten(s.aktuell)}
+        ${sbZeilen(p, s.aktuell)}${mikroJetzt(s.mikros)}${medienZeilen(p, s.aktuell)}${auswahlKasten(s.aktuell)}
         <div class="unten" style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap">${katAuswahl(p, s.aktuell)} ${kameraAuswahl(p, s.aktuell)}
           <button class="klein" data-aktion="auswahl" data-i="${s.aktuell}" title="Bild, PowerPoint oder Video anhängen">+ Bild</button></div>
         <div class="knoepfe"><button id="b-zurueck" title="Einen Punkt zurück">◀ Zurück</button>
@@ -354,6 +418,9 @@ function zeichnen(s) {
     <div class="raster">${s.kategorien.map(k => `<span>${esc(k.label)}</span>
       <select data-aktion="standardkamera" data-kategorie="${k.key}">${kameraOptionen(s.standard_kameras[k.key] || "", "", false)}</select>`).join("")}
     </div></details>`;
+  h += mikroBereich(s);
+  if (s.mikros && s.mikros.meldung)
+    h += `<div class="hinweis ${s.mikros.meldung.fehler ? "rot" : "gelb"}" style="margin-top:6px">${esc(s.mikros.meldung.text)}</div>`;
 
   // Ablauf laden
   const vorwahl = veraltet && s.dateien.length ? s.dateien[0] : s.datei;  // neueste Datei vorschlagen
@@ -377,6 +444,10 @@ function zeichnen(s) {
 document.addEventListener("change", ev => {
   const el = ev.target;
   if (el.id === "startzeit") { if (el.value) befehl({ aktion: "ablauf_startzeit", wert: el.value }); return; }
+  if (el.id === "mk-verz") { befehl({ aktion: "mikro_verzoegerung", wert: +el.value }); return; }
+  if (el.dataset.aktion === "mk_name" && el.value.trim() && el.value.trim() !== el.dataset.alt)
+    { befehl({ aktion: "mikro_kanal_aendern", alt: el.dataset.alt, name: el.value.trim() }); return; }
+  if (el.dataset.aktion === "mk_kanal") { befehl({ aktion: "mikro_kanal_aendern", alt: el.dataset.alt, kanal: el.value }); return; }
   const a = el.dataset.aktion;
   if (!a) return;
   if (a === "kategorie") befehl({ aktion: "ablauf_kategorie", index: +el.dataset.i, wert: el.value });
@@ -391,6 +462,22 @@ document.addEventListener("click", ev => {
   else if (el.id === "b-automatik") befehl({ aktion: "ablauf_automatik", wert: !stand.automatik });
   else if (el.id === "b-kameras") befehl({ aktion: "ablauf_kameras_auto", wert: !stand.kameras_auto });
   else if (el.id === "b-cue") befehl({ aktion: "ablauf_cue" });
+  else if (el.id === "b-mikros") befehl({ aktion: "mikro_auto", wert: !stand.mikros.automatisch });
+  else if (el.id === "b-mk-neu") {
+    const n = $("mk-neu-name").value.trim();
+    if (!n) { $("mk-neu-name").focus(); return; }
+    befehl({ aktion: "mikro_kanal_neu", name: n, kanal: $("mk-neu-kanal").value.trim() });
+    mkNeuName = mkNeuKanal = "";
+  }
+  else if (el.dataset.aktion === "mk_lernen") befehl({ aktion: "mikro_lernen", name: el.dataset.name });
+  else if (el.dataset.aktion === "mk_lernen_abbrechen") befehl({ aktion: "mikro_lernen_abbrechen" });
+  else if (el.dataset.aktion === "mk_schalten") befehl({ aktion: "mikro_schalten", name: el.dataset.name, wert: !!el.dataset.wert });
+  else if (el.dataset.aktion === "mk_loeschen")
+    zweifach(el, "Wirklich entfernen?", () => befehl({ aktion: "mikro_kanal_loeschen", name: el.dataset.name }));
+  else if (el.dataset.aktion === "mk_zuordnung") {
+    const weiter = { "": "an", an: "aus", aus: "" }[el.dataset.wert];
+    befehl({ aktion: "mikro_zuordnung", kategorie: el.dataset.kategorie, name: el.dataset.name, wert: weiter });
+  }
   else if (el.id === "b-ordner") befehl({ aktion: "ablauf_ordner_waehlen" });
   else if (el.id === "b-anfang") zweifach(el, "Wirklich auf Anfang? Nochmal klicken", () => befehl({ aktion: "ablauf_auf_anfang" }));
   else if (el.id === "b-laden") {
@@ -421,6 +508,8 @@ document.addEventListener("click", ev => {
     befehl({ aktion: "ablauf_" + el.dataset.aktion, index: +el.dataset.i, j: +(el.dataset.j || 0) });
 });
 document.addEventListener("input", ev => {
+  if (ev.target.id === "mk-neu-name") { mkNeuName = ev.target.value; return; }
+  if (ev.target.id === "mk-neu-kanal") { mkNeuKanal = ev.target.value; return; }
   if (ev.target.id !== "auswahl-suche") return;
   auswahlSuche = ev.target.value;
   clearTimeout(auswahlUhr);
@@ -440,11 +529,11 @@ async function holen() {
     if (warWeg) { location.reload(); return; }
     // Nicht neu zeichnen, solange eine Auswahl offen ist oder getippt wird
     const fokus = document.activeElement;
-    if (fokus && (fokus.tagName === "SELECT" || fokus.tagName === "INPUT" && ["time", "search"].includes(fokus.type))) return;
+    if (fokus && (fokus.tagName === "SELECT" || fokus.tagName === "INPUT" && ["time", "search", "text", "number"].includes(fokus.type))) return;
     const minute = new Date().getMinutes();
     if (s.verbunden || s.laedt) getrenntSeit = 0; else getrenntSeit = getrenntSeit || Date.now();
     s.lange_getrennt = !!getrenntSeit && Date.now() - getrenntSeit > 15000;
-    const kennung = s.laedt ? "laedt" : `${s.version}|${minute}|${s.begonnen}|${!!s.meldung}|${JSON.stringify(s.songbeamer)}|${s.cue}|${s.verbunden}|${s.lange_getrennt}|${s.stream_ende_in}|${JSON.stringify(s.sendung)}`;
+    const kennung = s.laedt ? "laedt" : `${s.version}|${minute}|${s.begonnen}|${!!s.meldung}|${JSON.stringify(s.songbeamer)}|${s.cue}|${s.verbunden}|${s.lange_getrennt}|${s.stream_ende_in}|${JSON.stringify(s.sendung)}|${JSON.stringify(s.mikros)}`;
     if (kennung !== gezeichnet) { gezeichnet = kennung; zeichnen(s); }
   } catch {
     $("inhalt").innerHTML = `<div class="hinweis rot">Liedfilter läuft nicht – das Ablauf-Dock braucht ihn.</div>`;

@@ -16,6 +16,11 @@ from pathlib import Path
 from xml.sax.saxutils import escape
 
 import ablauf as ab
+import sbplan
+
+# Nicht den echten SongBeamer-Ablaufplan dieses Rechners lesen: ohne Plan suchen die Tests
+# die Lieder wie frueher ueber den Titel (eigener Test unten: Plan da, Lied fehlt).
+sbplan.aktueller_plan = lambda *a, **k: (None, [])
 
 BEISPIEL = [
     "Gottesdienst am 4. Advent – 21.12.2026, 10:00 Uhr",
@@ -608,6 +613,14 @@ def main() -> None:
                "'wieder zeigen' holt sie zurueck")
         a._listen_datei().unlink()
         a.laden(a.datei)
+        eg1 = next(q for q in a.punkte if q["text"].startswith("Eingangslied"))
+        with a.lock:
+            ohne_plan = a._lied_datei(eg1)
+            a.pruefung["plan"] = "Autosave.col"  # es gibt einen SongBeamer-Plan, EG 1 steht nicht darin
+            mit_plan = a._lied_datei(eg1)
+            a.pruefung["plan"] = ""
+        pruefe(bool(ohne_plan) and mit_plan is None,
+               "Lied fehlt im SongBeamer-Plan: nichts Geratenes oeffnen (ohne Plan: Suche ueber den Titel)")
         P = a.punkte
         idx = {q["text"]: i for i, q in enumerate(P)}
         pruefe(len(P) == vorher, "ohne gespeicherte Liste: alles wieder da")

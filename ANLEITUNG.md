@@ -280,7 +280,9 @@ gerade dran ist, darunter die nächsten.
   - Die Folienzahl (für das Liedende) wird jedes Mal frisch aus der Datei gelesen, mit
     Strophenfolge und STOP. Geänderte Lieder zählen also sofort.
   - **Warnungen** (⚠, gelb, oben zusammengefasst) – sie blockieren Weiter nie:
-    - Lied fehlt im SongBeamer-Ablaufplan,
+    - Lied fehlt im SongBeamer-Ablaufplan. Dann öffnet der Ablauf **kein** Lied: Fehlt etwas
+      dort, hat das meist einen Grund, also wird nichts aus der Bibliothek geraten. Nur wenn es
+      gar keinen SongBeamer-Ablaufplan gibt, sucht er das Lied über den Titel.
     - alte Rechtschreibung im Lied (daß, läßt, muß …),
     - Strophen passen nicht: der Ablauf nennt z. B. „EG 16, 1-3“, SongBeamer zeigt andere,
       oder die Strophenfolge nennt eine Strophe, die es nicht gibt,
@@ -313,6 +315,30 @@ gerade dran ist, darunter die nächsten.
   wird also die richtige Uhrzeit.
 - Der Probebetrieb des Liedfilters gilt nicht für das Ablauf-Dock: Kameras werden immer
   geschaltet.
+
+### Mikrofone (Pult, Yamaha 01V96 per USB-MIDI)
+
+- **Am Pult einmalig:** DIO/SETUP → MIDI/HOST: Rx/Tx Port **USB 1**. MIDI → SETUP: Control
+  Change **Tx und Rx** an. Die ON-Tasten senden dann Control Change (z. B. CC 70 auf
+  MIDI-Kanal 1).
+- **Kanäle (Aliase)** pflegst du im Dock unter **„Mikrofone (Pult)“**: Name (z. B. „Kanzel“)
+  und Kanalnummer (nur zur Erinnerung). Dann **Lernen** klicken und am Pult die ON-Taste dieses
+  Kanals drücken. Erst ein gelernter Kanal kann geschaltet und überwacht werden. Mit
+  **einschalten/ausschalten** probierst du es aus.
+- **Je Kategorie** klickst du an, welcher Kanal an oder aus sein soll (– → an → aus → –).
+  Was auf – steht, wird nicht angefasst.
+- **Schalter „Mikros“ oben:**
+  - **automatisch:** Kommt ein Punkt dran, gehen seine Kanäle sofort an. Ausgeschaltet wird
+    erst nach der eingestellten Zeit (Standard 3 s), damit kein Wort abgeschnitten wird. Kommt
+    vorher ein Punkt, der den Kanal braucht, bleibt er an.
+  - **von Hand:** Es wird nichts geschaltet. Im Kasten „Jetzt“ steht nur eine Warnung, wenn ein
+    Kanal anders steht als die Kategorie verlangt.
+- Den Zustand kennt der Liedfilter, sobald die ON-Taste einmal gedrückt oder geschaltet wurde.
+  Davor steht „?“, und es gibt dafür keine Warnung.
+- Gespeichert in `mischpult.json` (im Git-Repo, gilt für das Pult der Kirche). Abschalten:
+  `[mischpult] aktiv = false`.
+- Zum Mitlesen ohne OBS: `.\.venv\Scripts\python.exe mischpult.py 60`. Das geht nur, solange der
+  Liedfilter das Pult nicht selbst geöffnet hat.
 
 Test ohne OBS: `.\.venv\Scripts\python.exe test_ablauf.py`
 

@@ -253,6 +253,8 @@ class Ablauf:
         self.bibliothek_laden = None
         self._geloescht: set[str] = set()
         self._quittiert_global: set[str] = set()  # weggeklickte allgemeine Hinweise der Pruefung
+        self.mikros = None  # mikros.Mikros: Pult-Kanaele je Kategorie (optional)
+        self._mikros_fuer: tuple | None = None
         # Kamera des naechsten Punkts in die OBS-Vorschau (Studiomodus); live geschaltet wird
         # trotzdem direkt, damit Handgriffe an der Vorschau nichts kaputt machen
         self.vorschau_an = bool(e.get("vorschau", True))
@@ -668,6 +670,10 @@ class Ablauf:
         sb = p.get("sb")
         if sb and sb.get("datei") and Path(sb["datei"]).is_file():
             return sb["datei"]
+        if self.pruefung.get("plan"):
+            # Es gibt einen SongBeamer-Ablaufplan, aber das Lied steht nicht darin: das hat meist
+            # einen Grund (bewusst weggelassen, anderes Stueck) - dann nichts Geratenes oeffnen.
+            return None
         if not p["titel"]:
             return None
         if p["kategorie"] not in ("lied", "") and not PSALM_ODER_NUMMER_RE.search(p["text"]):
@@ -769,7 +775,7 @@ class Ablauf:
                     w = sbplan.pruefe_lied(e["datei"], e.get("vers_order"), e.get("vers_stop"),
                                            sbplan.strophen_aus_text(text))
                 elif kat == "lied" and (hat_titel or nummer) or nummer:
-                    w = ["fehlt im SongBeamer-Ablaufplan"]
+                    w = ["fehlt im SongBeamer-Ablaufplan – wird nicht geöffnet"]
             zuordnung.append(zu)
             warnungen.append(w)
         uebrig = [e for e in lieder if id(e) not in benutzt]
@@ -1165,6 +1171,10 @@ class Ablauf:
     # --- Befehle aus dem Dock (HTTP-Faden) --------------------------------------
     def befehl(self, b: dict) -> None:
         aktion = b.get("aktion", "")
+        if aktion.startswith("mikro_"):
+            if self.mikros is not None:
+                self.mikros.befehl(b)
+            return
         if aktion == "ablauf_ordner_waehlen":
             self.ordner_waehlen()
             return
@@ -1343,6 +1353,7 @@ class Ablauf:
                 self._szenen_geholt = 0.0
                 self.vorschau = ""
             self._anfang_pruefen()
+            self._mikros_melden()
             if self.automatik:
                 self.pruefung_anstossen(sofort=False)
             kamera, self._kamera_offen = self._kamera_offen, None
@@ -1443,8 +1454,19 @@ class Ablauf:
             self.meldung = {"text": text, "fehler": fehler, "zeit": time.time()}
             self.version += 1
 
+    def _mikros_melden(self) -> None:
+        """Dem Mikro-Baustein den laufenden Punkt melden, wenn er sich geaendert hat (unter Sperre)."""
+        if self.mikros is None:
+            return
+        p = self.punkte[self.aktuell] if self.aktuell is not None and self.aktuell < len(self.punkte) else None
+        fuer = (self.aktuell, p["text"], p["kategorie"]) if p else None
+        if fuer != self._mikros_fuer:
+            self._mikros_fuer = fuer
+            self.mikros.punkt(p["kategorie"] if p else None, p["text"] if p else "")
+
     def _geaendert(self, speichern: bool = True) -> None:
         self.version += 1
+        self._mikros_melden()
         if speichern:
             self._speichern()
 
@@ -1479,6 +1501,7 @@ class Ablauf:
                 "vorschau": self.vorschau if self.kameras_schalten() else "",
                 "naechster": self.naechster_index(),
                 "kameras_auto": self.kameras_auto,
+                "mikros": self.mikros.schnappschuss() if self.mikros is not None else None,
                 "pruefung": {**self.pruefung,
                              "global": [g for g in self.pruefung.get("global", []) if g not in self._quittiert_global],
                              "global_quittiert": sum(1 for g in self.pruefung.get("global", [])

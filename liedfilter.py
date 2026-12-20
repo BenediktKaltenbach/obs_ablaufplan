@@ -11,6 +11,7 @@ import logging
 import sys
 import threading
 import time
+from pathlib import Path
 
 from abgleich import Abgleich
 from ablauf import Ablauf
@@ -71,6 +72,16 @@ def _lauf(e, mit_obs: bool) -> None:
     ablauf.songbeamer = songbeamer
     if songbeamer is not None:
         songbeamer.beobachter.append(ablauf.sb_meldung)  # H/B von Hand in SongBeamer
+    # Mischpult (01V96 per USB-MIDI): Mikro-Kanaele je Kategorie
+    mikros = None
+    if e.mischpult.get("aktiv", True):
+        from mikros import Mikros
+        from mischpult import Mischpult
+        from ablauf import KATEGORIEN
+        mikros = Mikros(Path(__file__).with_name("mischpult.json"), Mischpult(e.mischpult.get("name", "01V96")),
+                        KATEGORIEN)
+        mikros.start()
+        ablauf.mikros = mikros
     ablauf.medien_ordner = e.bibliothek_ordner.parent  # SongBeamer-Ordner (ohne Songs/Hintergrund)
     frei_typen = set(e.songbeamer.get("kein_lied_zeigen", ["bild", "praesentation"])) if songbeamer else set()
     if panel and not mit_obs and not obs_laeuft():
@@ -133,6 +144,8 @@ def _lauf(e, mit_obs: bool) -> None:
     except KeyboardInterrupt:
         pass
     sitzung.speichern(sofort=True)
+    if mikros is not None:
+        mikros.schliessen()
     if st is not None and obs is not None:
         try:
             st.stopp()
