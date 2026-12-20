@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Liedfilter</title>
+<!-- Startseite fuer die OBS-Docks. Wartet, bis der Liedfilter laeuft, und wechselt
+     dann zum Bedienfeld (dock.html) bzw. zum Ablauf (dock.html?seite=ablauf). Noetig,
+     weil OBS beim Start das Dock oft vor dem Liedfilter laedt und eine nicht
+     erreichbare Adresse sonst nie neu versucht. -->
+<style>
+  body { margin: 0; padding: 12px; background: #1b1c22; color: #9a9eab;
+         font: 13px/1.4 "Segoe UI", system-ui, sans-serif; }
+  b { color: #e8e9ee; }
+</style>
+</head>
+<body>
+<p><b id="titel">Liedfilter startet …</b></p>
+<p id="mehr" hidden>Läuft er nicht? Er startet mit OBS über
+  <b>Werkzeuge → Skripte → liedfilter_obs.lua</b>.
+  Solange er nicht läuft, schaltet niemand die Liedtexte.</p>
+<script>
+const ADRESSE = "http://localhost:8765/";
+const SEITE = new URLSearchParams(location.search).get("seite") === "ablauf" ? "ablauf" : "";
+if (SEITE) document.getElementById("titel").textContent = "Ablauf wartet auf den Liedfilter …";
+let versuche = 0;
+async function pruefen() {
+  try {
+    await fetch(ADRESSE + "status", { mode: "no-cors", cache: "no-store" });
+    location.replace(ADRESSE + SEITE);
+  } catch {
+    if (++versuche > 10) document.getElementById("mehr").hidden = false;
+    setTimeout(pruefen, 1000);
+  }
+}
+pruefen();
+</script>
+</body>
+</html>

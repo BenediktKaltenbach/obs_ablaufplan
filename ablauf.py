@@ -1,0 +1,1575 @@
+"""Ablaufplan fuer den Gottesdienst - zweites OBS-Dock "Ablauf".
+
+Eingabe: eine .docx- (oder .txt-)Datei im Ablauf-Ordner. Die erste nicht leere
+Zeile ist die Ueberschrift (darin Datum und Uhrzeit, z. B. "4. Advent, 21.12.2026,
+10:00 Uhr"), danach steht ein Ablaufpunkt pro Zeile.
+
+Jeder Punkt gehoert zu einer Kategorie (Stichwortliste, im Dock aenderbar) und kann
+eine Kamera haben (= OBS-Szene; ohne eigene Wahl gilt die Standardkamera der
+Kategorie). Wird ein Punkt "jetzt", schaltet das Dock seine Kamera sofort live.
+
+Weiterschalten:
+  - "Weiter" (Knopf im Dock oder OBS-Hotkey, z. B. vom Stream Deck): der laufende Punkt
+    ist erledigt, der naechste OFFENE Punkt kommt dran. "Zurueck" geht einen Punkt zurueck.
+  - Abhaken markiert nur als erledigt (auch Punkte weiter unten, wenn die Reihenfolge
+    spontan geaendert wird). Nur das Abhaken des laufenden Punkts schaltet weiter.
+  - Einen beliebigen Punkt auf "jetzt" setzen.
+  - automatisch: erkennt der Liedfilter ein Lied, das im Ablauf weiter unten steht,
+    springt der Ablauf dorthin. Nie vor der Startzeit und nur mit Automatik an.
+    Das schuetzt davor, dass das Durchklicken vor dem Gottesdienst schaltet.
+
+Die Startzeit wird in den Text der Szene "Anfang" uebernommen ("Um 10:00 geht es los").
+
+Faeden: Das Dock (HTTP-Faden) aendert nur den Zustand unter self.lock. OBS wird
+ausschliesslich aus dem Hauptfaden angesprochen (obs_ausfuehren).
+
+Hotkeys: liedfilter_obs.lua meldet in OBS "Ablauf: Weiter" und "Ablauf: Zurueck" an
+und haengt bei Tastendruck eine Zeile "weiter <Zeit>" an ablauf_befehl.txt an (kein
+Programmstart, also kein Fenster, das SongBeamer den Fokus nehmen koennte). Der
+Hauptfaden liest die Datei bei jedem Durchlauf (hotkeys_pruefen).
+"""
+
+from __future__ import annotations
+
+import datetime
+import json
+import logging
+import os
+import re
+import threading
+import time
+import zipfile
+from pathlib import Path
+from xml.etree import ElementTree
+
+from rapidfuzz import fuzz, process
+
+from abgleich import normalisiere
+from songbeamer import ENDUNGEN, typ_von
+
+# Bilder/Praesentationen/Videos, die zu einem Ablaufpunkt gehoeren ("Medien")
+MEDIEN_ENDUNGEN = ENDUNGEN["bild"] | ENDUNGEN["praesentation"] | ENDUNGEN["video"]
+MEDIEN_WORT_RE = re.compile(r"\b(bild|bilder|foto|fotos|powerpoint|ppt|pr(ä|ae)sentation|video|film|clip)\b", re.I)
+MEDIEN_FUELLWOERTER = {"eine", "einer", "einem", "einen", "dazu", "ueber", "über", "nach", "von", "mit", "und",
+                       "der", "die", "das", "dem", "den", "zum", "zur", "fuer", "für", "auf", "beamer", "zeigen",
+                       "anschliessend", "danach", "dann", "kurze", "kurzes", "kurzer"}
+# Liturgie-Punkt mit ausdruecklichem Psalm oder Liednummer: SongBeamer zeigt ihn als .sng
+PSALM_ODER_NUMMER_RE = re.compile(r"\bpsalm|\b(eg|gl|fl|fuel|feiern\s*&?\s*loben)\s*\d", re.I)
+DATUM_DATEI_RE = re.compile(r"^\d{6}.*\.docx$", re.I)  # 261220.docx, 261220PoCo.docx (nicht ~$...)
+MEDIEN_ORDNER_AUSLASSEN ={"hintergrund"}  # SongBeamer-Hintergruende sind keine Medien zum Zeigen
+
+log = logging.getLogger("liedfilter")
+
+KATEGORIEN = [("lied", "Lied/Instrumental"), ("liturgie", "Liturgie"), ("pult", "Pult"),
+              ("predigt", "Predigt"), ("abendmahl", "Abendmahl"), ("sonstiges", "Sonstiges")]
+# "Sonstiges" hat keine Stichworte: nur von Hand waehlbar (Unerkanntes bleibt "Kategorie?")
+KATEGORIE_NAMEN = dict(KATEGORIEN)
+
+# Reihenfolge der Pruefung: zuerst Lied (sonst wird "Predigtlied" zur Predigt),
+# dann die spezielleren Kategorien, Liturgie zuletzt. Teilwort-Treffer, damit auch
+# Zusammensetzungen passen ("Schriftlesung", "Eingangsgebet"); ein "=" vorn heisst:
+# nur als ganzes Wort (kurze Woerter wie "amen" stecken sonst in "Sakrament").
+STICHWORTE = {
+    "lied": ["lied", "orgel", "vorspiel", "nachspiel", "zwischenspiel", "musik", "instrumental",
+             "chor", "=band", "posaune", "choral", "kanon", "lobpreis", "worship", "=song", "=solo",
+             "praeludium", "postludium", "gesang"],
+    "abendmahl": ["abendmahl", "einsetzungsworte", "austeilung", "kommunion", "sanctus", "agnus dei",
+                  "brotbrechen", "friedensgruss", "praefation"],
+    "predigt": ["predigt", "ansprache", "impuls", "auslegung", "andacht"],
+    "pult": ["lesung", "evangelium", "epistel", "altes testament", "abkuendigung", "mitteilung",
+             "bekanntmachung", "ansage", "information", "fuerbitte", "kollekte", "begruessung", "bibeltext"],
+    "liturgie": ["votum", "gruss", "psalm", "kyrie", "gloria", "glaubensbekenntnis", "credo",
+                 "vaterunser", "vater unser", "segen", "gebet", "suendenbekenntnis", "gnadenzusage",
+                 "halleluja", "sendung", "stille", "glocke", "=amen", "taufe", "einzug", "auszug"],
+}
+
+# Uhrzeit ("10:00", "9.30"), aber kein Teil eines Datums ("14.12.2026")
+ZEIT_RE = re.compile(r"(?<![\d.:])(\d{1,2})[:.](\d{2})(?![\d.:])")
+UHR_RE = re.compile(r"(?<![\d.:])(\d{1,2})\s*Uhr", re.IGNORECASE)
+DATUM_RE = re.compile(r"(?<!\d)(\d{1,2})\.\s?(\d{1,2})\.\s?(\d{4}|\d{2})(?!\d)")
+# Liedbuch-Angabe im normalisierten Text: "eg 13", "fj2 65", "eg13"
+BUCH_RE = re.compile(r"\b([a-z]{1,5}\d?)\s?(\d{1,4})\b")
+KAMERA_STANDARD = ""   # Punkt nutzt die Standardkamera seiner Kategorie
+KAMERA_KEINE = "-"     # Punkt schaltet keine Kamera
+def _anzeige(name: str) -> str:
+    """Dateiname fuer die Anzeige (SongBeamer-Zeichensalat wie "T³r" -> "Tür")."""
+    try:
+        import sbplan
+        return sbplan.anzeige(name)
+    except Exception:
+        return name
+
+
+PRUEF_ABSTAND_S = 20  # so oft wird der SongBeamer-Ablaufplan neu geprueft
+KAMERA_FRIST_S = 5     # aeltere Umschaltwuensche (OBS war weg) verfallen
+VORSCHAU_NACH_S = 2.0  # Vorschau erst nach der Ueberblendung setzen (OBS tauscht sonst evtl. zurueck)
+HOTKEY_FRIST_S = 5     # aeltere Tastendruecke (Liedfilter war nicht verbunden) verfallen
+
+
+def kategorie_erkennen(text: str, stichworte: dict[str, list[str]] = STICHWORTE) -> str:
+    norm = normalisiere(text)
+    for kat in ("lied", "abendmahl", "predigt", "pult", "liturgie"):
+        for wort in stichworte.get(kat, []):
+            if wort.startswith("="):
+                if re.search(rf"\b{re.escape(normalisiere(wort[1:]))}\b", norm):
+                    return kat
+            elif normalisiere(wort) in norm:
+                return kat
+    return ""
+
+
+def startzeit_finden(zeilen: list[str]) -> str | None:
+    """Erste Uhrzeit in Ueberschrift oder Text, als "HH:MM"."""
+    for z in zeilen:
+        m = ZEIT_RE.search(z)
+        if m and int(m.group(1)) < 24 and int(m.group(2)) < 60:
+            return f"{int(m.group(1)):02d}:{m.group(2)}"
+        m = UHR_RE.search(z)
+        if m and int(m.group(1)) < 24:
+            return f"{int(m.group(1)):02d}:00"
+    return None
+
+
+def datum_finden(zeilen: list[str]) -> str | None:
+    for z in zeilen:
+        m = DATUM_RE.search(z)
+        if m:
+            jahr = int(m.group(3))
+            jahr += 2000 if jahr < 100 else 0
+            try:
+                return datetime.date(jahr, int(m.group(2)), int(m.group(1))).isoformat()
+            except ValueError:
+                continue
+    return None
+
+
+def lese_zeilen(pfad: Path) -> list[str]:
+    """Nicht leere Zeilen einer .docx- oder .txt-Datei. In Word zaehlt auch ein
+    weicher Zeilenumbruch (Umschalt+Enter) als neue Zeile."""
+    if pfad.suffix.lower() == ".docx":
+        w = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+        with zipfile.ZipFile(pfad) as z:
+            wurzel = ElementTree.fromstring(z.read("word/document.xml"))
+        zeilen: list[str] = []
+        for absatz in wurzel.iter(w + "p"):
+            teile = [""]
+            for el in absatz.iter():
+                if el.tag == w + "t":
+                    teile[-1] += el.text or ""
+                elif el.tag == w + "tab":
+                    teile[-1] += " "
+                elif el.tag in (w + "br", w + "cr"):
+                    teile.append("")
+            zeilen += teile
+    else:
+        roh = pfad.read_bytes()
+        try:
+            text = roh.decode("utf-8-sig")
+        except UnicodeDecodeError:
+            text = roh.decode("cp1252")
+        zeilen = text.splitlines()
+    return [" ".join(z.split()) for z in zeilen if z.strip()]
+
+
+class Ablauf:
+    def __init__(self, ordner: Path, stand_datei: Path, einstellungen: dict | None = None):
+        e = einstellungen or {}
+        self.lock = threading.RLock()
+        self.ordner = ordner
+        self.stand_datei = stand_datei
+        self.startzeit_szene: str = e.get("startzeit_szene", "Anfang")
+        self.kamera_ausblenden: list[str] = list(e.get("kamera_ausblenden", ["Szene für"]))
+        # Vor dem Gottesdienst (ab x Minuten vor der Startzeit) und nach dem letzten Punkt
+        # (Nachspiel/Schlusslied) - nur mit "Kameras automatisch". Leer = nicht umschalten.
+        self.anfang_szene: str = e.get("anfang_szene", self.startzeit_szene)
+        self.anfang_vorlauf_min: float = float(e.get("anfang_vorlauf_min", 5))
+        self.schluss_szene: str = e.get("schluss_szene", "Schluss")
+        self._anfang_fuer = ""  # fuer welchen Ablauf (Datei/Datum/Zeit) die Anfangsszene schon kam
+        # So viele Sekunden nach der Schluss-Szene Stream (und Aufnahme) beenden; 0 = nie.
+        # Die YouTube-Uebertragung endet mit, wenn sie mit "Automatisches Beenden" angelegt ist.
+        self.stream_beenden_nach_s: float = float(e.get("stream_beenden_nach_s", 20))
+        self.aufnahme_beenden: bool = bool(e.get("aufnahme_beenden", True))
+        self._stream_ende_um: float | None = None  # time.monotonic(), wann beendet wird
+        self.sendung = {"stream": None, "aufnahme": None}  # laeuft gerade? (None = unbekannt)
+        self.stichworte = {k: list(e.get("stichworte", {}).get(k, v)) for k, v in STICHWORTE.items()}
+        self.standard_kameras: dict[str, str] = {k: "" for k, _ in KATEGORIEN}
+        self.standard_kameras.update({k: v for k, v in e.get("kameras", {}).items() if k in self.standard_kameras})
+        # Stichwort im Punkt -> Szene, geht vor der Kategorie: Die Abendmahl-Szene gehoert zur
+        # Austeilung ("Musik zur Austeilung" ist sonst Kategorie Lied)
+        self.stichwort_kameras: dict[str, str] = dict(e.get("stichwort_kameras", {"austeilung": "Abendmahl"}))
+
+        self.nr = 0                 # wird beim Laden hochgezaehlt - Befehle fuer alte Listen verfallen
+        self.datei = ""
+        self.ueberschrift = ""
+        self.startzeit: str | None = None   # "HH:MM"
+        self.datum: str | None = None       # "JJJJ-MM-TT"
+        self.punkte: list[dict] = []
+        self.aktuell: int | None = None
+        self.automatik = True
+
+        self.kameras: list[str] = []
+        self.live = ""
+        self.verbunden = False
+        self.meldung: dict | None = None
+        self.version = 0
+
+        self._abgleich = None
+        self._buch: dict[str, set[str]] = {}
+        self._titel: list[str] = []
+        self._kamera_offen: tuple[str, float] | None = None
+        self._startzeit_offen = False
+        self._szenen_geholt = 0.0
+        self._dialog_offen = False
+        self._lied_fertig: str | None = None  # Titel, dessen letzte Folie zu sehen war
+        # Kameras automatisch (Punkt dran -> Kamera live, naechste in die Vorschau) oder von Hand.
+        # Gilt nur, solange auch die Automatik insgesamt an ist.
+        self.kameras_auto = bool(e.get("kameras_auto", True))
+        self.songbeamer = None      # songbeamer.SongBeamer (fuer den Cue-Knopf), optional
+        self._datei_titel: dict[str, str] = {}  # "eg 13.sng" -> normalisierter Titel
+        self._titel_datei: dict[str, str] = {}  # normalisierter Titel -> voller Pfad der .sng
+        self.medien_ordner: Path | None = None  # SongBeamer-Ordner: dort werden Medien gesucht
+        # weitere Ordner fuer die Bildauswahl im Dock (z. B. OneDrive\Bilder); relativ = zum SongBeamer-Ordner
+        self.weitere_ordner: list[str] = list(e.get("weitere_ordner", []))
+        self.medien_ordner_extra: list[str] = list(e.get("medien_ordner", ["../../Bilder"]))
+        self._medium: int | None = None  # welches Medium des laufenden Punkts geoeffnet ist
+        self._medium_gezeigt = False
+        self._seite_beim_druck: int | None = None  # PowerPoint: Seite beim letzten Weiter
+        self._datei_folien: dict[str, int | None] = {}
+        # selbst mitgezaehlte SongBeamer-Folie: (Dateiname, Folie) - fuer den Fall, dass
+        # SongBeamers eigene Seitenmeldungen nicht ankommen
+        self._gezaehlt: tuple[str, int] | None = None
+        self._abgeblendet: str | None = None  # Datei, bei der am Liedende schon H (nur Hintergrund) kam
+        self._begonnen_bei: int | None = None  # Punkt, bei dem schon Liedtext gezeigt wurde
+        # Im Dock bearbeitete Liste je Ablauf-Datei (Kameras, Bilder, geloeschte Punkte) - wird beim
+        # naechsten Laden derselben Datei wieder angewendet, auch wenn die Datei inzwischen geaendert wurde
+        self.listen_ordner = stand_datei.with_name("ablauf_listen")
+        # Abgleich mit dem SongBeamer-Ablaufplan (Autosave.col): genaue Lieddateien, Strophen,
+        # Warnungen. Laeuft im Hintergrund, blockiert nie den Weiter-Knopf.
+        self.pruefung: dict = {"global": [], "zeit": None, "plan": ""}
+        self._pruefung_laeuft = False
+        self._pruefung_um = 0.0
+        self._name_pfad: dict[str, str] = {}  # "eg 1.sng" -> voller Pfad (aus der Bibliothek)
+        # liefert einen frischen Abgleich (Liedbibliothek neu gelesen) - gesetzt von liedfilter.py
+        self.bibliothek_laden = None
+        self._geloescht: set[str] = set()
+        # Kamera des naechsten Punkts in die OBS-Vorschau (Studiomodus); live geschaltet wird
+        # trotzdem direkt, damit Handgriffe an der Vorschau nichts kaputt machen
+        self.vorschau_an = bool(e.get("vorschau", True))
+        self.vorschau = ""          # zuletzt von uns in die Vorschau gelegt
+        self._vorschau_ab = 0.0
+        self.ordner_aus_dock = False  # True: im Dock gewaehlt (statt aus einstellungen.toml)
+        self.hotkey_datei = stand_datei.with_name("ablauf_befehl.txt")
+        self.hotkey_datei.unlink(missing_ok=True)  # Tastendruecke von vor dem Start gelten nicht
+        self._laden_stand()
+
+    # --- Liedbibliothek: welche Punkte sind welche Lieder? ---------------------
+    def bereit(self, abgleich) -> None:
+        """Liedbibliothek ist geladen: Punkte den Liedern zuordnen."""
+        buch: dict[str, set[str]] = {}
+        for i, lied in enumerate(abgleich.bib.lieder):
+            for teil in re.split(r"[,;/]", lied.kopf.get("Songbook", "")):
+                m = BUCH_RE.fullmatch(normalisiere(teil))
+                if m:
+                    buch.setdefault(m.group(1) + m.group(2), set()).add(abgleich.titel_norm[i])
+        with self.lock:
+            self._abgleich = abgleich
+            self._buch = buch
+            self._datei_titel = {lied.datei.name.lower(): abgleich.titel_norm[i]
+                                 for i, lied in enumerate(abgleich.bib.lieder)}
+            # Folienzahl je Datei - die Datei, die SongBeamer zeigt, ist massgeblich (gleiche Lieder
+            # liegen oft mehrfach mit anderer Aufteilung in der Bibliothek). Mit VerseOrder
+            # (Wiederholungen) weicht SongBeamers Seitenzahl ab -> dort unbekannt.
+            self._datei_folien = {lied.datei.name.lower(): (None if lied.kopf.get("VerseOrder") else len(lied.folien))
+                                  for lied in abgleich.bib.lieder}
+            self._name_pfad = {lied.datei.name.lower(): str(lied.datei) for lied in abgleich.bib.lieder}
+            self._titel_datei = {}  # normalisierter Titel -> .sng zum Oeffnen in SongBeamer
+            for i, lied in enumerate(abgleich.bib.lieder):
+                self._titel_datei.setdefault(abgleich.titel_norm[i], str(lied.datei))
+            self._titel = sorted({t for t in abgleich.titel_norm if t})
+            for p in self.punkte:
+                p["titel"] = [] if p.get("anfang") else self._lieder_zu(p["text"])
+            self._geaendert(speichern=False)
+        self.pruefung_anstossen()
+
+    def _lieder_zu(self, text: str) -> list[str]:
+        """Liedtitel (normalisiert), die zu diesem Ablaufpunkt passen."""
+        if self._abgleich is None:
+            return []
+        norm = normalisiere(text)
+        titel = set()
+        for m in BUCH_RE.finditer(norm):
+            titel |= self._buch.get(m.group(1) + m.group(2), set())
+        psalm = re.search(r"\bpsalm (\d+)\b", norm)
+        if psalm:  # die Nummer entscheidet - "Psalm 24" ist nicht "Psalm 124"
+            n = psalm.group(1)
+            return sorted(titel | {t for t in self._titel if re.match(rf"psalm {n}\b", t)
+                                   or re.search(rf"\bpsalm {n}$", t)})
+        # Titel: Bezeichnung vor ":" ("Wochenlied:"), Liedbuch-Angaben, Klammern und
+        # Strophenangaben weglassen
+        rest = text.split(":", 1)[1] if ":" in text and len(text.split(":", 1)[0].split()) <= 3 else text
+        rest = re.sub(r"\(.*?\)", " ", rest)
+        rest = BUCH_RE.sub(" ", normalisiere(rest))
+        rest = " ".join(w for w in rest.split() if not w.isdigit())
+        if len(rest) >= 5:
+            titel |= {t for t, _, _ in process.extract(rest, self._titel, scorer=fuzz.ratio,
+                                                       score_cutoff=90, limit=5)}
+            if len(rest) >= 12:  # Ablauf nennt die erste Zeile laenger als den Titel
+                titel |= {t for t, _, _ in process.extract(rest, self._titel, scorer=fuzz.partial_ratio,
+                                                           score_cutoff=96, limit=10) if len(t) >= 12}
+        return sorted(titel)
+
+    # --- Laden -----------------------------------------------------------------
+    def _such_ordner(self) -> list[Path]:
+        """Weitere Ordner mit Ablaeufen: der SongBeamer-Ordner (dort liegen die .col) und was in
+        [ablauf] weitere_ordner steht. Dort zaehlen nur Dateien wie 261220.docx (JJMMTT...)."""
+        ordner = [Path(o) for o in self.weitere_ordner]
+        if self.medien_ordner:
+            ordner.append(Path(self.medien_ordner))
+        try:
+            import sbplan
+            ordner.append(Path(sbplan.sb_ordner()["daten"]))
+        except Exception:
+            pass
+        gesehen, liste = {str(self.ordner.resolve()).casefold()}, []
+        for o in ordner:
+            k = str(o.resolve()).casefold()
+            if k not in gesehen and o.is_dir():
+                gesehen.add(k)
+                liste.append(o)
+        return liste
+
+    def _ablauf_pfade(self) -> list[Path]:
+        liste = []
+        if self.ordner.is_dir():
+            liste += [p for p in self.ordner.iterdir()
+                      if p.suffix.lower() in (".docx", ".txt") and not p.name.startswith("~$")]
+        for o in self._such_ordner():
+            liste += [p for p in o.iterdir() if DATUM_DATEI_RE.match(p.name)]
+        return sorted(liste, key=lambda p: p.stat().st_mtime, reverse=True)
+
+    def dateien(self) -> list[str]:
+        """Ablaeufe, neueste zuerst: aus dem Ablauf-Ordner nur der Name, aus den weiteren
+        Ordnern der volle Pfad."""
+        haupt = self.ordner.resolve() if self.ordner.is_dir() else None
+        return [p.name if haupt and p.parent.resolve() == haupt else str(p) for p in self._ablauf_pfade()]
+
+    def laden(self, name: str) -> None:
+        pfad = (self.ordner / name).resolve()
+        if pfad.parent != self.ordner.resolve() and not (
+                Path(name).is_absolute() and any(pfad == q.resolve() for q in self._ablauf_pfade())):
+            pfad = Path("/gibt/es/nicht")
+        if not pfad.is_file():
+            self._melden(f"Datei nicht gefunden: {name}", fehler=True)
+            return
+        try:
+            zeilen = lese_zeilen(pfad)
+        except (OSError, zipfile.BadZipFile, ElementTree.ParseError, KeyError) as fehler:
+            self._melden(f"„{name}“ nicht lesbar: {fehler}", fehler=True)
+            return
+        if not zeilen:
+            self._melden(f"„{name}“ ist leer", fehler=True)
+            return
+        with self.lock:
+            self.nr += 1
+            self.datei = name
+            self.ueberschrift = zeilen[0]
+            self.startzeit = startzeit_finden(zeilen[:1]) or startzeit_finden(zeilen)
+            self.datum = datum_finden(zeilen[:1]) or datum_finden(zeilen)
+            self.punkte = []
+            if self.anfang_szene:
+                # erster Punkt: die Anfangsszene - 5 min vor Beginn von selbst, sonst mit Weiter
+                self.punkte.append({"text": "Vor Beginn", "kategorie": "sonstiges", "kamera": self.anfang_szene,
+                                    "erledigt": False, "titel": [], "medien": [], "anfang": True})
+            for z in zeilen[1:]:
+                kat = kategorie_erkennen(z, self.stichworte)
+                titel = self._lieder_zu(z)
+                if not kat and titel:
+                    kat = "lied"
+                self.punkte.append({"text": z, "kategorie": kat, "kamera": KAMERA_STANDARD,
+                                    "erledigt": False, "titel": titel, "medien": []})
+            self.aktuell = None
+            self._startzeit_offen = self.startzeit is not None
+            uebernommen = self._liste_anwenden()
+            ohne = sum(1 for p in self.punkte if not p["kategorie"])
+            log.info("ABLAUF geladen: %s (%d Punkte, Beginn %s%s)", name, len(self.punkte),
+                     self.startzeit or "unbekannt", f", {ohne} ohne Kategorie" if ohne else "")
+            self._melden(f"„{self.ueberschrift}“ geladen: {len(self.punkte)} Punkte"
+                         + (f" – gespeicherte Änderungen übernommen ({uebernommen})" if uebernommen else "")
+                         + ("" if self.startzeit else " – keine Startzeit gefunden, bitte oben eintragen"),
+                         fehler=not self.startzeit)
+            self._geaendert()
+            nr = self.nr
+        threading.Thread(target=self._medien_vorschlagen, args=(nr,), name="medien", daemon=True).start()
+        if self.bibliothek_laden is not None:  # neue/geaenderte Lieder finden (dauert ~2 s)
+            threading.Thread(target=self._bibliothek_neu, name="bibliothek", daemon=True).start()
+        else:
+            self.pruefung_anstossen()
+
+    def _bibliothek_neu(self) -> None:
+        try:
+            abgleich = self.bibliothek_laden()
+        except Exception as fehler:
+            log.warning("ABLAUF: Liedbibliothek nicht neu gelesen: %s", fehler)
+            self.pruefung_anstossen()
+            return
+        log.info("ABLAUF: Liedbibliothek neu gelesen (%d Lieder)", len(abgleich.bib.lieder))
+        self.bereit(abgleich)  # ordnet die Punkte neu zu und stoesst die Pruefung an
+
+    # --- Medien (Bilder/PowerPoint/Videos) je Punkt ---------------------------
+    @staticmethod
+    def _bestaetigte(p: dict) -> list[str]:
+        return [m["datei"] for m in p.get("medien", []) if not m.get("vorschlag")]
+
+    def _medien_dateien(self) -> list[Path]:
+        """Alle Bilder/Praesentationen/Videos im SongBeamer-Ordner und im Ablauf-Ordner."""
+        dateien, gesehen = [], set()
+        for basis in (self.medien_ordner, self.ordner):
+            if not basis or not Path(basis).is_dir():
+                continue
+            for ordner, unter, namen in os.walk(basis):
+                unter[:] = [u for u in unter if u.lower() not in MEDIEN_ORDNER_AUSLASSEN]
+                for n in namen:
+                    if Path(n).suffix.lower() in MEDIEN_ENDUNGEN:
+                        pfad = Path(ordner) / n
+                        if str(pfad).lower() not in gesehen:
+                            gesehen.add(str(pfad).lower())
+                            dateien.append(pfad)
+        return dateien
+
+    @staticmethod
+    def medium_suchworte(text: str) -> list[str]:
+        """Suchworte fuer einen Punkt, der ein Bild/eine Praesentation/ein Video erwaehnt -
+        sonst []. Beispiel: "Bild Krippe zur Begruessung" -> ["krippe", "begruessung"]."""
+        if not MEDIEN_WORT_RE.search(text):
+            return []
+        worte = re.findall(r"[a-zäöüß0-9]+", MEDIEN_WORT_RE.sub(" ", text.lower()))
+        return [w for w in worte if len(w) >= 4 and w not in MEDIEN_FUELLWOERTER]
+
+    def _medien_vorschlagen(self, nr: int) -> None:
+        """Nach dem Laden (eigener Faden): Erwaehnt ein Punkt ein Bild/eine PowerPoint/ein
+        Video, in den Ordnern nach einer passenden Datei suchen und sie VORSCHLAGEN. Geoeffnet
+        wird ein Vorschlag erst, wenn ihn jemand im Dock uebernimmt."""
+        with self.lock:
+            auftraege = [(i, self.medium_suchworte(p["text"])) for i, p in enumerate(self.punkte)
+                         if not p.get("medien")]
+        auftraege = [(i, w) for i, w in auftraege if w]
+        if not auftraege:
+            return
+        try:
+            dateien = self._medien_dateien()
+        except OSError as fehler:
+            log.warning("ABLAUF: Mediensuche: %s", fehler)
+            return
+        funde = {}
+        for i, worte in auftraege:
+            bewertet = []
+            for d in dateien:
+                stamm = d.stem.lower()
+                treffer = sum(1 for w in worte if w in stamm)
+                if treffer:
+                    bewertet.append((treffer, -len(stamm), d))
+            if bewertet:
+                funde[i] = str(max(bewertet)[2])
+        with self.lock:
+            if self.nr != nr:
+                return  # inzwischen ein anderer Ablauf geladen
+            for i, datei in funde.items():
+                if not self.punkte[i].get("medien"):
+                    self.punkte[i]["medien"] = [{"datei": datei, "vorschlag": True}]
+                    log.info("ABLAUF: Vorschlag fuer '%s': %s", self.punkte[i]["text"], Path(datei).name)
+            if funde:
+                self._geaendert()
+
+    def _auswahl_ordner(self) -> list[Path]:
+        ordner = [Path(o) for o in (self.medien_ordner, self.ordner) if o]
+        for x in self.medien_ordner_extra:
+            q = Path(x) if Path(x).is_absolute() or not self.medien_ordner else Path(self.medien_ordner) / x
+            ordner.append(q.resolve())
+        return [o for o in ordner if o.is_dir()]
+
+    def medien_auswahl(self, suche: str = "", hoechstens: int = 40) -> dict:
+        """Fuer die Bildauswahl im Dock (HTTP-Faden, ohne Sperre): Bilder/Praesentationen/Videos
+        aus dem SongBeamer-Ablaufplan (Autosave.col: was das Team dort vorbereitet hat) zuerst,
+        dann aus den Medien-Ordnern - neueste zuerst. suche: Woerter, die alle im Pfad vorkommen."""
+        worte = [w for w in re.split(r"\s+", suche.casefold().strip()) if w]
+        passt = lambda pfad: all(w in str(pfad).casefold() for w in worte)
+        eintraege, gesehen = [], set()
+
+        def dazu(pfad: Path, quelle: str) -> None:
+            k = str(pfad).casefold()
+            if k in gesehen or not passt(pfad):
+                return
+            gesehen.add(k)
+            try:
+                zeit = pfad.stat().st_mtime
+            except OSError:
+                return
+            eintraege.append({"name": pfad.name, "pfad": str(pfad), "typ": typ_von(str(pfad)),
+                              "quelle": quelle, "zeit": zeit,
+                              "ordner": pfad.parent.name})
+        try:
+            import sbplan
+            _, items = sbplan.aktueller_plan()
+            for it in items:
+                if it.get("existiert") and Path(it["datei"]).suffix.lower() in MEDIEN_ENDUNGEN:
+                    dazu(Path(it["datei"]), "SongBeamer-Ablaufplan")
+        except Exception as fehler:  # sbplan fehlt oder Plan nicht lesbar: nur die Ordner
+            log.debug("Bildauswahl ohne SongBeamer-Ablaufplan: %s", fehler)
+        aus_plan = len(eintraege)
+        dateien = []
+        for basis in self._auswahl_ordner():
+            for ordner, unter, namen in os.walk(basis):
+                unter[:] = [u for u in unter if u.lower() not in MEDIEN_ORDNER_AUSLASSEN]
+                dateien += [Path(ordner) / n for n in namen if Path(n).suffix.lower() in MEDIEN_ENDUNGEN]
+        for d in dateien:
+            dazu(d, "Ordner")
+        rest = sorted(eintraege[aus_plan:], key=lambda e: e["zeit"], reverse=True)
+        liste = eintraege[:aus_plan] + rest
+        return {"eintraege": liste[:hoechstens], "gesamt": len(liste),
+                "ordner": [str(o) for o in self._auswahl_ordner()]}
+
+    def medium_setzen(self, i: int, pfad: str) -> bool:
+        """Datei aus der Bildauswahl an Punkt i haengen (unter Sperre)."""
+        q = Path(pfad)
+        if q.suffix.lower() not in MEDIEN_ENDUNGEN or not q.is_file() or not 0 <= i < len(self.punkte):
+            return False
+        p = self.punkte[i]
+        p["medien"] = [m for m in p.get("medien", []) if not m.get("vorschlag")]
+        if str(q).lower() not in (m["datei"].lower() for m in p["medien"]):
+            p["medien"].append({"datei": str(q), "vorschlag": False})
+        log.info("ABLAUF: '%s' bekommt %s", p["text"], q.name)
+        if i == self.aktuell and self._medium is None:
+            self._medium_oeffnen(p)
+        self._liste_speichern()
+        return True
+
+    def medium_waehlen(self, i: int) -> None:
+        """Windows-Dialog "Datei oeffnen" fuer ein Bild/eine PowerPoint/ein Video zu Punkt i."""
+        with self.lock:
+            if self._dialog_offen:
+                return
+            self._dialog_offen = True
+            nr = self.nr
+            self._geaendert(speichern=False)
+        threading.Thread(target=self._medium_dialog, args=(i, nr), name="medienwahl", daemon=True).start()
+
+    def _medium_dialog(self, i: int, nr: int) -> None:
+        wahl = ""
+        start = next((str(o) for o in (self.medien_ordner, self.ordner) if o and Path(o).is_dir()), str(Path.home()))
+        try:
+            import tkinter
+            from tkinter import filedialog
+            root = tkinter.Tk()
+            root.withdraw()
+            root.attributes("-topmost", True)
+            root.update()
+            try:
+                muster = " ".join("*" + e for e in sorted(MEDIEN_ENDUNGEN))
+                wahl = filedialog.askopenfilename(
+                    parent=root, title="Bild, PowerPoint oder Video für diesen Punkt wählen", initialdir=start,
+                    filetypes=[("Bilder, Präsentationen, Videos", muster), ("Alle Dateien", "*.*")])
+            finally:
+                root.destroy()
+        except Exception as fehler:
+            log.warning("ABLAUF: Dateiwahl nicht moeglich: %s", fehler)
+            with self.lock:
+                self._melden(f"Dateiwahl nicht möglich: {fehler}", fehler=True)
+        with self.lock:
+            self._dialog_offen = False
+            if wahl and Path(wahl).is_file() and self.nr == nr and 0 <= i < len(self.punkte):
+                p = self.punkte[i]
+                p["medien"] = [m for m in p.get("medien", []) if not m.get("vorschlag")]
+                p["medien"].append({"datei": str(Path(wahl)), "vorschlag": False})
+                log.info("ABLAUF: '%s' bekommt %s", p["text"], Path(wahl).name)
+                if i == self.aktuell and self._medium is None:
+                    self._medium_oeffnen(p)
+                self._liste_speichern()
+            self._geaendert()
+
+    def _medium_oeffnen(self, p: dict) -> bool:
+        """Punkt kommt dran und hat ein Bild/eine PowerPoint: gleich in SongBeamer oeffnen.
+        Gezeigt wird es erst mit dem naechsten Druck auf Weiter (wie bei Liedern)."""
+        self._medium, self._medium_gezeigt, self._seite_beim_druck = None, False, None
+        sb = self.songbeamer
+        med = self._bestaetigte(p)
+        if sb is None or not self.songbeamer_koppeln() or not med or not sb.zustand()["verbunden"]:
+            return False
+        self._medium = 0
+        if Path(med[0]).name.lower() != sb.zustand()["datei"].lower():  # sonst schon vorbereitet
+            sb.senden("LoadItem", med[0])
+            log.info("ABLAUF: %s in SongBeamer geöffnet (noch nicht gezeigt)", Path(med[0]).name)
+        return True
+
+    # --- Weiterschalten --------------------------------------------------------
+    def begonnen(self) -> bool:
+        """Erst ab der Startzeit (am Tag des Ablaufs) wird automatisch weitergeschaltet."""
+        if not self.startzeit:
+            return False
+        heute = datetime.date.today()
+        if self.datum and self.datum != heute.isoformat():
+            return False
+        h, m = map(int, self.startzeit.split(":"))
+        return datetime.datetime.now() >= datetime.datetime.combine(heute, datetime.time(h, m))
+
+    def anfang_ab(self) -> datetime.datetime | None:
+        """Ab wann die Anfangsszene gezeigt wird (Startzeit minus Vorlauf), am Tag des Ablaufs."""
+        if not self.startzeit or not self.anfang_szene:
+            return None
+        tag = datetime.date.fromisoformat(self.datum) if self.datum else datetime.date.today()
+        h, m = map(int, self.startzeit.split(":"))
+        return datetime.datetime.combine(tag, datetime.time(h, m)) - datetime.timedelta(minutes=self.anfang_vorlauf_min)
+
+    def _anfang_pruefen(self) -> None:
+        """Erster Punkt "Vor Beginn" (Anfangsszene): x Minuten vor der Startzeit kommt er von
+        selbst dran - nur solange noch kein Punkt dran war und hoechstens bis eine halbe Stunde
+        nach der Startzeit (Neustart mitten im Gottesdienst). Von Hand geht es mit Weiter."""
+        ab = self.anfang_ab()
+        if ab is None or not self.punkte or not self.punkte[0].get("anfang"):
+            return
+        if not (self.kameras_schalten() or self.automatik):
+            return  # beides von Hand
+        schluessel = f"{self.datei}|{self.datum}|{self.startzeit}"
+        jetzt = datetime.datetime.now()
+        if (self._anfang_fuer == schluessel or self.aktuell is not None or any(p["erledigt"] for p in self.punkte)
+                or not ab <= jetzt < ab + datetime.timedelta(minutes=self.anfang_vorlauf_min + 30)):
+            return
+        self._anfang_fuer = schluessel
+        self._setze_aktuell(0, f"{self.anfang_vorlauf_min:g} min vor Beginn")
+        self._geaendert()
+
+    def standard_kamera(self, p: dict) -> str:
+        """Kamera, wenn am Punkt keine eigene gewaehlt ist: erst ein Stichwort im Text
+        ("Musik zur Austeilung" -> Abendmahl), sonst die Standardkamera der Kategorie."""
+        text = p["text"].lower()
+        for wort, szene in self.stichwort_kameras.items():
+            if wort.lower() in text:
+                return szene
+        return self.standard_kameras.get(p["kategorie"], "")
+
+    def kamera_von(self, p: dict) -> str:
+        if p["kamera"] == KAMERA_KEINE:
+            return ""
+        kamera = p["kamera"] or self.standard_kamera(p)
+        return "" if kamera == KAMERA_KEINE else kamera
+
+    def kameras_schalten(self) -> bool:
+        """Schalter "Kameras": unabhaengig vom Schalter "SongBeamer"."""
+        return self.kameras_auto
+
+    def songbeamer_koppeln(self) -> bool:
+        """Schalter "SongBeamer" (intern: automatik): Ablauf und SongBeamer arbeiten zusammen -
+        Lied oeffnen, Folien weiterschalten, erkanntes Lied/Liedende schalten den Ablauf."""
+        return self.automatik
+
+    def _lied_datei(self, p: dict) -> str | None:
+        """Die .sng-Datei, die SongBeamer fuer diesen Punkt oeffnen soll (oder None). Steht das
+        Lied im SongBeamer-Ablaufplan, genau diese Datei (nicht der beste Treffer)."""
+        sb = p.get("sb")
+        if sb and sb.get("datei") and Path(sb["datei"]).is_file():
+            return sb["datei"]
+        if not p["titel"]:
+            return None
+        if p["kategorie"] not in ("lied", "") and not PSALM_ODER_NUMMER_RE.search(p["text"]):
+            # z. B. "Glaubensbekenntnis": gibt es auch als Lied, ist hier aber Liturgie.
+            # "Psalm 24 (EG 712)" dagegen wird als .sng mit Text gezeigt -> oeffnen
+            return None
+        # mehrere Treffer: bevorzugt ein Titel, der ganz im Ablauftext steht ("Psalm 24", nicht
+        # "Psalm 24 mit Kindergottesdienst"), davon der laengste
+        norm = normalisiere(p["text"])
+        im_text = [t for t in p["titel"] if re.search(rf"\b{re.escape(t)}\b", norm)]
+        return self._titel_datei.get(max(im_text or p["titel"], key=len))
+
+    def _ist_lied_des_punkts(self, p: dict, dateiname: str) -> bool:
+        """Zeigt/oeffnet SongBeamer (Dateiname) das Lied dieses Punkts?"""
+        if not dateiname:
+            return False
+        sb = p.get("sb")
+        if sb and sb.get("datei") and Path(sb["datei"]).name.lower() == dateiname.lower():
+            return True
+        titel = self._datei_titel.get(dateiname.lower(), "")
+        return bool(titel) and titel in p["titel"]
+
+    def _folien_anzahl(self, p: dict, dateiname: str) -> int | None:
+        """Wie viele Folien SongBeamer fuer dieses Lied zeigt - jedes Mal frisch aus der Datei
+        (geaenderte Lieder zaehlen sofort), mit der Strophenfolge aus dem SongBeamer-Ablaufplan
+        bzw. der Datei (#VerseOrder, STOP)."""
+        try:
+            import sbplan
+            sb = p.get("sb")
+            if sb and sb.get("datei") and Path(sb["datei"]).name.lower() == dateiname.lower():
+                return sbplan.folienzahl(sb["datei"], sb.get("vers_order"), sb.get("vers_stop")) or None
+            pfad = self._name_pfad.get(dateiname.lower())
+            if pfad:
+                return sbplan.folienzahl(pfad) or None
+        except Exception as fehler:
+            log.debug("Folienzahl von %s nicht gelesen: %s", dateiname, fehler)
+        return self._datei_folien.get(dateiname.lower())
+
+    # --- Abgleich mit dem SongBeamer-Ablaufplan ----------------------------------
+    def pruefung_anstossen(self, sofort: bool = True) -> None:
+        """Pruefung im Hintergrund starten (wenn nicht schon eine laeuft)."""
+        with self.lock:
+            if self._pruefung_laeuft or not self.punkte or (not sofort and time.monotonic() < self._pruefung_um):
+                return
+            self._pruefung_laeuft = True
+            self._pruefung_um = time.monotonic() + PRUEF_ABSTAND_S
+        threading.Thread(target=self._pruefen, name="planpruefung", daemon=True).start()
+
+    def _pruefen(self) -> None:
+        try:
+            self._pruefen_jetzt()
+        except Exception as fehler:
+            log.warning("ABLAUF: Pruefung gegen SongBeamer-Ablaufplan fehlgeschlagen: %s", fehler)
+            with self.lock:
+                self.pruefung = {"global": [f"Prüfung nicht möglich: {fehler}"],
+                                 "zeit": datetime.datetime.now().strftime("%H:%M"), "plan": ""}
+                self._geaendert(speichern=False)
+        finally:
+            with self.lock:
+                self._pruefung_laeuft = False
+
+    def _pruefen_jetzt(self) -> None:
+        import sbplan
+        with self.lock:
+            nr = self.nr
+            punkte = [(p["text"], p["kategorie"], bool(p["titel"]), bool(p.get("anfang"))) for p in self.punkte]
+        col, items = sbplan.aktueller_plan()
+        lieder = [e for e in items if e.get("typ") == "lied"]
+        allgemein: list[str] = []
+        if col is None:
+            allgemein.append("SongBeamer-Ablaufplan nicht gefunden – Lieder werden über den Titel gesucht")
+        elif not lieder:
+            allgemein.append("Im SongBeamer-Ablaufplan stehen keine Lieder")
+        zuordnung: list[dict | None] = []
+        warnungen: list[list[str]] = []
+        benutzt: set[int] = set()
+        for text, kat, hat_titel, anfang in punkte:
+            zu, w = None, []
+            nummer = PSALM_ODER_NUMMER_RE.search(text) or sbplan.buch_nummer_aus_text(text)
+            if not anfang and (hat_titel or nummer) and lieder:
+                frei = [e for e in lieder if id(e) not in benutzt] or lieder
+                e = None
+                ps = re.search(r"\bpsalm\s*(\d+)\b", text, re.I)
+                if ps:  # "Psalm 24 (EG 712)" -> "Ps 24 mit Antiphon.sng"
+                    e = next((x for x in frei if x.get("datei") and re.search(
+                        rf"\bps(?:alm)?\.?\s*{ps.group(1)}\b", Path(x["datei"]).stem, re.I)), None)
+                e = e or sbplan.suche_im_plan(frei, None, text)
+                if e is not None:
+                    benutzt.add(id(e))
+                    zu = {"datei": e["datei"], "vers_order": e.get("vers_order"),
+                          "vers_stop": bool(e.get("vers_stop")), "caption": e.get("caption_anzeige", "")}
+                    w = sbplan.pruefe_lied(e["datei"], e.get("vers_order"), e.get("vers_stop"),
+                                           sbplan.strophen_aus_text(text))
+                elif kat == "lied" and (hat_titel or nummer) or nummer:
+                    w = ["fehlt im SongBeamer-Ablaufplan"]
+            zuordnung.append(zu)
+            warnungen.append(w)
+        uebrig = [e for e in lieder if id(e) not in benutzt]
+        if uebrig and col is not None:
+            namen = ", ".join(sbplan.anzeige(Path(e["datei"]).stem) if e.get("datei") else e.get("caption_anzeige", "")
+                              for e in uebrig[:4])
+            allgemein.append(f"Im SongBeamer-Ablaufplan, aber nicht im Ablauf: {namen}"
+                             + (f" und {len(uebrig) - 4} weitere" if len(uebrig) > 4 else ""))
+        with self.lock:
+            if self.nr != nr or len(self.punkte) != len(punkte):
+                self._pruefung_um = 0.0  # Liste hat sich inzwischen geaendert: bald nochmal
+                return
+            vorher = (self.pruefung.get("global"), [(p.get("sb"), p.get("warnungen")) for p in self.punkte])
+            for p, zu, w in zip(self.punkte, zuordnung, warnungen):
+                p["sb"], p["warnungen"] = zu, w
+            self.pruefung = {"global": allgemein, "zeit": datetime.datetime.now().strftime("%H:%M"),
+                             "plan": col.name if col else ""}
+            if vorher != (allgemein, [(p.get("sb"), p.get("warnungen")) for p in self.punkte]):
+                anzahl = sum(1 for w in warnungen if w)
+                log.info("ABLAUF: SongBeamer-Ablaufplan geprueft: %d Zuordnungen, %d Punkte mit Warnung%s",
+                         sum(1 for z in zuordnung if z), anzahl, f", {len(allgemein)} allgemein" if allgemein else "")
+                self._geaendert(speichern=False)
+
+    def _lied_oeffnen(self, p: dict) -> bool:
+        """Kommt ein Liedpunkt dran: das Lied in SongBeamer oeffnen. Der Text erscheint erst
+        mit dem naechsten Druck auf Weiter (wie die Pfeiltaste in SongBeamer).
+        True = der Punkt hat ein Lied (jetzt geoeffnet oder schon offen)."""
+        sb = self.songbeamer
+        if sb is None or not self.songbeamer_koppeln():
+            return False
+        datei = self._lied_datei(p)
+        z = sb.zustand()
+        if not datei or not z["verbunden"]:
+            return False
+        if self._ist_lied_des_punkts(p, z["datei"]):
+            return True  # schon offen (vorbereitet) - nicht neu laden, sonst ginge die Folie verloren
+        self._lied_fertig = None
+        sb.senden("LoadItem", datei)
+        self._gezaehlt = (Path(datei).name.lower(), 0)
+        log.info("ABLAUF: Lied in SongBeamer geöffnet: %s", Path(datei).name)
+        return True
+
+    def plan_lieder(self) -> list[dict]:
+        """Die Lieder des geladenen Ablaufs fuer das Liedfilter-Bedienfeld (thread-sicher):
+        je Punkt mit Lied: index, text, titel (normalisierte Titel), datei (.sng, die geoeffnet
+        wuerde, oder ""), erledigt, aktuell."""
+        with self.lock:
+            return [{"index": i, "text": p["text"], "titel": list(p["titel"]),
+                     "datei": self._lied_datei(p) or "", "erledigt": bool(p["erledigt"]),
+                     "aktuell": i == self.aktuell, "warnungen": list(p.get("warnungen") or []),
+                     "aus_songbeamer_plan": bool(p.get("sb"))}
+                    for i, p in enumerate(self.punkte) if p["titel"] or p.get("sb")]
+
+    def _naechstes_vorbereiten(self, ab: int) -> None:
+        """Punkt ohne eigenes Lied/Bild (z. B. Lesung) ist dran und SongBeamer zeigt nichts
+        (Schwarz): schon das naechste Lied oder Bild aus dem Ablauf oeffnen - noch nicht zeigen.
+        Zeigt SongBeamer gerade etwas, bleibt es, wie es ist."""
+        sb = self.songbeamer
+        if sb is None or not self.songbeamer_koppeln():
+            return
+        z = sb.zustand()
+        if not z["verbunden"] or not (z["schwarz"] or not z["datei"]):
+            return
+        for q in self.punkte[ab:]:
+            if q["erledigt"]:
+                continue
+            lied = self._lied_datei(q)
+            datei = (self._bestaetigte(q) or [lied])[0]  # wie beim Drankommen: erst das Bild, dann das Lied
+            if not datei:
+                continue
+            if Path(datei).name.lower() != z["datei"].lower():
+                sb.senden("LoadItem", datei)
+                if datei == lied:
+                    self._lied_fertig = None
+                    self._gezaehlt = (Path(datei).name.lower(), 0)
+                log.info("ABLAUF: für '%s' schon in SongBeamer geöffnet: %s", q["text"], Path(datei).name)
+            return
+
+    def naechster_index(self) -> int | None:
+        """Der Punkt, der als Naechstes drankommt (fuer die Vorschau)."""
+        return self._naechster_offener(0 if self.aktuell is None else self.aktuell + 1)
+
+    def _setze_aktuell(self, i: int, grund: str) -> None:
+        if self._stream_ende_um is not None:
+            log.info("ABLAUF: Stream-Ende abgebrochen (Punkt '%s' ist wieder dran)", self.punkte[i]["text"])
+            self._stream_ende_um = None
+        if self.aktuell is None or i > self.aktuell:  # vorwaerts: was davor lag, ist vorbei
+            for p in self.punkte[:i]:
+                p["erledigt"] = True
+        else:  # zurueck: was zwischen hier und dem bisherigen Punkt liegt, kommt noch
+            for p in self.punkte[i:self.aktuell + 1]:
+                p["erledigt"] = False
+        self.aktuell = i
+        p = self.punkte[i]
+        p["erledigt"] = False
+        kamera = self.kamera_von(p) if self.kameras_schalten() else ""
+        if kamera:
+            self._kamera_offen = (kamera, time.monotonic())
+        log.info("ABLAUF jetzt: '%s' (%s)%s", p["text"], grund, f" - Kamera '{kamera}' live" if kamera else "")
+        self._abgeblendet = None
+        self._begonnen_bei = None
+        if not self._medium_oeffnen(p) and not self._lied_oeffnen(p) and grund != "zurueck":
+            self._naechstes_vorbereiten(i + 1)
+
+    def _naechster_offener(self, ab: int) -> int | None:
+        return next((j for j in range(ab, len(self.punkte)) if not self.punkte[j]["erledigt"]), None)
+
+    def weiter(self) -> None:
+        if self.aktuell is not None:
+            self.punkte[self.aktuell]["erledigt"] = True
+            j = self._naechster_offener(self.aktuell + 1)
+        else:
+            j = self._naechster_offener(0)
+        if j is None:
+            war_dran = self.aktuell is not None
+            self.aktuell = None
+            self._medium = None
+            log.info("ABLAUF: alle Punkte erledigt")
+            if war_dran and self.schluss_szene and self.kameras_schalten():
+                # nach dem Nachspiel/Schlusslied: Schluss-Szene
+                self._kamera_offen = (self.schluss_szene, time.monotonic())
+                log.info("ABLAUF: Schluss-Szene '%s' live", self.schluss_szene)
+                if self.stream_beenden_nach_s > 0:
+                    self._stream_ende_um = time.monotonic() + self.stream_beenden_nach_s
+                    log.info("ABLAUF: Stream endet in %d s (abbrechbar im Dock)", self.stream_beenden_nach_s)
+        else:
+            self._setze_aktuell(j, "weiter")
+
+    def zurueck(self) -> None:
+        """Einen Punkt zurueck (in der Reihenfolge des Ablaufs) - fuer einen Druck zu viel."""
+        if self.aktuell is not None and self.aktuell > 0:
+            j = self.aktuell - 1
+        elif self.aktuell is None and self.punkte and all(p["erledigt"] for p in self.punkte):
+            j = len(self.punkte) - 1
+        else:
+            return
+        self._setze_aktuell(j, "zurueck")  # rueckwaerts: nur dieser Punkt wird wieder offen
+
+    def hotkeys_pruefen(self) -> None:
+        """Tastendruecke aus OBS (liedfilter_obs.lua) abarbeiten - Hauptfaden."""
+        if not self.hotkey_datei.exists():
+            return
+        arbeit = self.hotkey_datei.with_suffix(".wird_gelesen")
+        try:
+            self.hotkey_datei.replace(arbeit)  # OBS schreibt gerade? Dann beim naechsten Durchlauf
+            zeilen = arbeit.read_text(encoding="utf-8", errors="replace").split()
+            arbeit.unlink()
+        except OSError:
+            return
+        jetzt = time.time()
+        for befehl, zeit in zip(zeilen[0::2], zeilen[1::2]):
+            try:
+                alt = jetzt - float(zeit)
+            except ValueError:
+                continue
+            if alt > HOTKEY_FRIST_S:
+                log.info("ABLAUF: Hotkey '%s' verworfen (%.0f s alt)", befehl, alt)
+                continue
+            with self.lock:
+                if not self.punkte:
+                    continue
+                log.info("ABLAUF: Hotkey '%s'", befehl)
+                if befehl in ("weiter", "cue"):  # Weiter = Cue: Folie oder Punkt, je nach Lage
+                    log.info("ABLAUF Weiter: %s", self.cue())
+                elif befehl == "punkt":          # Punkt sofort beenden, auch mitten im Lied
+                    self.weiter()
+                elif befehl == "zurueck":
+                    self.zurueck()
+                else:
+                    continue
+                self._geaendert()
+
+    def lied_erkannt(self, titel_norm: str, folie: int | None = None, folien: int | None = None) -> None:
+        """Vom Liedfilter (Hauptfaden) bei jeder Folie eines erkannten Lieds aufgerufen."""
+        with self.lock:
+            # letzte Folie gesehen? Dann schaltet die naechste Leerfolie/Schwarz weiter
+            if self._lied_fertig and self._lied_fertig != titel_norm:
+                self._lied_fertig = None
+            if folie is not None and folien and folie >= folien:
+                self._lied_fertig = titel_norm
+            if self.aktuell is not None and self.punkte and titel_norm in self.punkte[self.aktuell]["titel"]:
+                self._begonnen_bei = self.aktuell  # Text des Lieds ist zu sehen: Lied hat begonnen
+            if not self.automatik or not self.punkte or not self.begonnen():
+                return
+            for j in range(self.aktuell or 0, len(self.punkte)):
+                p = self.punkte[j]
+                if titel_norm in p["titel"]:
+                    if j == self.aktuell:
+                        return
+                    if p["erledigt"]:
+                        continue
+                    self._setze_aktuell(j, "Lied erkannt")
+                    self._geaendert()
+                    return
+
+    def cue_plan(self) -> tuple[str, str]:
+        """Was der naechste Druck auf Cue tut: (art, Beschreibung), art = folie | ende | punkt."""
+        sb = self.songbeamer
+        p = self.punkte[self.aktuell] if self.aktuell is not None and self.punkte else None
+        if sb is not None and p is not None and self.songbeamer_koppeln() and self._medium is not None:
+            med = self._bestaetigte(p)
+            z = sb.zustand()
+            if self._medium < len(med) and z["verbunden"] and not z["schwarz"] \
+                    and z["datei"].lower() == Path(med[self._medium]).name.lower():
+                name = Path(med[self._medium]).name
+                if not self._medium_gezeigt:
+                    return "medium_zeigen", f"{name} zeigen"
+                if z["typ"] == "praesentation" and z["seite"] != self._seite_beim_druck:
+                    return "medium_seite", f"nächste Seite ({name})"
+                if self._medium + 1 < len(med):
+                    return "medium_naechstes", f"{Path(med[self._medium + 1]).name} zeigen"
+                # Bild ausblenden, bevor der Punkt zu Ende ist (z. B. Bild nur zur Begruessung):
+                # erst Schwarz - der Punkt bleibt; der naechste Druck geht zum naechsten Punkt
+                return "medium_aus", f"{name} ausblenden (Schwarz) – Punkt läuft weiter"
+        if sb is not None and p is not None and self.songbeamer_koppeln():
+            z = sb.zustand()
+            titel = self._datei_titel.get(z["datei"].lower(), "")
+            # nur ein Lied, das zu diesem Punkt gehoert - "Orgelvorspiel" (Musik ohne Folien) hat keins:
+            # Weiter geht dort zum naechsten Punkt, auch wenn SongBeamer noch ein anderes Lied offen hat
+            lied_des_punkts = self._ist_lied_des_punkts(p, z["datei"])
+            # Liedende in zwei Schritten wie in SongBeamer: erst H (nur Hintergrund, Text weg),
+            # dann B (Schwarz) - erst B beendet den Punkt
+            if lied_des_punkts and self._abgeblendet == z["datei"].lower():
+                return "ende", "Schwarz + nächster Punkt"
+            # Vor dem ersten Liedtext pruefen: Hat SongBeamer wirklich das Lied dieses Punkts offen
+            # (und nicht schwarz)? Sonst wurde dort inzwischen etwas anderes geladen - dann das
+            # richtige Lied neu laden und gleich zeigen, statt den Punkt zu ueberspringen.
+            if z["verbunden"] and self._begonnen_bei != self.aktuell \
+                    and (not lied_des_punkts or z["schwarz"] or z["typ"] != "lied"):
+                soll = self._lied_datei(p)
+                if soll:
+                    return "lied_neu", (f"{Path(soll).stem} neu laden und zeigen "
+                                        f"(SongBeamer hatte {z['datei'] or 'nichts'}{', Schwarz' if z['schwarz'] else ''})")
+            if z["verbunden"] and z["typ"] == "lied" and not z["schwarz"] and lied_des_punkts:
+                seite = self._sb_seite(z)
+                anzahl = self._folien_anzahl(p, z["datei"])
+                if (anzahl and seite and seite >= anzahl) or (
+                        self._lied_fertig and (self._lied_fertig == titel or self._lied_fertig in p["titel"])):
+                    return "abblenden", "Lied zu Ende: Text weg (nur Hintergrund)"
+                if not seite:
+                    return "folie", "1. Folie zeigen"
+                return "folie", f"nächste Folie (jetzt {seite}{' von ' + str(anzahl) if anzahl else ''})"
+        j = self.naechster_index()
+        if j is None:
+            return "punkt", "Ablauf zu Ende"
+        return "punkt", f"nächster Punkt: {self.punkte[j]['text']}"
+
+    def _sb_seite(self, z: dict) -> int | None:
+        """Welche Folie SongBeamer zeigt: seine eigene Meldung, sonst selbst mitgezaehlt."""
+        if z.get("seite"):
+            return z["seite"]
+        if self._gezaehlt and self._gezaehlt[0] == z["datei"].lower():
+            return self._gezaehlt[1] or None
+        return None
+
+    def cue_taste_text(self) -> str:
+        """Kurzer Text fuer eine Stream-Deck-Taste (wenige Zeichen je Zeile)."""
+        if not self.punkte:
+            return "kein\nAblauf"
+        art, text = self.cue_plan()
+        if art == "folie":
+            seite = self._sb_seite(self.songbeamer.zustand()) if self.songbeamer is not None else None
+            return f"Folie\n▶ {seite + 1}" if seite else "1. Folie"
+        if art == "medium_aus":
+            woerter = {"bild": "Bild", "praesentation": "PPT", "video": "Video"}
+            med = self._bestaetigte(self.punkte[self.aktuell])
+            return f"{woerter.get(typ_von(med[self._medium]), 'Datei')}\naus (B)"
+        if art == "ende":
+            return "Schwarz\n+ weiter"
+        if art == "abblenden":
+            return "Text\nweg (H)"
+        if art == "lied_neu":
+            return "Lied neu\nladen ▶"
+        if art in ("medium_zeigen", "medium_naechstes"):
+            woerter = {"bild": "Bild", "praesentation": "PPT", "video": "Video"}
+            p = self.punkte[self.aktuell]
+            med = self._bestaetigte(p)
+            k = self._medium + (1 if art == "medium_naechstes" else 0)
+            return f"{woerter.get(typ_von(med[k]), 'Datei')}\nzeigen"
+        if art == "medium_seite":
+            return "Seite ▶"
+        j = self.naechster_index()
+        if j is None:
+            return "Ende"
+        woerter, zeilen, zeile = self.punkte[j]["text"].split(), [], ""
+        for w in woerter:  # auf ~10 Zeichen je Zeile umbrechen, hoechstens 3 Zeilen
+            if zeile and len(zeile) + 1 + len(w) > 10:
+                zeilen.append(zeile)
+                zeile = w
+            else:
+                zeile = f"{zeile} {w}".strip()
+        zeilen.append(zeile)
+        return "\n".join(zeilen[:3])
+
+    def anzeige_schreiben(self) -> None:
+        """cue_taste.txt (kurz, z. B. fuer eine Stream-Deck-Taste) und cue.txt (lang) neben
+        ablauf_stand.json - nur bei Aenderung. Hauptfaden."""
+        with self.lock:
+            kurz = self.cue_taste_text()
+            lang = self.cue_plan()[1] if self.punkte else ""
+        if (kurz, lang) == getattr(self, "_anzeige", None):
+            return
+        self._anzeige = (kurz, lang)
+        for name, text in (("cue_taste.txt", kurz), ("cue.txt", lang)):
+            try:
+                self.stand_datei.with_name(name).write_text(text, encoding="utf-8")
+            except OSError:
+                pass
+
+    def cue(self) -> str:
+        """Ein Knopf fuer alles (Dock, Hotkey, Stream Deck). Zeigt SongBeamer gerade das Lied
+        des laufenden Punkts: naechste Folie - nach der letzten Folie Schwarz und naechster
+        Punkt. Sonst: naechster Punkt im Ablauf. Rueckgabe: was passiert ist."""
+        art, text = self.cue_plan()
+        sb = self.songbeamer
+        if art in ("medium_zeigen", "medium_seite"):
+            self._seite_beim_druck = sb.zustand()["seite"]
+            self._medium_gezeigt = True
+            sb.senden("Presenter_NextPage")
+        elif art == "medium_naechstes":
+            self._medium += 1
+            self._seite_beim_druck = None
+            self._medium_gezeigt = True
+            sb.senden("LoadItem", self._bestaetigte(self.punkte[self.aktuell])[self._medium])
+            sb.senden("Presenter_NextPage")
+        elif art == "medium_aus":
+            self._medium = None  # vor dem Senden: SongBeamers Rueckmeldung "Schwarz" aendert nichts mehr
+            sb.senden("Presenter_Black")
+            log.info("ABLAUF: Bild/Praesentation ausgeblendet, Punkt laeuft weiter")
+            self._naechstes_vorbereiten(self.aktuell + 1)
+        elif art == "abblenden":
+            self._abgeblendet = sb.zustand()["datei"].lower()
+            sb.senden("Presenter_BGOnly")
+        elif art == "lied_neu":
+            soll = self._lied_datei(self.punkte[self.aktuell])
+            log.info("ABLAUF: vor dem Lied stand in SongBeamer etwas anderes - %s", text)
+            self._lied_fertig = None
+            self._begonnen_bei = self.aktuell
+            sb.senden("LoadItem", soll)
+            self._gezaehlt = (Path(soll).name.lower(), 1)
+            sb.senden("Presenter_NextPage")  # SongBeamer arbeitet die Befehle der Reihe nach ab
+        elif art == "folie":
+            z = sb.zustand()
+            seite = self._sb_seite(z) or 0
+            self._gezaehlt = (z["datei"].lower(), seite + 1)
+            self._begonnen_bei = self.aktuell
+            sb.senden("Presenter_NextPage")
+        elif art == "ende":
+            self._abgeblendet = None  # vor dem Senden: SongBeamers Rueckmeldung "Schwarz" soll nicht nochmal weiterschalten
+            self.songbeamer.senden("Presenter_Black")
+            self._lied_fertig = None
+            self.weiter()
+        else:
+            self.weiter()
+        return text
+
+    def sb_meldung(self, aktion: str, param: str) -> None:
+        """Rueckmeldung von SongBeamer (Lesefaden): H/B von Hand in SongBeamer gedrueckt.
+        H am Liedende = Text weg (der naechste Weiter-Druck macht Schwarz); B nach H = Punkt
+        zu Ende, der naechste kommt dran - wie mit dem Weiter-Knopf."""
+        with self.lock:
+            if not self.songbeamer_koppeln() or self.aktuell is None or not self.punkte:
+                return
+            p = self.punkte[self.aktuell]
+            datei = self.songbeamer.zustand()["datei"].lower() if self.songbeamer is not None else ""
+            if aktion == "Presenter_BGOnly" and self._ist_lied_des_punkts(p, datei):
+                self._abgeblendet = datei
+                self._geaendert(speichern=False)
+            elif aktion == "Presenter_Black" and self._medium is not None and self._medium_gezeigt:
+                self._medium = None  # Bild in SongBeamer von Hand ausgeblendet: Punkt laeuft weiter
+                self._geaendert(speichern=False)
+            elif aktion == "Presenter_Black" and self._abgeblendet and self._abgeblendet == datei:
+                self._abgeblendet = None
+                self._lied_fertig = None
+                log.info("ABLAUF: in SongBeamer erst H, dann B gedrueckt - naechster Punkt")
+                self.weiter()
+                self._geaendert()
+
+    def leer_erkannt(self) -> None:
+        """Leerfolie/Schwarz (Hauptfaden). War vorher die letzte Folie des Lieds zu sehen, das
+        gerade dran ist, ist das Lied zu Ende: der naechste Punkt kommt dran."""
+        with self.lock:
+            if self._abgeblendet or (self.songbeamer is not None and self.songbeamer.zustand().get("hintergrund")):
+                return  # nur Hintergrund (H): Text ist weg, der Punkt endet erst mit Schwarz (B)
+            fertig, self._lied_fertig = self._lied_fertig, None
+            if (not fertig or not self.automatik or self.aktuell is None or not self.begonnen()
+                    or fertig not in self.punkte[self.aktuell]["titel"]):
+                return
+            log.info("ABLAUF: Lied zu Ende (letzte Folie, dann Schwarz)")
+            self.weiter()
+            self._geaendert()
+
+    # --- Befehle aus dem Dock (HTTP-Faden) --------------------------------------
+    def befehl(self, b: dict) -> None:
+        aktion = b.get("aktion", "")
+        if aktion == "ablauf_ordner_waehlen":
+            self.ordner_waehlen()
+            return
+        with self.lock:
+            if aktion == "ablauf_laden":
+                self.laden(str(b.get("datei", "")))
+                return
+            if aktion == "ablauf_automatik":
+                self.automatik = bool(b.get("wert"))
+                if self.automatik:
+                    self.pruefung_anstossen()
+                log.info("ABLAUF: SongBeamer %s", "gekoppelt" if self.automatik else "nicht gekoppelt")
+            elif aktion == "ablauf_kameras_auto":
+                self.kameras_auto = bool(b.get("wert"))
+                log.info("ABLAUF: Kameras %s", "automatisch" if self.kameras_auto else "von Hand")
+            elif aktion == "ablauf_startzeit":
+                wert = str(b.get("wert", ""))
+                if not re.fullmatch(r"\d{2}:\d{2}", wert):
+                    return
+                self.startzeit = wert
+                self._startzeit_offen = True
+                log.info("ABLAUF: Startzeit %s", wert)
+            elif aktion == "ablauf_standardkamera":
+                if b.get("kategorie") in self.standard_kameras:
+                    self.standard_kameras[b["kategorie"]] = str(b.get("wert", ""))
+            elif b.get("nr") != self.nr:
+                self._melden("Der Ablauf wurde inzwischen neu geladen – bitte nochmal", fehler=True)
+                return
+            elif aktion == "ablauf_weiter":
+                self.weiter()
+            elif aktion == "ablauf_zurueck":
+                self.zurueck()
+            elif aktion == "ablauf_liste_speichern":
+                self._liste_speichern()
+                self._melden(f"Liste gespeichert – gilt wieder, wenn „{self.datei}“ geladen wird")
+            elif aktion == "ablauf_stream_ende":  # Countdown nach der Schluss-Szene
+                if b.get("wert") == "jetzt":
+                    self._stream_ende_um = time.monotonic()
+                else:
+                    self._stream_ende_um = None
+                    log.info("ABLAUF: Stream-Ende im Dock abgebrochen")
+                    self._melden("Stream läuft weiter – zum Beenden in OBS „Stream beenden“ klicken")
+            elif aktion == "ablauf_cue":
+                self._melden("Cue: " + self.cue())
+            elif aktion == "ablauf_auf_anfang":  # z. B. nach dem Ausprobieren; schaltet keine Kamera
+                for p in self.punkte:
+                    p["erledigt"] = False
+                self.aktuell = None
+                self._kamera_offen = None
+                self._medium = None
+                log.info("ABLAUF: auf Anfang gesetzt")
+            else:
+                i = b.get("index")
+                if not isinstance(i, int) or not 0 <= i < len(self.punkte):
+                    return
+                p = self.punkte[i]
+                if aktion == "ablauf_jetzt":
+                    self._setze_aktuell(i, "von Hand gewaehlt")
+                elif aktion == "ablauf_punkt_loeschen":
+                    self._punkt_loeschen(i)
+                    self._liste_speichern()
+                    self._pruefung_um = 0.0
+                elif aktion == "ablauf_erledigt":
+                    if b.get("wert") and i == self.aktuell:
+                        self.weiter()
+                    else:
+                        p["erledigt"] = bool(b.get("wert"))
+                elif aktion == "ablauf_kategorie" and (b.get("wert") in KATEGORIE_NAMEN or b.get("wert") == ""):
+                    p["kategorie"] = b["wert"]
+                    self._liste_speichern()
+                elif aktion == "ablauf_kamera":
+                    p["kamera"] = str(b.get("wert", ""))
+                    self._liste_speichern()
+                    if i == self.aktuell and self.kamera_von(p) and self.kameras_schalten():
+                        # Kamera des laufenden Punkts geaendert
+                        self._kamera_offen = (self.kamera_von(p), time.monotonic())
+                elif aktion == "ablauf_medium_setzen":
+                    if not self.medium_setzen(i, str(b.get("pfad", ""))):
+                        self._melden("Datei nicht gefunden oder kein Bild/Video/PowerPoint", fehler=True)
+                elif aktion == "ablauf_medium_waehlen":
+                    self.medium_waehlen(i)  # oeffnet den Dialog in einem eigenen Faden
+                    return
+                elif aktion in ("ablauf_medium_weg", "ablauf_medium_ok"):
+                    j = b.get("j")
+                    medien = p.get("medien", [])
+                    if not isinstance(j, int) or not 0 <= j < len(medien):
+                        return
+                    if aktion == "ablauf_medium_weg":
+                        log.info("ABLAUF: '%s' ohne %s", p["text"], Path(medien[j]["datei"]).name)
+                        del medien[j]
+                    else:  # Vorschlag uebernehmen
+                        medien[j]["vorschlag"] = False
+                        log.info("ABLAUF: Vorschlag uebernommen: %s", Path(medien[j]["datei"]).name)
+                    self._liste_speichern()
+                    if i == self.aktuell and not self._medium_gezeigt:
+                        self._medium_oeffnen(p)
+                else:
+                    return
+            self._geaendert()
+
+    def _punkt_loeschen(self, i: int) -> None:
+        """Punkt i aus der Liste nehmen (unter Sperre). Der laufende Punkt verliert nur seine
+        Markierung - es wird nichts geschaltet."""
+        p = self.punkte.pop(i)
+        log.info("ABLAUF: Punkt geloescht: %s", p["text"])
+        if self.aktuell is not None:
+            if i == self.aktuell:
+                self.aktuell, self._medium, self._abgeblendet = None, None, None
+            elif i < self.aktuell:
+                self.aktuell -= 1
+        self._begonnen_bei = None
+        self._geloescht.add(p["text"])
+
+    # --- Ordner der Ablaeufe im Dock waehlen ------------------------------------
+    def ordner_waehlen(self) -> None:
+        """Oeffnet auf diesem Rechner den Windows-Dialog "Ordner auswaehlen" (eigener Faden,
+        damit Bedienfeld und Liedfilter weiterlaufen, solange er offen ist)."""
+        with self.lock:
+            if self._dialog_offen:
+                return
+            self._dialog_offen = True
+            self._geaendert(speichern=False)
+        threading.Thread(target=self._ordner_dialog, name="ordnerwahl", daemon=True).start()
+
+    def _ordner_dialog(self) -> None:
+        wahl = ""
+        try:
+            import tkinter
+            from tkinter import filedialog
+            root = tkinter.Tk()
+            root.withdraw()
+            root.attributes("-topmost", True)  # sonst oeffnet er womoeglich hinter OBS
+            root.update()
+            try:
+                wahl = filedialog.askdirectory(
+                    parent=root, title="Ordner mit den Gottesdienst-Abläufen wählen", mustexist=True,
+                    initialdir=str(self.ordner) if self.ordner.is_dir() else str(Path.home()))
+            finally:
+                root.destroy()
+        except Exception as fehler:  # z. B. tkinter fehlt
+            log.warning("ABLAUF: Ordnerwahl nicht moeglich: %s", fehler)
+            with self.lock:
+                self._melden(f"Ordnerwahl nicht möglich: {fehler}", fehler=True)
+        with self.lock:
+            self._dialog_offen = False
+            if wahl and Path(wahl).is_dir():
+                self.ordner = Path(wahl)
+                self.ordner_aus_dock = True
+                anzahl = len(self.dateien())
+                log.info("ABLAUF: Ordner gewaehlt: %s (%d Ablaeufe)", self.ordner, anzahl)
+                self._melden(f"Ordner gewählt – {anzahl} Abläufe gefunden")
+            self._geaendert()
+
+    # --- OBS (nur Hauptfaden) ---------------------------------------------------
+    def obs_ausfuehren(self, obs) -> None:
+        """Nach jedem Durchlauf des Liedfilters: anstehende Umschaltungen ausfuehren."""
+        jetzt = time.monotonic()
+        with self.lock:
+            if not self.verbunden:  # frisch verbunden: Startzeit sicherheitshalber neu setzen
+                self.verbunden = True
+                self._startzeit_offen = self.startzeit is not None
+                self._szenen_geholt = 0.0
+                self.vorschau = ""
+            self._anfang_pruefen()
+            if self.automatik:
+                self.pruefung_anstossen(sofort=False)
+            kamera, self._kamera_offen = self._kamera_offen, None
+            startzeit = self.startzeit if self._startzeit_offen else None
+            self._startzeit_offen = False
+            sendung_ende = self._stream_ende_um is not None and jetzt >= self._stream_ende_um
+            if sendung_ende:
+                self._stream_ende_um = None
+        if sendung_ende:
+            self._sendung_beenden(obs)
+        if kamera and jetzt - kamera[1] < KAMERA_FRIST_S:
+            try:
+                obs.schalte_szene(kamera[0])
+                self.live = kamera[0]
+            except Exception as fehler:
+                log.warning("ABLAUF: Kamera '%s' nicht geschaltet: %s", kamera[0], fehler)
+                self._melden(f"Kamera „{kamera[0]}“ nicht geschaltet: {fehler}", fehler=True)
+            with self.lock:  # nach der Ueberblendung die naechste Kamera neu in die Vorschau
+                self.vorschau = ""
+                self._vorschau_ab = jetzt + VORSCHAU_NACH_S
+        self._vorschau_setzen(obs, jetzt)
+        if startzeit:
+            try:
+                geaendert = obs.setze_startzeit(self.startzeit_szene, startzeit)
+                if geaendert:
+                    log.info("ABLAUF: Startzeit %s in Szene '%s' eingetragen (%s)", startzeit,
+                             self.startzeit_szene, ", ".join(geaendert))
+            except Exception as fehler:
+                log.warning("ABLAUF: Startzeit nicht in '%s' eingetragen: %s", self.startzeit_szene, fehler)
+                self._melden(f"Startzeit nicht in Szene „{self.startzeit_szene}“ eingetragen: {fehler}",
+                             fehler=True)
+        if jetzt - self._szenen_geholt > 5:
+            self._szenen_geholt = jetzt
+            try:
+                sendung = obs.sendung_status()
+            except Exception as fehler:
+                log.debug("Stream-Status nicht abgefragt: %s", fehler)
+                sendung = {"stream": None, "aufnahme": None}
+            szenen, live = obs.szenen()
+            kameras = [s for s in szenen if not s.startswith(tuple(self.kamera_ausblenden))]
+            with self.lock:
+                if kameras != self.kameras or live != self.live or sendung != self.sendung:
+                    self.kameras, self.live, self.sendung = kameras, live, sendung
+                    self._geaendert(speichern=False)
+
+    def _sendung_beenden(self, obs) -> None:
+        """Stream (und Aufnahme) in OBS beenden - Hauptfaden."""
+        try:
+            beendet = obs.sendung_beenden(self.aufnahme_beenden)
+        except Exception as fehler:
+            log.warning("ABLAUF: Stream nicht beendet: %s", fehler)
+            self._melden(f"Stream nicht beendet: {fehler}", fehler=True)
+            return
+        log.info("ABLAUF: nach der Schluss-Szene beendet: %s", ", ".join(beendet) or "nichts (lief nicht)")
+        self._melden("Beendet: " + (" und ".join(beendet) if beendet else "nichts – Stream lief nicht")
+                     + (". YouTube beendet die Übertragung nach etwa 1 Minute, wenn sie mit "
+                        "„Automatisches Beenden“ angelegt wurde." if "Stream" in beendet else ""))
+        with self.lock:
+            self._szenen_geholt = 0.0  # Status gleich neu holen
+
+    def stream_ende_in(self) -> int | None:
+        """Sekunden bis zum Beenden des Streams nach der Schluss-Szene (None: nichts geplant)."""
+        if self._stream_ende_um is None:
+            return None
+        return max(0, round(self._stream_ende_um - time.monotonic()))
+
+    def _vorschau_setzen(self, obs, jetzt: float) -> None:
+        """Kamera des naechsten Punkts in die Vorschau - nur wenn sie sich geaendert hat, damit
+        eine von Hand gewaehlte Vorschau nicht staendig ueberschrieben wird."""
+        with self.lock:
+            if not self.vorschau_an or not self.kameras_schalten() or jetzt < self._vorschau_ab:
+                return
+            # erst, wenn der Ablauf laeuft - sonst aendert schon der Start von OBS die Vorschau
+            j = self.naechster_index() if self.aktuell is not None else None
+            ziel = self.kamera_von(self.punkte[j]) if j is not None else ""
+            if not ziel or ziel == self.vorschau:
+                return
+        try:
+            if not obs.setze_vorschau(ziel):
+                self._vorschau_ab = jetzt + 10  # Studiomodus aus: spaeter nochmal schauen
+                return
+            log.info("ABLAUF: Vorschau '%s' (naechster Punkt)", ziel)
+        except Exception as fehler:
+            log.warning("ABLAUF: Vorschau '%s' nicht gesetzt: %s", ziel, fehler)
+        with self.lock:
+            self.vorschau = ziel
+            self._geaendert(speichern=False)
+
+    def getrennt(self) -> None:
+        with self.lock:
+            if self.verbunden:
+                self.verbunden = False
+                self._geaendert(speichern=False)
+
+    # --- Zustand ----------------------------------------------------------------
+    def _melden(self, text: str, fehler: bool = False) -> None:
+        with self.lock:
+            self.meldung = {"text": text, "fehler": fehler, "zeit": time.time()}
+            self.version += 1
+
+    def _geaendert(self, speichern: bool = True) -> None:
+        self.version += 1
+        if speichern:
+            self._speichern()
+
+    def schnappschuss(self) -> dict:
+        with self.lock:
+            punkte = [{"text": p["text"], "kategorie": p["kategorie"], "kamera": p["kamera"],
+                       "kamera_wirkt": self.kamera_von(p), "kamera_standard": self.standard_kamera(p),
+                       "anfang": bool(p.get("anfang")), "erledigt": p["erledigt"],
+                       "lied": bool(p["titel"]) or bool(p.get("sb")),
+                       "warnungen": list(p.get("warnungen") or []),
+                       "sb": ({"name": _anzeige(Path(p["sb"]["datei"]).stem), "caption": p["sb"]["caption"],
+                               "strophen": ", ".join(p["sb"]["vers_order"] or []), "stop": p["sb"]["vers_stop"]}
+                              if p.get("sb") else None),
+                       "medien": [{"name": Path(m["datei"]).name, "typ": typ_von(m["datei"]),
+                                   "vorschlag": bool(m.get("vorschlag")), "pfad": m["datei"]}
+                                  for m in p.get("medien", [])]}
+                      for p in self.punkte]
+            return {
+                "nr": self.nr, "version": self.version, "datei": self.datei,
+                "ueberschrift": self.ueberschrift, "startzeit": self.startzeit, "datum": self.datum,
+                "anfang_szene": self.anfang_szene, "schluss_szene": self.schluss_szene,
+                "anfang_ab": self.anfang_ab().strftime("%H:%M") if self.anfang_ab() else None,
+                "heute": datetime.date.today().isoformat(), "begonnen": self.begonnen(),
+                "automatik": self.automatik, "aktuell": self.aktuell, "punkte": punkte,
+                "kategorien": [{"key": k, "label": n} for k, n in KATEGORIEN],
+                "standard_kameras": dict(self.standard_kameras),
+                "kameras": list(self.kameras), "live": self.live, "verbunden": self.verbunden,
+                "liedbibliothek": self._abgleich is not None,
+                "dateien": self.dateien(), "ordner": str(self.ordner),
+                "ordner_da": self.ordner.is_dir(), "dialog_offen": self._dialog_offen,
+                "vorschau": self.vorschau if self.kameras_schalten() else "",
+                "naechster": self.naechster_index(),
+                "kameras_auto": self.kameras_auto,
+                "pruefung": dict(self.pruefung),
+                "stream_ende_in": self.stream_ende_in(), "sendung": dict(self.sendung),
+                "aufnahme_beenden": self.aufnahme_beenden,
+                "medium": None if self._medium is None else {"nr": self._medium, "gezeigt": self._medium_gezeigt},
+                "cue":self.cue_plan()[1] if self.punkte else "",
+                "cue_taste": self.cue_taste_text(),  # kurz, fuer die Stream-Deck-Taste
+                "songbeamer": self.songbeamer.zustand() if self.songbeamer is not None else None,
+                "meldung": self.meldung if self.meldung and time.time() - self.meldung["zeit"] < 10 else None,
+            }
+
+    def _speichern(self) -> None:
+        daten = {"datei": self.datei, "ueberschrift": self.ueberschrift, "startzeit": self.startzeit,
+                 "datum": self.datum, "automatik": self.automatik, "aktuell": self.aktuell,
+                 "kameras_auto": self.kameras_auto,
+                 "standard_kameras": self.standard_kameras,
+                 "ordner": str(self.ordner) if self.ordner_aus_dock else "",
+                 "punkte": [{k: v for k, v in p.items() if k not in ("titel", "sb", "warnungen")}
+                            for p in self.punkte]}
+        try:
+            neu = self.stand_datei.with_suffix(".tmp")
+            neu.write_text(json.dumps(daten, ensure_ascii=False, indent=1), encoding="utf-8")
+            neu.replace(self.stand_datei)
+        except OSError as fehler:
+            log.warning("Ablauf-Stand nicht gespeichert: %s", fehler)
+
+    # --- Bearbeitete Liste je Ablauf-Datei ------------------------------------------
+    def _listen_datei(self) -> Path:
+        return self.listen_ordner / (Path(self.datei).name + ".json")
+
+    def _liste_speichern(self) -> None:
+        """Was im Dock an der Liste geaendert wurde, fuer diese Ablauf-Datei merken (unter Sperre)."""
+        if not self.datei:
+            return
+        daten = {"datei": self.datei, "gespeichert": datetime.datetime.now().isoformat(timespec="seconds"),
+                 "geloescht": sorted(self._geloescht),
+                 "punkte": [{"text": p["text"], "kategorie": p["kategorie"], "kamera": p["kamera"],
+                             "medien": p.get("medien", []), "anfang": bool(p.get("anfang"))}
+                            for p in self.punkte]}
+        try:
+            self.listen_ordner.mkdir(exist_ok=True)
+            neu = self._listen_datei().with_suffix(".tmp")
+            neu.write_text(json.dumps(daten, ensure_ascii=False, indent=1), encoding="utf-8")
+            neu.replace(self._listen_datei())
+        except OSError as fehler:
+            log.warning("Ablauf-Liste nicht gespeichert: %s", fehler)
+
+    def _liste_lesen(self) -> dict | None:
+        try:
+            return json.loads(self._listen_datei().read_text(encoding="utf-8"))
+        except FileNotFoundError:
+            return None
+        except (OSError, ValueError) as fehler:
+            log.warning("Ablauf-Liste nicht gelesen: %s", fehler)
+            return None
+
+    def _liste_anwenden(self) -> str:
+        """Gespeicherte Aenderungen auf die frisch eingelesene Liste anwenden (unter Sperre).
+        Zuordnung ueber den Text des Punkts: Punkte, die es in der Datei nicht mehr gibt,
+        fallen weg; neue Punkte bleiben, wie sie eingelesen wurden. Rueckgabe: Kurzbeschreibung."""
+        self._geloescht = set()
+        d = self._liste_lesen()
+        if not d:
+            return ""
+        self._geloescht = set(d.get("geloescht", []))
+        vorher = len(self.punkte)
+        self.punkte = [p for p in self.punkte if p.get("anfang") or p["text"] not in self._geloescht]
+        frei = [g for g in d.get("punkte", []) if isinstance(g, dict)]
+        geaendert = 0
+        for p in self.punkte:
+            g = next((g for g in frei if g.get("text") == p["text"]
+                      and bool(g.get("anfang")) == bool(p.get("anfang"))), None)
+            if g is None:
+                continue
+            frei.remove(g)
+            neu = {"kategorie": g.get("kategorie", p["kategorie"]), "kamera": g.get("kamera", p["kamera"]),
+                   "medien": [{"datei": str(m["datei"]), "vorschlag": bool(m.get("vorschlag"))}
+                              for m in g.get("medien", []) if isinstance(m, dict) and m.get("datei")]}
+            if any(neu[k] != p.get(k) for k in neu):
+                geaendert += 1
+                p.update(neu)
+        teile = []
+        if vorher - len(self.punkte):
+            teile.append(f"{vorher - len(self.punkte)} gelöscht")
+        if geaendert:
+            teile.append(f"{geaendert} bearbeitet")
+        return ", ".join(teile) or "keine Abweichung"
+
+    def _laden_stand(self) -> None:
+        try:
+            d = json.loads(self.stand_datei.read_text(encoding="utf-8"))
+        except FileNotFoundError:
+            return
+        except (OSError, ValueError) as fehler:
+            log.warning("Ablauf-Stand nicht gelesen: %s", fehler)
+            return
+        self.datei = d.get("datei", "")
+        self.ueberschrift = d.get("ueberschrift", "")
+        self.startzeit = d.get("startzeit")
+        self.datum = d.get("datum")
+        self.automatik = d.get("automatik", True)
+        self.kameras_auto = d.get("kameras_auto", self.kameras_auto)
+        if d.get("ordner"):  # im Dock gewaehlter Ordner geht vor einstellungen.toml
+            self.ordner = Path(d["ordner"])
+            self.ordner_aus_dock = True
+        # im Dock gewaehlte Standardkameras (leere Werte lassen die aus einstellungen.toml stehen)
+        self.standard_kameras.update({k: v for k, v in d.get("standard_kameras", {}).items()
+                                      if k in self.standard_kameras and v})
+        self.punkte = [{"text": p.get("text", ""), "kategorie": p.get("kategorie", ""),
+                        "kamera": p.get("kamera", ""), "erledigt": bool(p.get("erledigt")), "titel": [],
+                        "anfang": bool(p.get("anfang")),
+                        "medien": [{"datei": str(m["datei"]), "vorschlag": bool(m.get("vorschlag"))}
+                                   for m in p.get("medien", []) if isinstance(m, dict) and m.get("datei")]}
+                       for p in d.get("punkte", [])]
+        a = d.get("aktuell")
+        self.aktuell = a if isinstance(a, int) and 0 <= a < len(self.punkte) else None
+        self._geloescht = set((self._liste_lesen() or {}).get("geloescht", []))
+        self.nr = 1 if self.punkte else 0

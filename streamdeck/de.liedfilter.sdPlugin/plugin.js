@@ -1,0 +1,112 @@
+// Liedfilter-Plugin fuer das Stream Deck (Node.js 24 der Stream-Deck-Software, ohne Zusatzpakete).
+//
+// Spricht nur mit dem Liedfilter auf diesem Rechner (http://127.0.0.1:8765) - wie das Ablauf-Dock.
+// Die Weiter-Taste zeigt laufend, was der naechste Druck tut ("Folie ▶ 3", "Text weg (H)",
+// "Schwarz + weiter", naechster Punkt ...). Laeuft der Liedfilter nicht, steht "Liedfilter aus".
+//
+// Selbsttest ohne Stream Deck:  node plugin.js --selbsttest
+
+const ADRESSE = "http://127.0.0.1:8765";
+const BEFEHLE = {
+  "de.liedfilter.weiter": "ablauf_cue",      // Folie / Liedende / naechster Punkt, je nach Lage
+  "de.liedfilter.zurueck": "ablauf_zurueck",
+  "de.liedfilter.punkt": "ablauf_weiter",    // Punkt sofort beenden
+};
+
+let stand = null;               // letzter /ablauf/status
+const kontexte = new Map();     // Taste (context) -> Aktion
+const gesetzt = new Map();      // Taste -> zuletzt gesetzter Titel
+let ws = null;
+
+function argumente(argv) {
+  const a = {};
+  for (let i = 2; i < argv.length - 1; i++) if (argv[i].startsWith("-")) a[argv[i].replace(/^-+/, "")] = argv[i + 1];
+  return a;
+}
+
+function senden(nachricht) {
+  if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(nachricht));
+}
+
+function titelFuer(aktion) {
+  if (!stand) return "Liedfilter\naus";
+  if (stand.laedt) return "lädt …";
+  if (aktion === "de.liedfilter.weiter") return stand.cue_taste || "Weiter";
+  if (aktion === "de.liedfilter.zurueck") return "◀\nZurück";
+  if (aktion === "de.liedfilter.punkt") return "⏭ Punkt\nüber-\nspringen";
+  return "";
+}
+
+function titelSetzen() {
+  for (const [kontext, aktion] of kontexte) {
+    const titel = titelFuer(aktion);
+    if (gesetzt.get(kontext) !== titel) {
+      senden({ event: "setTitle", context: kontext, payload: { title: titel, target: 0 } });
+      gesetzt.set(kontext, titel);
+    }
+  }
+}
+
+async function statusHolen() {
+  try {
+    const r = await fetch(ADRESSE + "/ablauf/status", { cache: "no-store", signal: AbortSignal.timeout(1500) });
+    stand = r.ok ? await r.json() : null;
+  } catch {
+    stand = null;
+  }
+  titelSetzen();
+}
+
+async function druecken(kontext, aktion) {
+  const befehl = BEFEHLE[aktion];
+  if (!befehl || !stand || stand.laedt) {
+    senden({ event: "showAlert", context: kontext });
+    return;
+  }
+  try {
+    const r = await fetch(ADRESSE + "/befehl", {
+      method: "POST",
+      headers: { "X-Liedfilter": "1", "Content-Type": "application/json" },
+      body: JSON.stringify({ aktion: befehl, nr: stand.nr }),
+      signal: AbortSignal.timeout(2000),
+    });
+    if (!r.ok) throw new Error("HTTP " + r.status);
+  } catch {
+    senden({ event: "showAlert", context: kontext });
+    return;
+  }
+  setTimeout(statusHolen, 150);  // neuen Text gleich zeigen
+}
+
+async function selbsttest() {
+  await statusHolen();
+  if (!stand) { console.log("Liedfilter nicht erreichbar (" + ADRESSE + ")"); process.exit(1); }
+  for (const aktion of Object.keys(BEFEHLE)) console.log(aktion.padEnd(24), JSON.stringify(titelFuer(aktion)));
+  console.log("Ablauf:", stand.ueberschrift || "(keiner)", "| nächster Druck:", stand.cue);
+}
+
+function start() {
+  if (process.argv.includes("--selbsttest")) { selbsttest(); return; }
+  const a = argumente(process.argv);
+  ws = new WebSocket("ws://127.0.0.1:" + a.port);
+  ws.onopen = () => senden({ event: a.registerEvent, uuid: a.pluginUUID });
+  ws.onmessage = (ev) => {
+    let m;
+    try { m = JSON.parse(ev.data); } catch { return; }
+    if (m.event === "willAppear") {
+      kontexte.set(m.context, m.action);
+      gesetzt.delete(m.context);
+      titelSetzen();
+    } else if (m.event === "willDisappear") {
+      kontexte.delete(m.context);
+      gesetzt.delete(m.context);
+    } else if (m.event === "keyDown") {
+      druecken(m.context, m.action);
+    }
+  };
+  ws.onclose = () => process.exit(0);
+  // Nur abfragen, solange eine Liedfilter-Taste zu sehen ist
+  setInterval(() => { if (kontexte.size) statusHolen(); }, 700);
+}
+
+start();

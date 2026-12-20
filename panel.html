@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Liedfilter</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root {
+    --bg: #1b1c22; --karte: #262830; --rand: #363944; --text: #e8e9ee; --leise: #9a9eab;
+    --gruen: #2f9e55; --gruen-bg: #173a25; --rot: #d9534f; --rot-bg: #3d1b1b;
+    --gelb: #e0a526; --gelb-bg: #3b2f12; --blau: #4a8fe0;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 8px; background: var(--bg); color: var(--text);
+         font: 13px/1.35 "Segoe UI", system-ui, sans-serif; }
+  .zustand { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 6px;
+             font-weight: 700; font-size: 15px; letter-spacing: .02em; }
+  .zustand.an  { background: var(--gruen-bg); color: #8ee6ab; border: 1px solid var(--gruen); }
+  .zustand.aus { background: var(--karte); color: var(--leise); border: 1px solid var(--rand); }
+  .zustand.getrennt { background: var(--rot-bg); color: #ffb3b0; border: 1px solid var(--rot); }
+  .zustand.versteckt { display: none; }
+  /* Der Knopf, der gerade gilt: farbig umrandet (gruen = im Stream, rot = ausgeblendet) */
+  #b-zeigen.ist { border-color: var(--gruen); box-shadow: inset 0 0 0 1px var(--gruen); }
+  #b-ausblenden.ist { border-color: var(--rot); box-shadow: inset 0 0 0 1px var(--rot); }
+  #b-zeigen small, #b-ausblenden small { display: block; font-size: 11px; color: var(--leise); margin-top: 1px; }
+  #b-zeigen.ist small { color: #8ee6ab; }
+  #b-ausblenden.ist small { color: #ffb3b0; }
+  .punkt { width: 10px; height: 10px; border-radius: 50%; background: currentColor; flex: none; }
+  .zustand .rechts { margin-left: auto; font-weight: 400; font-size: 12px; }
+  .karte { background: var(--karte); border: 1px solid var(--rand); border-radius: 6px;
+           padding: 10px 12px; margin-top: 8px; }
+  .titel { font-size: 15px; font-weight: 600; word-break: break-word; }
+  .leise { color: var(--leise); font-size: 12px; }
+  .marke { display: inline-block; padding: 1px 7px; border-radius: 10px; font-size: 11px;
+           font-weight: 600; margin-right: 4px; white-space: nowrap; }
+  .m-erlaubt { background: var(--gruen-bg); color: #8ee6ab; }
+  .m-nicht_erlaubt { background: var(--rot-bg); color: #ffb3b0; }
+  .m-unklar { background: var(--gelb-bg); color: #f3cf7a; }
+  .m-unbekannt, .m-leer, .m-start { background: #30323b; color: var(--leise); }
+  .m-manuell { background: #1d3150; color: #9cc4f5; }
+  .knoepfe { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
+  button { flex: 1; min-width: 0; padding: 8px 6px; border-radius: 5px; border: 1px solid var(--rand);
+           background: #31343e; color: var(--text); font: inherit; cursor: pointer; }
+  button:hover { background: #3b3e4a; }
+  button.aktiv { border-color: var(--blau); background: #1d3150; color: #cfe2fb; }
+  button.warnen { border-color: var(--gelb); color: #f3cf7a; }
+  .hinweis { margin-top: 8px; padding: 8px 10px; border-radius: 5px; background: #1d3150;
+             border: 1px solid var(--blau); color: #cfe2fb; display: flex; gap: 8px; align-items: center; }
+  .hinweis.rot { background: var(--rot-bg); border-color: var(--rot); color: #ffb3b0; }
+  .hinweis button { flex: none; }
+  h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--leise);
+       margin: 14px 0 4px; display: flex; align-items: center; }
+  h2 button { flex: none; margin-left: auto; padding: 2px 8px; font-size: 11px; text-transform: none; }
+  .verlauf { list-style: none; margin: 0; padding: 0; }
+  .verlauf li { padding: 7px 10px; border-left: 3px solid var(--rand); background: var(--karte);
+                margin-bottom: 4px; border-radius: 0 5px 5px 0; }
+  .verlauf li.erlaubt { border-left-color: var(--gruen); }
+  .verlauf li.nicht_erlaubt { border-left-color: var(--rot); }
+  .verlauf li.unklar { border-left-color: var(--gelb); }
+  .verlauf li.jetzt { outline: 1px solid var(--blau); }
+  .zeile { display: flex; gap: 6px; align-items: baseline; }
+  .zeile .titel { font-size: 13px; flex: 1; }
+  details { margin-top: 4px; }
+  summary { cursor: pointer; color: var(--leise); font-size: 12px; }
+  .leer { color: var(--leise); font-style: italic; padding: 6px 2px; }
+  .modi { display: flex; flex-direction: column; gap: 4px; }
+  .modi button { text-align: left; padding: 6px 10px; }
+  .modi button b { display: block; font-weight: 600; }
+  .modi button span { display: block; color: var(--leise); font-size: 11.5px; }
+  .modi button.aktiv span { color: #a9c6ee; }
+  .modi button.warnen.aktiv { border-color: var(--rot); background: var(--rot-bg); color: #ffb3b0; }
+  /* Ablaufplan: Lieder des Gottesdiensts mit Whitelist-Stand */
+  .plan-warnung { margin: 0 0 4px; padding: 6px 10px; border-radius: 5px; font-weight: 600;
+                  background: var(--rot-bg); border: 1px solid var(--rot); color: #ffb3b0; }
+  .plan-ok { margin: 0 0 4px; padding: 6px 10px; border-radius: 5px;
+             background: var(--gruen-bg); border: 1px solid var(--gruen); color: #8ee6ab; }
+  .verlauf li.gesperrt { border-left-color: var(--rot); background: #2e1f22; }
+  .verlauf li.frei { border-left-color: var(--gruen); }
+  .verlauf li.erledigt { opacity: .55; }
+  .verlauf li.dran { outline: 1px solid var(--blau); }
+  .punkttext { color: var(--leise); font-size: 11.5px; margin-top: 1px; word-break: break-word; }
+  button.klein { flex: none; padding: 2px 8px; font-size: 11px; }
+  button.klein.frei { border-color: var(--gruen); color: #8ee6ab; }
+  .zeile .haken { color: var(--leise); flex: none; width: 12px; }
+  h2 button + button { margin-left: 4px; }
+</style>
+</head>
+<body>
+<!-- nur bei Problemen sichtbar (OBS getrennt, Liedfilter laedt/laeuft nicht) -->
+<div id="zustand" class="zustand aus"><span class="punkt"></span><span id="zustand-text">Verbinde ...</span>
+  <span class="rechts" id="zustand-rechts"></span></div>
+
+<div id="hinweis"></div>
+
+<div class="karte" id="aktuell" style="margin-top:0"></div>
+
+<h2>Dieses Lied</h2>
+<div class="knoepfe" style="margin-top:0">
+  <button id="b-zeigen" title="Dieses Lied zeigen, bis zur naechsten Leerfolie oder einem anderen Lied">Zeigen</button>
+  <button id="b-ausblenden" title="Dieses Lied ausblenden, bis zur naechsten Leerfolie oder einem anderen Lied">Ausblenden</button>
+</div>
+
+<div class="leise" style="margin-top:4px">1. Klick: nur für dieses Lied (bis zur nächsten Leerfolie).
+  2. Klick: dauerhaft – auf die Whitelist setzen bzw. herunternehmen.</div>
+
+<h2>Grundeinstellung</h2>
+<div class="modi">
+  <button data-modus="auto"><b>Automatisch</b><span>Die Whitelist entscheidet. Normalbetrieb.</span></button>
+  <button data-modus="immer_aus"><b>Nie zeigen</b><span>Alle Liedtexte bleiben aus – etwa wenn die Erkennung spinnt.</span></button>
+  <button data-modus="immer_an" class="warnen"><b>Filter aus</b><span>Alle Liedtexte sichtbar, auch nicht freigegebene.</span></button>
+</div>
+
+<!-- Mit geladenem Ablaufplan: dessen Lieder statt des Verlaufs -->
+<div id="plan-bereich" style="display:none">
+  <h2 id="plan-kopf">Lieder im Ablauf</h2>
+  <div id="plan-zusammenfassung"></div>
+  <ul class="verlauf" id="plan"></ul>
+</div>
+
+<h2><span id="verlauf-kopf">Verlauf heute</span>
+  <button id="b-sonst" style="display:none">Zeigen</button><button id="b-leeren">Leeren</button></h2>
+<ul class="verlauf" id="verlauf"></ul>
+
+<script>
+const ART = { erlaubt: "erlaubt", nicht_erlaubt: "nicht erlaubt", unklar: "unsicher",
+              unbekannt: "unbekannt", leer: "Leerfolie", start: "wartet" };
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c =>
+  ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const uhr = t => t ? new Date(t * 1000).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" }) : "";
+let stand = null, bestaetigen = {};
+
+async function befehl(daten) {
+  await fetch("/befehl", { method: "POST", headers: { "X-Liedfilter": "1", "Content-Type": "application/json" },
+                           body: JSON.stringify(daten) });
+  setTimeout(holen, 250);
+}
+
+// Zweimal klicken statt Rueckfrage-Dialog (Dialoge gehen in OBS-Docks nicht zuverlaessig)
+function zweifach(knopf, text, aktion, key = knopf.id) {
+  const b = bestaetigen[key];
+  if (b) { clearTimeout(b.uhr); knopf.textContent = b.alt; delete bestaetigen[key]; aktion(); return; }
+  const alt = knopf.textContent;
+  knopf.textContent = text;
+  bestaetigen[key] = { alt, uhr: setTimeout(() => { knopf.textContent = alt; delete bestaetigen[key]; }, 3000) };
+}
+
+// Erster Klick: nur dieses Lied. Zweiter Klick (Knopf ist schon aktiv): dauerhaft in die Whitelist.
+const liedBekannt = s => s && s.aktuell && s.aktuell.titel && !s.ueb_offen;
+$("b-zeigen").onclick = () => {
+  if (stand && stand.uebersteuerung === true && liedBekannt(stand)) {
+    if (!stand.aktuell.erlaubt) befehl({ aktion: "whitelist", wert: true });
+  } else befehl({ aktion: "zeigen" });
+};
+$("b-ausblenden").onclick = () => {
+  if (stand && stand.uebersteuerung === false && liedBekannt(stand)) {
+    if (stand.aktuell.erlaubt) befehl({ aktion: "whitelist", wert: false });
+  } else befehl({ aktion: "ausblenden" });
+};
+$("b-leeren").onclick = e => zweifach(e.target, "Wirklich?", () => befehl({ aktion: "verlauf_leeren" }));
+
+// Mit Ablaufplan: "Sonst heute erkannt" ist zugeklappt, bis man es aufklappt
+let sonstOffen = false;
+$("b-sonst").onclick = () => { sonstOffen = !sonstOffen; if (stand) zeichnen(stand); };
+
+// Whitelist-Knopf im Ablaufplan: erst nach dem zweiten Klick (wie bei Zeigen/Ausblenden)
+$("plan").onclick = ev => {
+  const knopf = ev.target.closest("button[data-datei]");
+  if (!knopf) return;
+  const datei = knopf.dataset.datei, wert = knopf.dataset.wert === "1";
+  zweifach(knopf, wert ? "Nochmal: auf Whitelist" : "Nochmal: von Whitelist",
+           () => befehl({ aktion: "whitelist", wert, datei }), "plan:" + datei);
+};
+
+function planZeichnen(s, a) {
+  const p = s.plan;
+  $("plan-bereich").style.display = p ? "" : "none";
+  if (!p) return new Set();
+  const datum = p.datum ? new Date(p.datum + "T12:00").toLocaleDateString("de-DE") : "";
+  $("plan-kopf").textContent = "Lieder im Ablauf" + (datum ? " · " + datum : "");
+  const n = p.ausgeblendet;
+  $("plan-zusammenfassung").innerHTML = !p.lieder.length
+    ? `<div class="leer">Im Ablauf ${esc(p.ueberschrift ? "„" + p.ueberschrift + "“" : "")} wurde kein Lied aus der Bibliothek erkannt.</div>`
+    : n ? `<div class="plan-warnung">${n} ${n === 1 ? "Lied wird" : "Lieder werden"} im Stream ausgeblendet (nicht auf der Whitelist)</div>`
+        : `<div class="plan-ok">Alle ${p.lieder.length} Lieder stehen auf der Whitelist</div>`;
+  const offen = new Set([...document.querySelectorAll("#plan details[open]")].map(d => d.dataset.k));
+  const zumPlan = new Set();
+  $("plan").innerHTML = p.lieder.map(e => {
+    e.schluessel.forEach(k => zumPlan.add(k));
+    const klasse = [e.erlaubt ? "frei" : e.wird_geoeffnet ? "gesperrt" : "",
+                    e.erledigt ? "erledigt" : "", e.aktuell ? "dran" : "", e.jetzt ? "jetzt" : ""].join(" ");
+    const haken = e.erledigt ? "✓" : e.aktuell ? "▶" : "";
+    const status = e.erlaubt ? `<span class="marke m-erlaubt">auf Whitelist</span>`
+      : `<span class="marke m-nicht_erlaubt">nicht auf Whitelist${e.wird_geoeffnet ? " – wird ausgeblendet" : ""}</span>`;
+    const g = e.gesehen;
+    const gesehen = g && g.folien ? ` · ${g.folien_gesehen}/${g.folien} Folien gesehen` : "";
+    const manuell = g && g.manuell ? `<span class="marke m-manuell">manuell ${esc(g.manuell)}</span>` : "";
+    const key = "plan:" + e.datei, wartet = bestaetigen[key];
+    const knopf = `<button class="klein${e.erlaubt ? "" : " frei"}" data-datei="${esc(e.datei)}" data-wert="${e.erlaubt ? 0 : 1}"
+      title="${e.erlaubt ? "Von der Whitelist nehmen (zweimal klicken)" : "Auf die Whitelist setzen (zweimal klicken)"}">${
+      wartet ? esc(e.erlaubt ? "Nochmal: von Whitelist" : "Nochmal: auf Whitelist") : e.erlaubt ? "Sperren" : "Freigeben"}</button>`;
+    const auch = !e.auch.length ? "" : `<div class="punkttext" title="${esc(e.auch.join("\n"))}">passt auch: ${
+      esc(e.auch.slice(0, 2).join(", "))}${e.auch.length > 2 ? ` und ${e.auch.length - 2} weitere` : ""}</div>`;
+    const liturgie = e.wird_geoeffnet ? "" : `<div class="punkttext">wird vom Ablauf nicht als Lied geöffnet</div>`;
+    return `<li class="${klasse}"><div class="zeile"><span class="haken">${haken}</span>
+              <span class="titel">${esc(e.titel)}</span>${knopf}</div>
+            <div class="punkttext">${esc(e.text)}</div>
+            <div style="margin-top:3px">${status}${manuell}<span class="leise">${gesehen}</span></div>
+            ${auch}${liturgie}
+            ${(e.warnungen || []).map(w => `<div class="punkttext" style="color:#f0c674">⚠ ${esc(w)}</div>`).join("")}
+            ${e.vorschlag || e.begruendung ? `<details data-k="${esc(e.datei)}"${offen.has(e.datei) ? " open" : ""}>
+              <summary>Vorschlag: ${esc(e.vorschlag || "-")}</summary>
+              <div class="leise">${esc(e.begruendung)}</div></details>` : ""}</li>`;
+  }).join("");
+  return zumPlan;
+}
+document.querySelectorAll("[data-modus]").forEach(b => b.onclick = () => {
+  const los = () => befehl({ aktion: "modus", wert: b.dataset.modus });
+  if (b.dataset.modus === "immer_an") zweifach(b.querySelector("b"), "Wirklich alles zeigen? Nochmal klicken", los, b.dataset.modus);
+  else los();
+});
+
+function marken(e) {
+  let s = `<span class="marke m-${e.art}">${ART[e.art] || e.art}</span>`;
+  if (e.art !== "erlaubt" && e.erlaubt) s += `<span class="marke m-erlaubt">auf Whitelist</span>`;
+  if (e.manuell) s += `<span class="marke m-manuell">manuell ${esc(e.manuell)}</span>`;
+  return s;
+}
+
+function rechte(e) {
+  if (!e.vorschlag && !e.begruendung) return "";
+  return `<details><summary>Vorschlag: ${esc(e.vorschlag || "-")}</summary>
+          <div class="leise">${esc(e.begruendung)}</div></details>`;
+}
+
+let getrenntSeit = 0;
+const WEBSOCKET_HILFE = `<span style="display:block;font-weight:400;font-size:12px;margin-top:4px">
+  Abhilfe in OBS: <b>Werkzeuge → WebSocket-Servereinstellungen</b> → Haken „WebSocket-Server aktivieren“
+  entfernen, <b>Übernehmen</b>, Haken wieder setzen, <b>OK</b>.<br>
+  Passiert meist, wenn OBS gleich nach dem Schließen wieder gestartet wurde. Nächstes Mal nach dem Schließen
+  etwa 45 Sekunden warten.</span>`;
+
+function zeichnen(s) {
+  const z = $("zustand");
+  if (s.laedt) {
+    z.className = "zustand aus"; $("zustand-text").textContent = "Liedfilter lädt die Bibliothek …";
+    $("zustand-rechts").textContent = ""; return;
+  }
+  stand = s;
+  // Oben nur noch eine Warnung, wenn OBS fehlt. Ob der Liedtext sichtbar ist, zeigen die
+  // Knoepfe "Zeigen"/"Ausblenden", ob automatisch, die Grundeinstellung.
+  if (!s.verbunden) {
+    getrenntSeit = getrenntSeit || Date.now();
+    z.className = "zustand getrennt";
+    // Beim Start von OBS ist das kurz normal - die Abhilfe erst zeigen, wenn es anhaelt
+    $("zustand-text").innerHTML = "OBS nicht verbunden" + (Date.now() - getrenntSeit > 15000 ? WEBSOCKET_HILFE : "");
+  } else {
+    getrenntSeit = 0;
+    z.className = "zustand versteckt";
+  }
+  $("zustand-rechts").textContent = "";
+
+  let h = "";
+  if (s.modus === "immer_an")
+    h = `<div class="hinweis rot">Filter aus – auch nicht freigegebene Liedtexte sind im Stream.
+         <button onclick="befehl({aktion:'automatik'})">Automatisch</button></div>`;
+  else if (s.modus === "immer_aus")
+    h = `<div class="hinweis">Nie zeigen – alle Liedtexte bleiben aus. <button onclick="befehl({aktion:'automatik'})">Automatisch</button></div>`;
+  else if (s.uebersteuerung !== null)
+    h = `<div class="hinweis">Von Hand ${s.uebersteuerung ? "gezeigt" : "ausgeblendet"}:
+         ${esc(s.ueb_titel || (s.ueb_offen ? "nächstes Lied" : "dieser Text"))} – bis zur nächsten Leerfolie
+         <button onclick="befehl({aktion:'automatik'})">Aufheben</button></div>`;
+  if (s.meldung)
+    h += `<div class="hinweis${s.meldung.fehler ? " rot" : ""}">${esc(s.meldung.text)}</div>`;
+  $("hinweis").innerHTML = h;
+
+  const a = s.aktuell;
+  let k;
+  if (a.art === "leer" || a.art === "start")
+    k = `<div class="titel leise">${a.art === "leer" ? "Leerfolie" : "Noch keine Folie gelesen"}</div>`;
+  else {
+    const titel = a.titel || (a.text ? "„" + a.text.slice(0, 60) + "…“" : "Unbekannter Text");
+    const folie = a.folie ? ` · Folie ${a.folie}/${a.folien}` : "";
+    k = `<div class="titel">${esc(titel)}</div>
+         <div style="margin-top:4px">${marken(a)}<span class="leise">${esc(a.grund)}${folie}</span></div>
+         ${rechte(a)}`;
+  }
+  $("aktuell").innerHTML = k;
+
+  document.querySelectorAll("[data-modus]").forEach(b =>
+    b.classList.toggle("aktiv", b.dataset.modus === s.modus));
+  $("b-zeigen").classList.toggle("aktiv", s.uebersteuerung === true);
+  $("b-ausblenden").classList.toggle("aktiv", s.uebersteuerung === false);
+  // Umrandung: was gerade gilt (auch automatisch). Gefuellt ("aktiv"): von Hand.
+  $("b-zeigen").classList.toggle("ist", s.verbunden && s.angezeigt);
+  $("b-ausblenden").classList.toggle("ist", s.verbunden && !s.angezeigt);
+  const bek = liedBekannt(s);
+  const zeigen = s.uebersteuerung !== true ? "Zeigen"
+    : !bek ? "Gezeigt" : a.erlaubt ? "Gezeigt · steht auf Whitelist" : "Gezeigt – nochmal: auf Whitelist";
+  const ausblenden = s.uebersteuerung !== false ? "Ausblenden"
+    : !bek ? "Ausgeblendet" : a.erlaubt ? "Ausgeblendet – nochmal: von Whitelist" : "Ausgeblendet · nicht auf Whitelist";
+  const wer = s.modus !== "auto" || s.uebersteuerung !== null ? "von Hand" : "automatisch";
+  $("b-zeigen").innerHTML = esc(zeigen) + (s.verbunden && s.angezeigt ? `<small>gerade sichtbar · ${wer}</small>` : "");
+  $("b-ausblenden").innerHTML = esc(ausblenden) + (s.verbunden && !s.angezeigt ? `<small>gerade ausgeblendet · ${wer}</small>` : "");
+
+  // Ablaufplan geladen: seine Lieder oben, der Verlauf nur noch mit den uebrigen Liedern (zugeklappt)
+  const zumPlan = planZeichnen(s, a);
+  const verlauf = s.plan ? s.verlauf.filter(e => !zumPlan.has(e.schluessel)) : s.verlauf;
+  $("verlauf-kopf").textContent = s.plan ? `Sonst heute erkannt (${verlauf.length})` : "Verlauf heute";
+  $("b-sonst").style.display = s.plan ? "" : "none";
+  $("b-sonst").textContent = sonstOffen ? "Zuklappen" : "Aufklappen";
+  $("verlauf").style.display = !s.plan || sonstOffen ? "" : "none";
+
+  const offen = new Set([...document.querySelectorAll("#verlauf details[open]")].map(d => d.dataset.k));
+  $("verlauf").innerHTML = verlauf.length ? verlauf.map(e => {
+    const titel = e.titel || (e.text ? "„" + e.text.slice(0, 50) + "…“" : "Unbekannter Text");
+    const folien = e.folien ? ` · ${e.folien_gesehen.length}/${e.folien} Folien` : "";
+    const jetzt = a.titel && e.titel === a.titel ? " jetzt" : "";
+    return `<li class="${e.art}${jetzt}"><div class="zeile"><span class="titel">${esc(titel)}</span>
+            <span class="leise">${uhr(e.zuletzt)}</span></div>
+            <div>${marken(e)}<span class="leise">${esc(e.art === "erlaubt" ? "" : e.grund)}${folien}</span></div>
+            ${e.vorschlag || e.begruendung ? `<details data-k="${esc(e.schluessel)}"${offen.has(e.schluessel) ? " open" : ""}>
+              <summary>Vorschlag: ${esc(e.vorschlag || "-")}</summary>
+              <div class="leise">${esc(e.begruendung)}</div></details>` : ""}</li>`;
+  }).join("") : "";
+}
+
+async function holen() {
+  try {
+    const r = await fetch("/status", { cache: "no-store" });
+    zeichnen(await r.json());
+  } catch {
+    const z = $("zustand");
+    z.className = "zustand getrennt";
+    $("zustand-text").textContent = "Liedfilter läuft nicht";
+    $("zustand-rechts").textContent = "";
+  }
+}
+holen();
+setInterval(holen, 700);
+</script>
+</body>
+</html>

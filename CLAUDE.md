@@ -1,0 +1,155 @@
+# Liedfilter – Kontext für Claude (Startguide für den Kirchenrechner)
+
+Diese Datei kommt mit dem Paket vom Laptop. Wer hier eine Claude-Code-Sitzung im
+Ordner `liedfilter` öffnet, hat damit den Stand der Arbeit vom Laptop. Antworten auf Deutsch.
+
+## Worum es geht
+- Die Gemeinde streamt Gottesdienste mit OBS auf YouTube. SongBeamer liefert die Liedtexte als
+  OBS-Quelle (NDI oder Fensteraufnahme, z. B. „Liedtexte“).
+- Die Lizenz deckt das Streamen geschützter Liedtexte nicht. Der Liedfilter liest per Windows-OCR
+  mit, erkennt das Lied über die SongBeamer-Bibliothek (`.sng`) und blendet die Quelle nur für
+  Lieder ein, die in `whitelist.csv` in der Spalte `erlaubt` ein `ja` haben.
+- Bedienung über das OBS-Dock „Liedfilter“ (`dock.html` → `panel.html`, Server 127.0.0.1:8765).
+  Gestartet wird er von `liedfilter_obs.lua` zusammen mit OBS. Details stehen in `ANLEITUNG.md`.
+
+## Erste Aufgabe hier: einrichten und prüfen
+Der Nutzer startet `einrichten.cmd`, oder du führst die Schritte selbst aus. Der Assistent
+`einrichten.py` ist interaktiv. Mit `--probe` fasst er nichts außerhalb dieses Ordners an.
+1. **Python ≥ 3.11 und `.venv`:** `einrichten.cmd` legt beides an. Zuerst werden die festen
+   Versionen aus `requirements-fest.txt` installiert. Passen sie nicht, nimmt es `requirements.txt`.
+2. **Liedordner:** aus `%APPDATA%\SongBeamer\SongBeamer.ini` lesen (`FolienBaseDir`,
+   `%My Documents%` = echter Dokumente-Ordner). Standard ist `[bibliothek] ordner = "auto"`
+   (liest genau das). Rechnerspezifisches steht in `einstellungen.lokal.toml` (nicht im Git-Repo). Der Kirchenrechner hat mehr Lieder als der
+   Laptop (dort 7.719).
+3. **OCR:** Die deutsche Windows-OCR muss da sein (`Language.OCR~~~de-DE~0.0.1.0`).
+4. **Whitelist:** Für die Lieder dieses Rechners neu aufbauen mit
+   `.venv\Scripts\python.exe bibliothek.py`. Die Caches liegen bei: `wikidata_lieder.json`,
+   `wikidata_cache.json`, `hymnary_cache.json`.
+   - Lieder mit gleichem relativem Pfad behalten `erlaubt` und `notiz`.
+   - Stand Laptop: 901 ja, 3.898 nein, 2.920 prüfen, 0 freigegeben.
+   - `--hymnary` fragt hymnary.org für offene englische Lieder ab. Das dauert 6 s pro Seite.
+5. **OBS:**
+   - WebSocket-Server aktiv? Port und Passwort stehen in
+     `%APPDATA%\obs-studio\plugin_config\obs-websocket\config.json`.
+   - Den Namen der Liedtext-Quelle bei `[obs] quelle` eintragen.
+   - Beim ersten Lauf legt der Filter je Szene eine gesperrte „Lesekopie“ außerhalb des Bildes an.
+6. **Test:** Eine Liedfolie zeigen und prüfen, ob sie über `GetSourceScreenshot`, OCR und
+   `Abgleich.klassifiziere` sicher erkannt wird. Offline-Test: `test_offline.py --stichprobe 20`.
+   Er braucht den Ordner `..\Hintergrund`.
+7. **OBS-Skript:** Werkzeuge → Skripte → + → `liedfilter_obs.lua`. Das muss der Mensch in OBS
+   klicken.
+   - Das Dock trägt sich nach dem Beenden von OBS selbst in `user.ini` ein.
+   - `user.ini` nie bearbeiten, solange OBS läuft.
+8. **Probebetrieb** für die ersten Gottesdienste: `[betrieb] nur_protokollieren = true`.
+   Danach `liedfilter.log` auswerten.
+9. Danach `einrichtung_bericht.txt` lesen und dem Nutzer zusammenfassen.
+
+## Stand Kirchenrechner (STREAMING_PC, eingerichtet am 19.12.2026)
+- Liegt in `C:\Liedfilter`: Der Dokumente-Ordner ist hier ins Kirchen-OneDrive umgeleitet.
+  Der Liedordner kommt per `"auto"` aus SongBeamer (`FolienBaseDir`). SongBeamer zieht gerade um
+  nach `OneDrive - …\SongBeamer` (20.12.2026). Abläufe (.docx) liegen in `OneDrive - …\Abläufe als doxc`,
+  dazu sucht das Dock im SongBeamer-Ordner nach `JJMMTT*.docx`.
+- Python 3.14, `.venv` mit `requirements-fest.txt`, deutsche OCR vorhanden.
+- OBS 30.1: Die WebSocket-Einstellungen stehen in `global.ini [OBSWebSocket]`, nicht in
+  `config.json`. `obs_anbindung._obs_websocket_konfiguration` liest beides.
+- Quelle `NDI via Songbeamer`. Sie steckt in der Unterszene „Szene für NDI-Bild - Songbeamer o.
+  OBS …“ und in „Abendmahl“. Lesekopien sind in beiden angelegt. Die Kamera-Szenen binden die
+  Liedtexte über „Szene für NDI-Ausrichtung“ ein, die von Hand geschaltet wird.
+- Offen: ob „Abendmahl“ mitgeschaltet werden soll (sonst `[obs] szenen` setzen).
+- Test mit echter Folie bestanden (19.12.2026): „Tochter Zion“ mit 100 % in ca. 70 ms erkannt.
+  Voraussetzung: In SongBeamer muss unter **Ausgabe → NDI** die NDI-Ausgabe an sein. Sonst gibt es
+  den Sender „STREAMING_PC (SongBeamer)“ nicht, und der Filter sieht nur Schwarz.
+- Bekannt: OBS wurde geschlossen und sofort neu gestartet. Das alte OBS hielt Port 4455 noch zwei
+  Minuten. Das neue meldete „Listen failed“, und die Verbindung kam nicht zustande. Abhilfe: in OBS
+  den WebSocket-Server aus- und wieder einschalten. Am 19.12.2026 um 18:07 ist es erneut passiert.
+  Laut Protokoll ist der Liedfilter nicht die Ursache:
+  - Der alte Liedfilter war um 18:07:49 beendet.
+  - Der WebSocket-Server des alten OBS lief noch bis 18:07:56, sein Prozess bis 18:08:29.
+  - Das neue OBS startete um 18:07:52.
+  Also: Nach dem Schließen warten, bis OBS ganz weg ist (ca. 45 s).
+- Probebetrieb ist an. Die ersten Freigaben macht der Nutzer selbst im Bedienfeld.
+- Behoben (19.12.2026): Beim Beenden von OBS hing OBS 2 Minuten. Ursache war `Obs.__init__`:
+  Scheiterte `GetSceneList` (Code 207, OBS fährt herunter), blieb die WebSocket-Verbindung
+  offen, während der Liedfilter noch 120 s auf das Ende von OBS wartete. Jetzt wird sie
+  geschlossen. Gegenprobe mit echtem OBS steht noch aus.
+- **Ablauf-Dock** gebaut (19.12.2026, vom Nutzer ausdrücklich gewünscht, Kamera „sofort live“).
+  Es gibt bisher nur ein Mockup, einen echten Ablauf noch nicht. Offene Wünsche stehen in
+  `KIRCHENRECHNER_TODO.md` Abschnitt 3 und 4. Test: `test_ablauf.py`.
+- Bedienfeld (19.12.2026): Die große Statuszeile oben ist weg, sie erscheint nur noch bei
+  „OBS nicht verbunden“. Was gerade gilt, zeigt die Umrandung von Zeigen/Ausblenden mit dem
+  Zusatz „automatisch“ oder „von Hand“.
+- Stand 20.12.2026 (Ablauf, alles mit `test_ablauf.py` geprüft, mit echtem SongBeamer teils
+  noch nicht):
+  - Ein Weiter-Knopf für alles. SongBeamer wird per Mailslot gesteuert (`songbeamer.py`).
+  - Liedende in zwei Schritten: erst H (`Presenter_BGOnly`, mit echtem SongBeamer ungetestet),
+    dann B und der nächste Punkt.
+  - Psalmen werden auch bei Kategorie Liturgie als .sng geöffnet.
+  - Anfangsszene ab 5 min vor Beginn, Schluss-Szene nach dem letzten Punkt
+    (`[ablauf] anfang_szene/anfang_vorlauf_min/schluss_szene`).
+  - Eigenes Stream-Deck-Plugin `streamdeck\de.liedfilter.sdPlugin`. Stream Deck ist hier
+    Version 8.0 mit Node 24. Bauen mit `streamdeck\paket_bauen.py`, installiert am 20.12.2026.
+- SongBeamer-Meldungen (Mailslot RemoteSender) kommen nur, wenn in SongBeamer der
+  Umschaltknopf „Netzwerk“ an ist: Werkzeugleiste „Allgemein“, ganz rechts.
+  - Intern heißt er `btnIPCSender`, gespeichert als `General.EnableIPCSender` in
+    `%APPDATA%\SongBeamer\SBConfig.sfs4`. Gefunden am 20.12.2026.
+  - Am selben Tag war er aus, und es kam keine Meldung. Das passierte auch, wenn SongBeamer
+    nach dem Liedfilter gestartet wurde. Die Startreihenfolge war also nicht die Ursache.
+  - Trotzdem startet der Autostart seit 20.12.2026 `songbeamer_starten.py`. Es wartet auf den
+    Mailslot des Liedfilters und startet dann SongBeamer.
+  - Vorher setzt `songbeamer_starten.py` in `SBConfig.sfs4` das Byte nach
+    `General.EnableIPCSender` auf 0x09 (an). 0x08 heißt aus, Delphi-Stream-Format.
+    - Getestet an einer Kopie: Das Ergebnis ist byte-gleich mit dem, was SongBeamer selbst
+      speichert.
+    - Die Sicherung liegt in `SBConfig.sfs4.vor-liedfilter`. Nur bei beendetem SongBeamer ändern.
+  - Der alte Autostart-Eintrag liegt in `autostart_sicherung\`.
+  - Der Autostart-Ordner liegt in %APPDATA%: Änderungen daran über `run_in_terminal`
+    vornehmen.
+- Stand 20.12.2026 abends (alles getestet mit `test_ablauf.py`, `test_sbplan.py`, `test_panel_plan.py`;
+  mit echtem OBS/SongBeamer noch nicht – braucht OBS-Neustart):
+  - **Git:** Repo in `C:\Liedfilter`, Ziel https://github.com/BenediktKaltenbach/obs_ablaufplan (privat).
+    Rechnerspezifisches nur in `einstellungen.lokal.toml` (ignoriert). Mehrere Rechner: vor dem
+    Gottesdienst `git pull`.
+  - `sbplan.py` liest SongBeamers Ablaufplan (`Autosave.col`, Delphi-DFM) und .sng
+    (Teile, VerseOrder/STOP, alte Rechtschreibung). Der Ablauf nimmt die Lieder genau von dort,
+    prüft alle 20 s und warnt im Dock (blockiert nie). Annahme ungeprüft: ohne STOP hängt
+    SongBeamer die übrigen Teile an (`ANHANG_OHNE_STOP`).
+  - Liedfilter-Bedienfeld zeigt die Lieder des Ablaufs mit Whitelist-Stand statt „Verlauf heute“.
+  - Dock: Punkte löschen, Liste je Ablauf-Datei merken (`ablauf_listen\`), Bildauswahl,
+    Bild ausblenden (B) ohne Punktende, „1. Folie“, veralteter Plan → Auswahl offen,
+    Stream+Aufnahme 20 s nach Schluss beenden (Countdown, abbrechbar).
+  - SongBeamer zieht um nach `OneDrive …\SongBeamer`; Abläufe in `OneDrive …\Abläufe als doxc`.
+  - MIDI vom 01V96 läuft (USB, nach Umstellen am Pult). Ideen nur notiert:
+    `KIRCHENRECHNER_TODO.md` Abschnitt 5.
+- `test_offline.py` erwartet `..\Hintergrund`. Hier liegt der Ordner unter
+  `Dokumente\SongBeamer\Hintergrund`. Ergebnis mit 20 Liedern: 0 fälschlich ein, 6 von 194
+  fälschlich aus, davon 5 auf `Hintergrund_Songbeamer2024.jpg`.
+
+## Feste Regeln
+- **Das Werkzeug trägt nie selbst `ja` in `erlaubt` ein.** Das tun nur Menschen: im Panel
+  (2. Klick auf „Zeigen“) oder in Excel.
+- Gemeinfrei heißt: Textdichter vor 1955 gestorben (Jahr − 71). Das EG ist nicht pauschal frei.
+- Der Wikidata-Status „geschützt“ kann auch nur die Melodie betreffen und gibt deshalb nur „prüfen“.
+- „Public Domain“ bei hymnary bedeutet US-Recht und nicht deutsches.
+- Sperren respektieren:
+  - Bei hymnary.org verbietet robots.txt `/search/`; Crawl-delay 5.
+  - Das CDN antwortet oft mit 403. Das nicht umgehen, also keinen fremden User-Agent und keinen
+    Browser einsetzen.
+  - Ein Treffer ist verlässlich, „nicht gefunden“ sagt nichts.
+- Abfragen ohne persönliche Daten. User-Agent „Liedfilter-Whitelist/0.1“.
+- Das OBS-WebSocket-Passwort nie ausgeben oder protokollieren.
+- Nur Prozesse beenden, die du selbst gestartet hast.
+- Panel-Logik:
+  - Der 1. Klick auf Zeigen oder Ausblenden wirkt sofort für das laufende Lied.
+  - Der 2. Klick macht es dauerhaft (Whitelist).
+  - Leerfolie oder Schwarz heißt: neues Lied.
+- Titel auf den Folien nicht voraussetzen. Die Schrift ist weiß oder schwarz.
+- Kamera-Funktionen und das Ablaufplan-Dock nur bauen, wenn der Nutzer es ausdrücklich will.
+
+## Bekannte Baustellen
+- Teilweise kaputte `.sng`-Dateien (UTF-16-Salat):
+  - Auf dem Laptop waren das PJ-564, PJ-569 und PJ-648, dazu `Ewigkeit-Streaming_PC.sng` (binär).
+  - Auf dem Kirchenrechner können andere dazukommen.
+- `KIRCHENRECHNER_TODO.md` enthält außerdem:
+  - **OneDrive „Evangelische K…“** synchronisiert nicht mehr; Schritte stehen in Abschnitt 2.
+    `einrichten.py` schaut in Schritt 9 nur nach.
+  - **Ablaufplan-Dock** (Abschnitt 3): den Nutzer daran erinnern, aber nicht ungefragt bauen.

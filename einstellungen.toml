@@ -1,0 +1,137 @@
+# Liedfilter - Einstellungen (allgemeine Vorgaben, liegt im Git-Repo)
+#
+# Was nur fuer EINEN Rechner gilt (Liedordner, Namen der OBS-Quellen und -Szenen,
+# Probebetrieb, Passwoerter), gehoert in einstellungen.lokal.toml im selben Ordner.
+# Diese Datei ist nicht im Repo. Sie ueberschreibt diese hier abschnittsweise:
+# Es reicht, dort nur die abweichenden Schluessel unter ihrer [Ueberschrift] einzutragen.
+# einrichten.cmd legt sie an. Vorlage: Abschnitt "Neuer Rechner" in README.md.
+#
+# Relative Pfade gelten (in beiden Dateien) relativ zu diesem Ordner.
+
+[bibliothek]
+# Ordner mit den .sng-Dateien (wird mit Unterordnern durchsucht).
+# "auto" = wie in SongBeamer eingestellt (FolienBaseDir in %APPDATA%\SongBeamer\SongBeamer.ini);
+# findet sich dort nichts, gilt "../Songs".
+# Ein fester Ordner nur fuer einen Rechner gehoert in einstellungen.lokal.toml.
+ordner = "auto"
+# Whitelist (wird mit "python bibliothek.py" angelegt/aktualisiert)
+whitelist = "whitelist.csv"
+
+[obs]
+host = "localhost"
+# Port und Passwort leer lassen = aus der OBS-Konfiguration lesen.
+# Ein Passwort nie hier eintragen (die Datei ist im Repo), hoechstens in einstellungen.lokal.toml.
+port = 0
+passwort = ""
+# quelle, lesequelle und szenen haengen an der OBS-Szenensammlung des Rechners:
+# in einstellungen.lokal.toml eintragen (einrichten.cmd fragt nach der Quelle).
+# Quelle, die ein- und ausgeblendet wird (z. B. die NDI-Quelle von SongBeamer)
+quelle = "Liedtexte"
+# Eine ausgeblendete Quelle rendert OBS nicht mehr (nur noch Standbild). Deshalb
+# legt der Liedfilter selbst eine "Lesekopie" derselben Quelle in die Szene:
+# weit ausserhalb des Bildes, gesperrt, im Stream unsichtbar - nicht loeschen.
+# Nur wer stattdessen eine eigene, immer aktive Quelle zum Mitlesen hat, traegt sie hier ein.
+lesequelle = ""
+# Szenen, in denen geschaltet wird. Leer = alle Szenen, die die Quelle enthalten.
+szenen = []
+
+[erkennung]
+# Wie oft auf Folienwechsel geprueft wird
+intervall_ms = 200
+# Mindestaehnlichkeit (0-100) zwischen erkanntem Text und einer Folie
+mindest_aehnlichkeit = 85
+# Mildere Schwelle, solange ein erlaubtes Lied laeuft und nur geprueft wird,
+# ob die neue Folie zum selben Lied gehoert
+mindest_aehnlichkeit_im_lied = 70
+# Um so viele Punkte muss das erlaubte Lied besser passen als das beste nicht erlaubte
+abstand_zur_konkurrenz = 8
+# Kuerzere Folien reichen nicht, um aus dem Zustand "aus" einzuschalten
+mindest_woerter_zum_einschalten = 4
+# Wie viele Anfangswoerter in Stufe 1 und 2 verglichen werden
+anfangswoerter = 6
+# Waehrend einer Ueberblendung so lange warten, bevor ausgeblendet wird
+uebergang_ms = 300
+# Breite des Bildes fuer die Texterkennung
+bild_breite = 1280
+
+[betrieb]
+# true = nichts schalten, nur protokollieren (zum Ausprobieren im Gottesdienst).
+# Je Rechner in einstellungen.lokal.toml (einrichten.cmd fragt danach).
+nur_protokollieren = false
+# Protokolldatei (leer = keine)
+protokoll = "liedfilter.log"
+
+[panel]
+# Bedienfeld fuer OBS: Ansicht -> Docks -> Benutzerdefinierte Browser-Docks,
+# Adresse http://localhost:8765  (0 = kein Bedienfeld)
+port = 8765
+# Ordner fuer den Verlauf der gezeigten Lieder (eine Datei pro Tag, leer = nicht speichern)
+verlauf = "verlauf"
+
+[ablauf]
+# Ordner mit den Ablaufplaenen (.docx oder .txt): erste Zeile Ueberschrift mit Datum
+# und Uhrzeit, danach ein Ablaufpunkt pro Zeile. Spaeter z. B. der OneDrive-Ordner der Kirche.
+ordner = "ablaeufe"
+# In den Textquellen dieser Szene wird die Uhrzeit ("Um 10:00 geht es los") durch die
+# Startzeit aus dem Ablauf ersetzt
+startzeit_szene = "Anfang"
+# Mit "Kameras automatisch": ab anfang_vorlauf_min Minuten vor der Startzeit die Anfangsszene
+# live, nach dem letzten Punkt (Nachspiel/Schlusslied) die Schluss-Szene. Leer = nicht umschalten.
+anfang_szene = "Anfang"
+anfang_vorlauf_min = 5
+schluss_szene = "Schluss"
+# Szenen, die mit diesen Worten anfangen, stehen nicht in der Kamera-Auswahl (Hilfsszenen)
+kamera_ausblenden = ["Szene für"]
+# Kamera des naechsten Punkts schon in die OBS-Vorschau legen (nur im Studiomodus)
+vorschau = true
+# Kameras beim Start automatisch schalten (laesst sich im Dock umstellen). Standard: true
+# kameras_auto = true
+# Weitere Ordner mit Ablaeufen: dort zaehlen nur Dateien wie 261220.docx (Name beginnt mit
+# JJMMTT). Der SongBeamer-Ordner (mit den .col) wird immer mit durchsucht.
+weitere_ordner = []
+# Ordner fuer die Bildauswahl im Dock (zusaetzlich zum SongBeamer- und Ablauf-Ordner);
+# relativ = zum SongBeamer-Ordner
+medien_ordner = ["../../Bilder"]
+# So viele Sekunden nach der Schluss-Szene Stream (und Aufnahme) in OBS beenden; 0 = nie.
+# Die YouTube-Uebertragung endet mit, wenn sie mit "Automatisches Beenden" angelegt ist.
+stream_beenden_nach_s = 20
+aufnahme_beenden = true
+# Szenennamen (startzeit_szene, anfang_szene, schluss_szene, kamera_ausblenden, die Kameras
+# unten) gelten fuer die OBS-Szenensammlung der Gemeinde. Weicht ein Rechner ab: in
+# einstellungen.lokal.toml unter [ablauf] bzw. [ablauf.kameras] ueberschreiben.
+
+[songbeamer]
+# Direkte Verbindung zu SongBeamer ueber Windows-Mailslots (nur dieser Rechner, kein Netzwerk):
+# Liedfilter erfaehrt, was geladen ist (Lied/Bild/Praesentation), und kann Folien schalten.
+aktiv = true
+# SongBeamers Meldungen mitlesen (false = nur senden). Standard: true
+# mitlesen = true
+# Diese Arten zeigt der Liedfilter, obwohl sie kein Lied sind - aber nur, solange die
+# Texterkennung darin kein geschuetztes Lied findet. Moeglich: bild, praesentation, video, sonstiges
+kein_lied_zeigen = ["bild", "praesentation"]
+# SongBeamer meldet nur, wenn der Liedfilter bei SongBeamers Start schon mithoert. Darum startet
+# der Autostart songbeamer_starten.py: wartet auf den Liedfilter (hoechstens start_warten_s
+# Sekunden) und startet dann SongBeamer. Anderer Installationsort: in einstellungen.lokal.toml.
+programm = 'C:\Program Files (x86)\SongBeamer\SongBeamer.exe'
+start_warten_s = 180
+# Vor dem Start den SongBeamer-Knopf "Netzwerk" einschalten (ohne ihn meldet SongBeamer nichts)
+netzwerk_einschalten = true
+
+[ablauf.kameras]
+# Standardkamera (OBS-Szene) je Kategorie - gilt, wenn bei einem Punkt keine eigene
+# gewaehlt ist. Leer = nicht umschalten. Laesst sich auch im Dock einstellen.
+lied = ""
+liturgie = ""
+pult = ""
+predigt = ""
+abendmahl = ""
+sonstiges = ""
+
+[ablauf.stichwort_kameras]
+# Steht dieses Wort im Ablaufpunkt, geht diese Szene vor der Standardkamera der Kategorie
+# (eine am Punkt gewaehlte Kamera geht trotzdem vor). Die Abendmahl-Szene gehoert zur Austeilung.
+austeilung = "Abendmahl"
+
+# [ablauf.stichworte]
+# Stichworte fuer die Kategorien ersetzen bei Bedarf die eingebauten Listen, z. B.:
+# pult = ["lesung", "evangelium", "abkuendigung", "fuerbitte"]

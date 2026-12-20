@@ -1,0 +1,52 @@
+# Liedfilter - was nicht ins Git-Repo gehoert (rechnerspezifisch, erzeugt oder Laufzeitstand)
+
+# Python-Umgebung und Zwischendateien
+.venv/
+__pycache__/
+*.pyc
+
+# Einstellungen nur fuer diesen Rechner und Sicherungen davon
+einstellungen.lokal.toml
+einstellungen.vor-*.toml
+whitelist.vor-*.csv
+*.vor-*
+*.bak
+*.tmp
+
+# Protokolle und Berichte
+*.log
+*.log.*
+liedfilter.log*
+songbeamer_starten.log
+einrichtung_bericht.txt
+einrichtung_testbild.jpg
+
+# Laufzeitstand von Liedfilter und Ablauf-Dock
+ablauf_stand.json
+ablauf_befehl.txt
+ablauf_listen/
+cue.txt
+cue_taste.txt
+verlauf/
+ablaeufe/
+
+# Sicherung des alten Autostart-Eintrags (nur dieser Rechner)
+autostart_sicherung/
+
+# Gebaute Pakete (werden mit paket_bauen.py erzeugt)
+streamdeck/*.streamDeckPlugin
+paket/
+*.zip
+
+# Auswertungen und Testausgaben
+eg_wikidata_auswertung.csv
+scratch/
+test_ausgabe*/
+
+# Editor, Windows, persoenliche Claude-Einstellungen
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini
+~$*
+.claude/settings.local.json

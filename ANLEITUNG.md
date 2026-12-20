@@ -1,0 +1,319 @@
+# Liedfilter – Liedtexte im Stream nur für erlaubte Lieder
+
+Liest mit, was SongBeamer gerade projiziert (Texterkennung auf der OBS-Quelle),
+vergleicht es mit der Liedbibliothek und blendet die Liedtext-Quelle in OBS nur
+ein, wenn das Lied auf der Whitelist steht. Alles läuft lokal auf der CPU.
+
+## Einrichtung (einmalig)
+
+**Am einfachsten:** `einrichten.cmd` doppelklicken. Ein Assistent erledigt die Schritte unten
+und schreibt einen Bericht (`einrichtung_bericht.txt`). Von Hand geht es so:
+
+1. Python 3.11 oder neuer installieren, dann in diesem Ordner:
+   ```powershell
+   python -m venv .venv
+   .\.venv\Scripts\python.exe -m pip install -r requirements.txt
+   ```
+2. **OBS:** Werkzeuge → WebSocket-Servereinstellungen → „WebSocket-Server aktivieren“.
+   Port und Passwort liest der Liedfilter selbst aus der OBS-Konfiguration.
+3. **Quelle:** Die Liedtext-Quelle (NDI von SongBeamer) in OBS `Liedtexte` nennen
+   oder den Namen in `einstellungen.lokal.toml` bei `[obs] quelle` eintragen
+   (rechnerspezifisch, nicht im Git-Repo; `einstellungen.toml` enthält nur Vorgaben).
+   Beim ersten Start legt der Liedfilter in jeder betroffenen Szene eine
+   **Lesekopie** derselben Quelle an: weit außerhalb des Bildes, gesperrt,
+   im Stream unsichtbar. Sie ist nötig, weil OBS eine ausgeblendete Quelle nicht
+   mehr rendert – ohne sie sähe der Filter nach dem Ausblenden nur ein Standbild
+   und könnte nie wieder einschalten. Nicht löschen.
+4. **Bibliothek:** Standard ist `ordner = "auto"`: Der Liedordner kommt aus SongBeamer
+   (`FolienBaseDir`). Nur wenn das nicht passt, in `einstellungen.lokal.toml` unter
+   `[bibliothek] ordner` einen festen Pfad eintragen.
+5. **Whitelist anlegen:**
+   ```powershell
+   .\.venv\Scripts\python.exe bibliothek.py
+   ```
+   Das erzeugt `whitelist.csv` (öffnet in Excel) mit einem **Vorschlag** pro Lied
+   (`ja` / `nein` / `pruefen`) und Begründung. Grundlage: Angaben in der .sng-Datei
+   (Copyright-Jahr, Autor, Lebensdaten) und Wikidata (Lied über Titel/erste Zeile,
+   Sterbejahr der Textdichter). Gemeinfrei = Textdichter vor 71+ Jahren gestorben.
+   Kirchenlieder und ihre Textdichter holt das Werkzeug zuerst mit wenigen
+   Sammelabfragen in ein lokales Verzeichnis (`wikidata_lieder.json`, wird nach
+   30 Tagen erneuert). Einzeln abgefragt werden nur noch Autorennamen, die dort
+   fehlen – jeder Name nur einmal (`wikidata_cache.json`).
+   Ohne Internet: `--ohne-internet`. Lieder, die nicht im Verzeichnis stehen,
+   zusätzlich einzeln suchen (langsam, findet selten mehr): `--gruendlich`.
+
+   Gleiche Lieder in mehreren Liederbuch-Ordnern (z. B. EG und „Feiern & Loben“)
+   gelten beim Erkennen als ein Lied: Es reicht, eine der Dateien freizugeben.
+
+   In der Spalte `erlaubt` bei jedem erlaubten Lied `ja` eintragen (in Excel:
+   nach `vorschlag = ja` filtern, prüfen, ausfüllen). Das Programm trägt dort
+   nie selbst etwas ein. Erneut ausführen, wenn neue Lieder dazukommen –
+   Einträge in `erlaubt` und `notiz` bleiben erhalten.
+
+## Betrieb: mit OBS starten (einmal einrichten)
+
+1. **Liedfilter mit OBS starten:** In OBS **Werkzeuge → Skripte → „+“** und die
+   Datei `liedfilter_obs.lua` aus diesem Ordner wählen. Ab dann startet der
+   Liedfilter mit OBS (unsichtbar im Hintergrund) und endet mit OBS. Er blendet
+   die Liedtexte beim Beenden aus.
+2. **Bedienfeld:** richtet sich selbst ein. Beim ersten Beenden von OBS trägt
+   der Liedfilter das Dock „Liedfilter“ in die OBS-Einstellungen ein. Die Adresse
+   ergibt sich aus dem Ordner, in dem der Liedfilter liegt, auf jedem Rechner von
+   selbst. Ab dem nächsten Start von OBS ist es da (sonst: **Ansicht → Docks →
+   Liedfilter**). Ein von Hand angelegtes Dock mit `http://localhost:8765` wird
+   übernommen. Die alte OBS-Einstellung wird einmalig als `user.ini.vor-liedfilter`
+   gesichert. Das Dock wartet, bis der Liedfilter läuft, und schaltet dann selbst
+   auf das Bedienfeld um.
+3. **SongBeamer „Netzwerk“ einschalten:** SongBeamer schickt seine Meldungen (welches Lied,
+   welches Bild, welche Folie) nur, wenn in der Werkzeugleiste „Allgemein“ ganz rechts der
+   Umschaltknopf **„Netzwerk“** eingedrückt ist. Die Einstellung bleibt gespeichert. Ist er
+   aus, steht im Ablauf-Dock „meldet nichts – in SongBeamer „Netzwerk“ einschalten“, und
+   Bilder werden ausgeblendet.
+   - Der Starter (Punkt 4) schaltet ihn vor jedem Start von selbst ein. Ausgeschaltet bleibt
+     er also nur bis zum nächsten SongBeamer-Start.
+   - Vor der ersten Änderung sichert der Starter die Einstellungen einmal als
+     `%APPDATA%\SongBeamer\SBConfig.sfs4.vor-liedfilter`.
+   - Abschalten lässt sich das mit `netzwerk_einschalten = false` unter `[songbeamer]`.
+4. **SongBeamer nach OBS starten:** Zur Sicherheit startet im Autostart-Ordner nicht mehr
+   SongBeamer selbst, sondern `songbeamer_starten.py` (Verknüpfung „SongBeamer“ mit
+   SongBeamer-Symbol).
+   - Das Skript wartet, bis OBS und der Liedfilter laufen, und startet dann SongBeamer.
+     Kommt OBS nicht innerhalb von 3 Minuten, startet SongBeamer trotzdem.
+   - Läuft SongBeamer schon, tut es nichts.
+   - Was passiert ist, steht in `songbeamer_starten.log`.
+   - Ein Neustart von OBS bei laufendem SongBeamer schadet nicht, die Meldungen kommen
+     weiter.
+   - Umgestellt mit `autostart_umstellen.ps1`, der alte Eintrag liegt in
+     `autostart_sicherung\`. Zurück zum alten Eintrag:
+     `powershell -ExecutionPolicy Bypass -File autostart_umstellen.ps1 -Zurueck`.
+
+Es läuft immer nur ein Liedfilter. Ein zweiter Start bricht ab.
+Von Hand starten geht weiterhin (`.\.venv\Scripts\python.exe liedfilter.py`, Ende mit Strg+C).
+Für den ersten Gottesdienst `nur_protokollieren = true` setzen: Dann wird nichts
+geschaltet, aber in `liedfilter.log` steht, was passiert wäre.
+
+## Bedienfeld
+
+- **Oben:** ob der Liedtext gerade im Stream ist (grün) und wer das gerade
+  bestimmt (automatisch, von Hand, „Nie zeigen“, „Filter aus“).
+- **Aktuelle Folie:** erkanntes Lied, Folie x/y, Einstufung (erlaubt, nicht
+  erlaubt, unsicher, unbekannt) und der Vorschlag aus der Whitelist samt Begründung.
+- **Dieses Lied – Zeigen / Ausblenden:**
+  - **1. Klick** wirkt sofort und **nur für das laufende Lied**. Das endet von
+    selbst bei der nächsten Leerfolie oder wenn ein anderes Lied erkannt wird.
+    Wird während einer Leerfolie geklickt, gilt es für das nächste Lied.
+  - **2. Klick** macht es dauerhaft: *Zeigen* setzt das Lied auf die Whitelist
+    (`erlaubt = ja`), *Ausblenden* nimmt es herunter (`erlaubt = nein`). Das gilt
+    für alle Dateien mit gleichem Titel und Text. In der Spalte `notiz` steht dann
+    das Datum. Ist `whitelist.csv` gerade in Excel offen, kommt eine Fehlermeldung,
+    und nichts wird geändert.
+- **Grundeinstellung:** gilt, bis man sie wieder ändert.
+  - *Automatisch*: die Whitelist entscheidet (Normalbetrieb).
+  - *Nie zeigen*: alle Liedtexte bleiben aus, etwa wenn die Erkennung spinnt.
+    Das ist der sichere Notschalter.
+  - *Filter aus*: alle Liedtexte sind im Stream, auch nicht freigegebene
+    (zweiter Klick zur Bestätigung).
+  Die Reihenfolge: zuerst der Normalfall, dann die sichere Notlösung, zuletzt
+  die riskante.
+- **Lieder im Ablauf** (nur, wenn im Ablauf-Dock ein Ablauf geladen ist):
+  - Jedes Lied des Ablaufs steht hier mit dem Text des Punkts und dem Lied aus der
+    Bibliothek. Maßgeblich ist die Datei, die der Ablauf in SongBeamer öffnet.
+  - Grün: steht auf der Whitelist. Rot: wird im Stream ausgeblendet.
+  - Oben steht, wie viele Lieder ausgeblendet werden. So sieht man es schon vor
+    dem Gottesdienst.
+  - ▶ = Punkt ist gerade dran, ✓ = erledigt, blauer Rahmen = gerade erkannt.
+  - „passt auch“: Weitere Lieder passen zum Text. Dann im Ablauf-Dock prüfen,
+    ob das richtige Lied geöffnet wird.
+  - Knopf **Freigeben** bzw. **Sperren**: setzt das Lied auf die Whitelist oder
+    nimmt es herunter. Erst der **2. Klick** wirkt. Es gilt dasselbe wie beim
+    2. Klick auf Zeigen/Ausblenden (alle Dateien mit gleichem Titel und Text,
+    Datum in `notiz`).
+- **Verlauf heute:** jedes erkannte Lied einmal, mit Einstufung und wie viele
+  seiner Folien gesehen wurden. Wer vor dem Gottesdienst einmal durch die
+  Ablaufliste klickt, sieht hier vorab, welche Lieder gezeigt würden und welche nicht.
+  Der Verlauf wird pro Tag im Ordner `verlauf` gespeichert und übersteht einen Neustart.
+  - Mit geladenem Ablauf heißt er **Sonst heute erkannt**. Er zeigt dann nur Lieder,
+    die nicht im Ablauf stehen, und ist zugeklappt (Knopf „Aufklappen“).
+
+Alle Eingriffe von Hand stehen mit `MANUELL` im Protokoll. Das Bedienfeld ist
+nur auf diesem Rechner erreichbar.
+## Wie entschieden wird
+
+- **Aus** ist der Normalzustand. Eine neue Folie wird gesucht: erst Liedanfänge,
+  dann Folienanfänge, dann Volltext (nur wenn nötig). Ein sicherer Treffer auf ein
+  erlaubtes Lied, das kein nicht erlaubtes Lied genauso gut trifft → **ein**.
+- Während ein erlaubtes Lied läuft, bleibt die Quelle sichtbar. Bei jedem
+  Folienwechsel wird nur die nächste Folie dieses Lieds verglichen (unter 1 ms),
+  bei Bedarf die übrigen Folien des Lieds – nicht die ganze Bibliothek. Gehört
+  die Folie nicht mehr dazu → **aus**. Zur Sicherheit wird die Folie außerdem
+  alle 2 s neu gelesen, auch wenn kein Wechsel bemerkt wurde.
+- Eine Leerfolie (oder ein schwarzes Bild) blendet aus und beendet das Lied –
+  das nächste Lied startet im Zustand „aus“. Mit Leerfolie zwischen den Liedern
+  ist also nie etwas Fremdes zu sehen.
+- Ohne Leerfolie, direkt von einem erlaubten zu einem nicht erlaubten Lied, ist
+  dessen erste Folie für die Dauer der Prüfung samt Überblendung zu sehen (live
+  gemessen: ca. 1 s).
+- Schrift weiß oder schwarz wird zuverlässig gelesen; der Titel spielt keine Rolle.
+
+## Ablauf-Dock
+
+Ein zweites Dock **„Ablauf“** zeigt den Gottesdienst-Ablauf. Oben steht der Punkt, der
+gerade dran ist, darunter die nächsten.
+
+- **Ablauf laden:** unten im Dock unter „Ablauf laden“. Angeboten werden:
+  - die `.docx`- und `.txt`-Dateien aus dem Ordner bei `[ablauf] ordner` (auf dem Kirchenrechner
+    `OneDrive …\Abläufe als doxc`, eingetragen in `einstellungen.lokal.toml`),
+  - dazu aus dem SongBeamer-Ordner (dort liegen die `.col`) Dateien wie `261220.docx` oder
+    `261220PoCo.docx` (Name beginnt mit JJMMTT). Weitere Ordner: `[ablauf] weitere_ordner`.
+  - Ist der geladene Ablauf von einem vergangenen Tag, steht oben ein roter Hinweis, und
+    „Ablauf laden“ ist gleich aufgeklappt, mit der neuesten Datei vorgewählt. Das sieht man
+    also schon beim Öffnen von OBS.
+  - Beim Laden wird die Liedbibliothek frisch gelesen (ca. 2 s). Neue Lieder werden ohne
+    OBS-Neustart gefunden. Mit **📁 Ordner wählen …** stellst du im Dock einen anderen Ordner ein,
+  z. B. im OneDrive der Kirche. Der gilt dann, bis du einen anderen wählst. Aufbau: Die erste Zeile ist die Überschrift mit Datum und Uhrzeit, danach
+  steht ein Punkt pro Zeile. Ein Beispiel liegt in `ablaeufe`.
+- **Weiter – ein Knopf für alles:** Knopf **Weiter ▶** oder OBS-Hotkey **„Ablauf: Weiter“**.
+  - Läuft in SongBeamer gerade das Lied des aktuellen Punkts, zeigt SongBeamer die nächste
+    Folie.
+  - Nach der letzten Folie geht es in zwei Schritten weiter, wie mit H und B in SongBeamer:
+    - Der erste Druck blendet nur den Text aus (H), der Hintergrund bleibt.
+    - Der zweite Druck schaltet auf Schwarz (B), und im Ablauf kommt der nächste Punkt.
+    - Drückst du H und B direkt in SongBeamer, zieht der Ablauf genauso mit.
+  - Vor dem ersten Liedtext eines Punkts prüft Weiter, ob in SongBeamer wirklich sein Lied
+    offen ist und nicht schwarz.
+    - Ist inzwischen etwas anderes geladen, lädt Weiter das richtige Lied neu und zeigt
+      gleich die erste Folie. Auf der Taste steht dann „Lied neu laden ▶“.
+    - Mitten im Lied wird nichts mehr neu geladen.
+  - Nach Schwarz öffnet SongBeamer gleich das nächste Lied oder Bild aus dem Ablauf, auch wenn
+    noch Punkte ohne Folien dazwischen liegen, etwa eine Lesung. Gezeigt wird es erst, wenn sein
+    Punkt dran ist und du Weiter drückst.
+    - Zeigt SongBeamer gerade etwas anderes, also nicht Schwarz, bleibt es, wie es ist.
+    - Bei „Zurück“ wird nichts vorbereitet.
+  - Psalmen öffnet der Ablauf auch dann als .sng, wenn der Punkt als Liturgie eingeordnet ist,
+    sofern dort „Psalm 24“ oder eine Nummer wie „EG 712“ steht.
+  - In allen anderen Fällen kommt der nächste Punkt.
+  - Unter dem Knopf steht, was der nächste Druck tut. Vor dem ersten Liedtext steht dort
+    „1. Folie“.
+  - **⏭ Punkt überspringen** (auch als Hotkey) beendet den Punkt sofort, auch mitten im Lied.
+  - **◀ Zurück** gibt es auch als Hotkey.
+  - Hotkeys belegen: OBS → Einstellungen → Hotkeys → „Ablauf: Weiter“ / „Ablauf: Zurück“ /
+    „Ablauf: Punkt überspringen“.
+  - Sie wirken systemweit, also auch, wenn SongBeamer vorne ist.
+  - Nimm eine Tastenkombination, die SongBeamer nicht selbst benutzt, etwa
+    Strg+Alt+Umschalt+F9. SongBeamer bekommt den Tastendruck nämlich auch.
+  - Nicht Strg+Alt + Zahl/Buchstabe: Das ist auf deutschen Tastaturen Alt Gr, z. B. Alt Gr+8 = „[“.
+- **Stream Deck:** Das eigene Plugin „Liedfilter“ (`streamdeck\de.liedfilter.streamDeckPlugin`,
+  Doppelklick installiert es) bringt drei Tasten mit: **Weiter**, **Zurück** und
+  **Punkt überspringen**.
+  - Die Weiter-Taste zeigt laufend, was der nächste Druck tut, z. B. „Folie ▶ 3“,
+    „Text weg (H)“, „Schwarz + weiter“ oder den nächsten Punkt.
+  - Läuft der Liedfilter nicht, steht „Liedfilter aus“ darauf.
+  - Die Tasten brauchen keine Hotkeys und wirken auch, wenn SongBeamer vorne ist.
+  - Nach Änderungen am Plugin: `streamdeck\paket_bauen.py` ausführen und das Paket erneut
+    doppelklicken.
+- **Abendmahl-Szene bei der Austeilung:** Ein Punkt mit „Austeilung“ im Text, z. B.
+  „Musik zur Austeilung“, bekommt die Szene „Abendmahl“. Das gilt, obwohl er als Lied
+  eingeordnet ist, damit sein Lied weiterhin in SongBeamer aufgeht. Eine am Punkt gewählte
+  Kamera geht vor. Einstellbar in `einstellungen.toml` unter `[ablauf.stichwort_kameras]`.
+- **Anfangs- und Schluss-Szene** (nur mit „Kameras automatisch“):
+  - Jeder Ablauf beginnt mit dem Punkt **„Vor Beginn“**, Kamera „Anfang“. Im Dock steht
+    „ab 9:55“ daneben.
+  - 5 Minuten vor der Startzeit kommt er von selbst dran, einmal pro Ablauf. Vorher geht es
+    jederzeit von Hand mit Weiter.
+  - Der nächste Weiter bringt den ersten richtigen Punkt mit seiner Kamera. Ist SongBeamer
+    schwarz, ist das erste Lied dann schon geöffnet.
+  - Seine Kamera lässt sich am Punkt ändern wie bei jedem anderen.
+  - Nach dem letzten Punkt, meist Nachspiel oder Schlusslied, kommt die Szene „Schluss“.
+  - **Stream-Ende:** 20 s nach der Schluss-Szene beendet der Liedfilter in OBS den Stream und
+    die Aufnahme (`[ablauf] stream_beenden_nach_s`, 0 = nie; `aufnahme_beenden`).
+    - Im Dock läuft ein Countdown mit **Abbrechen – weiter senden** und **Jetzt beenden**.
+      Wird ein Punkt wieder drangenommen (Zurück, ▶), ist das Stream-Ende abgebrochen.
+    - Die **YouTube-Übertragung** endet nur mit, wenn sie in OBS bei „Übertragung verwalten“
+      mit **„Automatisches Beenden aktivieren“** angelegt wurde (bei „Für später planen“ ist der
+      Haken aus!). Dann beendet YouTube sie etwa 1 Minute nach dem Stream. Einen eigenen Befehl
+      dafür hat OBS nicht.
+    - Wegen der 20 s Stream-Verzögerung sehen die Zuschauer die Schluss-Szene trotzdem 20 s.
+  - Einstellbar in `einstellungen.toml` unter `[ablauf]`: `anfang_szene`, `anfang_vorlauf_min`,
+    `schluss_szene`. Leer heißt nicht umschalten.
+- **Bild, PowerPoint oder Video an einem Punkt:** Das kleine **＋** an einem Punkt öffnet die
+  **Bildauswahl** mit Suchfeld:
+  - oben die Bilder, PDFs, Videos aus dem **aktuellen SongBeamer-Ablaufplan**,
+  - darunter alles aus dem SongBeamer-Ordner, dem Ablauf-Ordner und `OneDrive …\Bilder`
+    (`[ablauf] medien_ordner`), neueste zuerst.
+  - Ein Klick hängt die Datei an. **Andere Datei …** öffnet den Windows-Dialog.
+  - Die Datei steht dann eingerückt unter dem Punkt (↳).
+  - Kommt der Punkt dran, öffnet SongBeamer die Datei sofort, zeigt sie aber noch nicht.
+    Während der Anmoderation bleibt der Beamer also, wie er ist.
+  - Der nächste Druck auf **Weiter** zeigt sie.
+  - Bei PowerPoint blättert Weiter die Seiten (mit echtem SongBeamer noch nicht erprobt).
+  - Nach dem letzten Bild bzw. der letzten Seite: Der nächste Druck auf Weiter **blendet das
+    Bild aus** (Schwarz, Taste „Bild aus (B)“). Der Punkt läuft weiter, z. B. die Begrüßung,
+    und SongBeamer öffnet schon das nächste Lied. Erst der Druck danach bringt den nächsten
+    Punkt. B direkt in SongBeamer wirkt genauso.
+  - Steht im Ablauf „Bild“, „Foto“, „PowerPoint“, „Präsentation“ oder „Video“, sucht der
+    Liedfilter im SongBeamer-Ordner und im Ablauf-Ordner nach einer passenden Datei. Den Ordner
+    „Hintergrund“ lässt er dabei aus. Einen Fund zeigt er als **Vorschlag** an. Geöffnet wird
+    ein Vorschlag erst, wenn du ihn mit ✓ übernimmst. Mit ✕ entfernst du eine Datei.
+- **Zwei Schalter oben. Sie sind unabhängig voneinander, je nach Gottesdienst:**
+  - **SongBeamer an:** Ablauf und SongBeamer arbeiten zusammen.
+    - Kommt ein Liedpunkt dran, öffnet SongBeamer das Lied. Den Text zeigt erst der nächste
+      Druck auf Weiter, wie die Pfeiltaste in SongBeamer.
+    - Geöffnet wird nur bei Punkten der Kategorie „Lied“ oder ohne Kategorie. Ein „Glaubens­
+      bekenntnis“ (Liturgie) öffnet also kein gleichnamiges Lied.
+    - Weiter blättert die Folien.
+    - Ein erkanntes Lied und das Liedende (letzte Folie, dann Schwarz) schalten den Ablauf.
+  - **SongBeamer aus:** SongBeamer bedienst du selbst, der Ablauf geht nur weiter, wenn du klickst.
+  - **Kameras automatisch:** Beim Weiterschalten geht die Kamera des Punkts live und die des
+    nächsten Punkts in die Vorschau.
+  - **Kameras von Hand:** Der Ablauf schaltet keine Kamera.
+- **🗑** an einem Punkt (zweimal klicken) löscht ihn aus der Liste.
+- **Liste speichern:** Gelöschte Punkte, geänderte Kameras/Kategorien und angehängte Bilder
+  merkt sich das Dock je Ablauf-Datei (bei jeder Änderung von selbst, oder mit
+  **💾 Liste speichern**). Wird dieselbe Datei wieder geladen – auch nach Änderungen an der
+  Datei – gilt das wieder. Zuordnung über den Text des Punkts.
+- **Abgleich mit dem SongBeamer-Ablaufplan** (bei „SongBeamer an“ alle 20 s, sonst beim Laden):
+  - Gelesen wird SongBeamers aktueller Plan (`Autosave.col`, also auch Ungespeichertes).
+  - Steht ein Lied dort, öffnet der Ablauf **genau diese Datei** mit ihrer Strophenfolge
+    („Vers 1,Vers 2,Vers 6,STOP“), nicht den besten Treffer aus der Bibliothek. Am Punkt steht
+    „SongBeamer: …“.
+  - Die Folienzahl (für das Liedende) wird jedes Mal frisch aus der Datei gelesen, mit
+    Strophenfolge und STOP. Geänderte Lieder zählen also sofort.
+  - **Warnungen** (⚠, gelb, oben zusammengefasst) – sie blockieren Weiter nie:
+    - Lied fehlt im SongBeamer-Ablaufplan,
+    - alte Rechtschreibung im Lied (daß, läßt, muß …),
+    - Strophen passen nicht: der Ablauf nennt z. B. „EG 16, 1-3“, SongBeamer zeigt andere,
+      oder die Strophenfolge nennt eine Strophe, die es nicht gibt,
+    - Strophen ohne Marker in der Liedatei,
+    - Lieder im SongBeamer-Plan, die im Ablauf fehlen.
+  - Bestimmte Folien direkt ansteuern ginge auch (SongBeamer-Befehl „SetPage“). Das ist nicht
+    nötig, solange die Strophenfolge im SongBeamer-Ablaufplan stimmt.
+- **▶** an einem Punkt nimmt genau diesen dran, auch wenn sich die Reihenfolge spontan
+  ändert. Alles davor gilt dann als erledigt.
+- **⟲ Auf Anfang** (oben, zweimal klicken) macht alles wieder offen, z. B. nach dem
+  Ausprobieren. Dabei wird keine Kamera geschaltet.
+- **Kategorie:** Lied/Instrumental, Liturgie, Pult, Predigt, Abendmahl oder Sonstiges. Sie wird nach
+  Stichworten vorgeschlagen und lässt sich im Dropdown ändern.
+- **Kamera:** Gemeint ist die OBS-Szene, die **sofort live** geht, wenn der Punkt dran ist.
+  Im Studiomodus liegt die Kamera des **nächsten** Punkts schon vorher in der **Vorschau**. Im
+  Dock steht dann „Vorschau: …“ an dem Punkt. Live geschaltet wird trotzdem direkt und nicht
+  durch Überblenden der Vorschau. Wählst du zwischendurch von Hand eine andere Vorschau, stört
+  das also nicht. Abschalten: `[ablauf] vorschau = false`.
+  Ohne eigene Wahl gilt die Standardkamera der Kategorie. Die stellst du im Dock unter
+  „Standardkamera je Kategorie“ ein.
+- **Sprung zum erkannten Lied** (bei „SongBeamer an“): Erkennt der Liedfilter ein Lied, das
+  im Ablauf weiter unten steht (♪), springt der Ablauf dorthin.
+  - Das passiert nie vor der Startzeit und nie an einem anderen Tag als dem im Ablauf.
+    Durchklicken vor dem Gottesdienst schaltet also nichts.
+- **Startzeit:** Die Uhrzeit aus der Überschrift steht oben im Dock und lässt sich dort
+  ändern. Sie wird in den Text der Szene „Anfang“ übernommen, aus „Um 10:00 geht es los“
+  wird also die richtige Uhrzeit.
+- Der Probebetrieb des Liedfilters gilt nicht für das Ablauf-Dock: Kameras werden immer
+  geschaltet.
+
+Test ohne OBS: `.\.venv\Scripts\python.exe test_ablauf.py`
+
+## Test ohne OBS
+
+```powershell
+.\.venv\Scripts\python.exe test_offline.py
+```

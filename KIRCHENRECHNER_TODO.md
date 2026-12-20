@@ -1,0 +1,124 @@
+# Offene Punkte für den Kirchenrechner
+
+Stand: 19.12.2026. Diese Liste reist mit dem Liedfilter-Paket mit.
+
+## 1. Liedfilter einrichten und prüfen
+- Paket auspacken, am besten nach `Dokumente\SongBeamer\` (neben `Songs`). Nicht in einen OneDrive-Ordner.
+- `einrichten.cmd` doppelklicken. Der Assistent prüft der Reihe nach:
+  Python und Pakete, Liedordner, deutsche OCR, Whitelist, OBS-WebSocket und Liedtext-Quelle,
+  Erkennungstest, OBS-Skript, Probebetrieb, OneDrive.
+- Ergebnis: `einrichtung_bericht.txt`.
+- Mit Claude: Im Ordner `liedfilter` eine Claude-Code-Sitzung öffnen. `CLAUDE.md` enthält dort den ganzen Kontext.
+
+## 2. OneDrive „Evangelische K…“ (Konto der Kirche, nicht das private mit 65 GB)
+Der Nutzer berichtet: Es synchronisiert anscheinend nicht mehr, und unten rechts in der Taskleiste ist kein OneDrive-Symbol zu sehen.
+
+Nicht gleich alles neu machen, sondern der Reihe nach:
+1. **Prüfen, ob OneDrive überhaupt läuft.** Fehlt das Wolken-Symbol, auch unter dem Pfeil „^“, ist OneDrive meist nur beendet. Dann im Startmenü „OneDrive“ starten. Danach Symbol → Zahnrad → Konto: ist das Kirchenkonto noch verbunden?
+2. **Vor jedem Zurücksetzen sichern.** Vorher den Ordner `C:\Users\<Name>\OneDrive - Evangelische …` kopieren. Dateien, die nur lokal geändert und nie hochgeladen wurden, gehen sonst verloren.
+3. **Zurücksetzen**, wenn es weiter hängt: Win+R → `%localappdata%\Microsoft\OneDrive\onedrive.exe /reset` und danach OneDrive wieder starten. Dabei bleiben die Dateien erhalten, nur die Synchronisation beginnt neu.
+4. **Erst als letzter Schritt neu verbinden:** Konto trennen („Verknüpfung dieses PCs aufheben“), mit dem Kirchenkonto neu anmelden und denselben Ordner wählen. Möglicherweise braucht man dafür das Passwort oder die Freigabe vom Admin der Kirchen-Microsoft-365.
+5. **Danach:** Den Ordner für den Gottesdienst-Ablauf (siehe 3) auf „Immer auf diesem Gerät behalten“ stellen, damit er auch ohne Internet da ist.
+
+## 3. Ablauf-Dock (gebaut am 19.12.2026, noch nicht im Gottesdienst erprobt)
+Gebaut: `ablauf.py`, `ablauf.html`, Hotkeys „Ablauf: Weiter/Zurück“ in `liedfilter_obs.lua`,
+Test `test_ablauf.py`, Beispiel in `ablaeufe\`. Bedienung steht in `ANLEITUNG.md`.
+- Ein Punkt pro Zeile, die erste Zeile ist die Überschrift mit Datum und Uhrzeit.
+- Kategorie je Punkt nach Stichworten, Kamera je Punkt (geht sofort live), Standardkamera je Kategorie.
+- Weiter/Zurück im Dock und als systemweiter OBS-Hotkey (Stream Deck). Abhaken schaltet nur beim
+  laufenden Punkt weiter.
+- Automatik: Ein erkanntes Lied aus dem Ablauf schaltet dorthin, aber nur am Tag des Ablaufs
+  und ab der Startzeit.
+- Die Startzeit geht in den Text der Szene „Anfang“.
+
+Noch offen (Wünsche des Nutzers vom 19.12.2026):
+- **Echter Ablauf:** Bisher gibt es nur ein Mockup. Mit der ersten echten docx prüfen, ob
+  Überschrift, Zeilen und Stichworte passen. Ein „lokales KI“-Modell ist erst nötig, wenn die
+  Stichworte nicht reichen.
+- ~~Ordner im Dock wählen~~: gebaut. „📁 Ordner wählen …“ öffnet einen Windows-Dialog (tkinter),
+  der Ordner wird in `ablauf_stand.json` gespeichert und geht vor `[ablauf] ordner`.
+- **Anhänge nach dem eigentlichen Ablauf,** z. B. angehängte Fürbitten-Texte: Sie sollen nicht
+  als Ablaufpunkte erscheinen. Mögliche Wege, mit der echten Datei entscheiden:
+  - ab einer Trennzeile oder zweiten Überschrift abschneiden
+  - Absätze ab einer bestimmten Länge als Text des vorherigen Punkts behandeln
+  - die angehängten Zeilen im Dock einklappen
+- **Liste der offenen Punkte** auch ins Dock bringen. Gemeint ist laut Nutzer „später können
+  wir auch auf die Liste der offenen Punkte noch machen“, Genaueres klären.
+
+## 3b. Nutzer daran erinnern (Wunsch vom 19.12.2026)
+- **Bilder/PowerPoint als Unterschritt eines Ablaufpunkts:** Ein Bild kommt oft nicht am Anfang
+  eines Punkts, sondern erst nach einer Anmoderation. Das soll im Ablauf als Unterschritt
+  sichtbar sein, so dass klar ist: der nächste Cue-Druck zeigt das Bild.
+- **Nach Liedende gleich das nächste Lied in SongBeamer vorbereiten**, damit man dort schon
+  sieht, was kommt. Getestet: `Presenter_NextSong` lädt das nächste Element des
+  SongBeamer-Ablaufplans und meldet Folie 1. Offen ist, ob der Beamer dabei schwarz bleibt.
+  Wenn nicht, ist es so nicht brauchbar.
+- **Stream-Deck-Beschriftung:** Der Liedfilter schreibt `cue_taste.txt` (kurz, höchstens
+  3 Zeilen) und `cue.txt` (lang). Darin steht, was der nächste Cue-Druck tut. Noch offen: ein
+  Stream-Deck-Plugin, das den Text einer Datei auf eine Taste legt, aussuchen und einrichten.
+- **Ollama (19.12.2026):** `ki.py` ist mit llama3.1:8b getestet: 75 s für 25 Zeilen, Kategorien
+  plausibel, angehängte Fürbitten richtig als Anhang erkannt. Noch nicht ans Laden eines Ablaufs
+  angeschlossen.
+- **Nutzer erinnern: Qwen3 8B löschen?** Am 19.12.2026 heruntergeladen (5,2 GB) und im Test
+  schlechter als llama3.1:8b. Es ist langsamer und hat „Tochter Zion“ als Anhang markiert.
+  Löschen geht mit `ollama rm qwen3:8b`, aber nur nach seinem Ja.
+- Nächste Folie auch in OBS anzeigen? Der Nutzer meint, eher nicht: Dafür lieber SongBeamers
+  eigene Vorschau groß daneben.
+
+## 4. SongBeamer direkt ansteuern
+**Gebaut (19.12.2026):** `songbeamer.py`. Der Liedfilter liest die Meldungen über den
+Mailslot `SongBeamer\RemoteSender` mit und schickt Befehle an den Mailslot
+`SongBeamer\Messages`. Es braucht dafür keine Einstellung in SongBeamer und kein Netzwerk.
+Getestet mit 5.09e: Ankommen LoadItem (mit Dateipfad), SetPage, Black.
+Ausprobiert: NextPage, Black und NextSong.
+Damit gebaut:
+- Bilder und Präsentationen werden gezeigt, solange die Texterkennung darin kein geschütztes
+  Lied findet: `[songbeamer] kein_lied_zeigen`.
+- Cue-Knopf und Hotkey „Ablauf: Cue“.
+
+Ältere Notizen dazu:
+Recherche 19.12.2026, nur Forum, nicht selbst geprüft:
+- Quellen:
+  - https://forum.songbeamer.de/viewtopic.php?t=4132
+  - https://forum.songbeamer.de/viewtopic.php?t=2854
+  - Das Wiki „Fernsteuerung“ war wegen eines Zertifikatfehlers nicht lesbar.
+- `SongBeamer.ini` hier hat `[Remote] Port=19150`. Auf 19150 lauscht zurzeit nichts.
+- „SongBeamer Remote“ wird laut Forum über das Netzwerk-Symbol eingeschaltet. Man soll es unter
+  Extras → Anpassen → Befehle → Beta in die Werkzeugleiste holen können.
+- SongBeamer sendet dann XML an Port 19150/19151:
+  - `SBAction_LoadItem` (Param1 = Dateiname des geladenen Eintrags)
+  - `SBAction_Presenter_SetPage` (Param1 = Folie)
+  - `SBAction_Presenter_Black`
+- Ein Befehl „nächste Folie“ ist nicht belegt, nur SetPage mit Nummer. Neuere Versionen sollen
+  laut Entwickler (2022) OSC können.
+- Tastatur, laut Hilfe 5.09: ↑/↓ Folie, ←/→ Ablaufplan-Eintrag, 1–9 Foliennummer. Das wirkt nur,
+  wenn SongBeamer im Vordergrund ist.
+- Nächster Schritt: Netzwerk-Symbol einschalten und auf 19150 mitlesen, was beim Klicken ankommt.
+- **Folien weiterschalten aus OBS / Stream Deck:** Welche Fernsteuerung bietet SongBeamer 5.09e?
+  Zum Beispiel Netzwerk-Fernbedienung, Kommandozeile oder Plugin für das Stream Deck. Dann
+  könnte „Weiter“ auch die Liedfolie schalten.
+- **Bilder und PowerPoint vom Liedfilter ausnehmen** (niedrige Priorität): Ein Bild aus
+  SongBeamer wird zurzeit ausgeblendet, weil es kein bekanntes Lied ist. Allein per
+  Texterkennung ist das schwer zu unterscheiden. Mit direktem Zugriff auf SongBeamer
+  (aktuelle Folie oder Dateityp) wäre es sauber lösbar.
+
+## 5. Mikrofone über MIDI vom 01V96 (Idee vom 20.12.2026 – nur notiert, noch nicht bauen)
+- Idee: Das Mischpult (Yamaha 01V96) meldet per MIDI, welche Kanäle an sind / wo die Fader stehen.
+  - Python: `mido` + `python-rtmidi` (oder ohne Installation über winmm per ctypes, siehe Test unten).
+  - Mikro an → Quelle in einer Szene/Gruppe einblenden; aus → erst nach ca. 3 s ausblenden
+    (kurzes Wegziehen soll nicht flackern).
+- Vor allem als **Warnungen** im Dock, z. B.:
+  - Kanzel-/Pult-Mikro ist an, aber die passende Kamera (Pult) ist nicht live → Hinweis.
+  - Punkt „Predigt“ läuft, aber das Predigt-Mikro ist zu.
+  - Weitere denkbar: Lied läuft, Chor-/Band-Mikros zu; Stream läuft, Summe stumm.
+- Stand 20.12.2026 (nur gelesen):
+  - Windows kennt das Pult: „Yamaha USB-MIDI Driver (WDM)“, 8 Eingänge „Yamaha 01V96-1 … -8“,
+    alle ließen sich öffnen.
+  - Erst kam nichts. Am Pult umgestellt (20.12.2026): DIO/SETUP → MIDI/HOST: Rx/Tx Port
+    **USB 1**; MIDI → SETUP: Tx Control Change / Parameter Change an. **Danach läuft es.**
+  - Empfangen auf „Yamaha 01V96-1“, Kanal 1: Fader als Control Change in Paaren
+    (z. B. CC 3/35, 4/36 = grob/fein, 14 bit), Schalter z. B. CC 68/69 = 127.
+    Welcher CC welcher Kanal/ON-Taste ist, steht in der CTL-ASGN-Tabelle des Pults.
+  - Treiber: Yamaha USB-MIDI 3.1.4 (2015). Aktuell wäre 3.1.5 (Windows 11). Läuft auch so;
+    Windows' neuer MIDI-Dienst (midisrv) ist aktiv – bei Aussetzern zuerst Treiber aktualisieren.
+  - Test-Skript: `midi_lauschen.py` (hört 60 s auf allen MIDI-Eingängen mit, ändert nichts).

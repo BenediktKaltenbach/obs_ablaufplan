@@ -1,0 +1,27 @@
+# Zeilenenden: Im Repo steht immer LF, ausgecheckt wird auf Windows CRLF (wie Git fuer
+# Windows es ohnehin macht). So gibt es keine Unterschiede nur wegen der Zeilenenden,
+# egal ob Python, Excel oder ein Editor die Datei zuletzt geschrieben hat.
+* text=auto
+
+# Muessen unter Windows CRLF haben
+*.cmd text eol=crlf
+*.bat text eol=crlf
+*.ps1 text eol=crlf
+
+# Whitelist: Excel und Pythons csv-Modul schreiben CRLF. Mit eol=crlf passt die
+# ausgecheckte Datei genau dazu; git diff zeigt nur die wirklich geaenderten Lieder.
+*.csv text eol=crlf
+
+# Caches: eine einzige riesige Zeile JSON - Zeilen-Diffs sind nutzlos
+wikidata_cache.json -diff
+wikidata_lieder.json -diff
+hymnary_cache.json -diff
+
+# Binaerdateien
+*.png binary
+*.jpg binary
+*.ico binary
+*.docx binary
+*.lnk binary
+*.zip binary
+*.streamDeckPlugin binary

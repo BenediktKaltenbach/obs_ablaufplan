@@ -1,0 +1,152 @@
+"""Liedfilter: blendet die Liedtext-Quelle in OBS nur fuer erlaubte Lieder ein.
+
+Start:   mit OBS ueber das Skript liedfilter_obs.lua (empfohlen)
+         oder von Hand: .venv\\Scripts\\python.exe liedfilter.py [einstellungen.toml]
+Beenden: mit OBS, ueber das Bedienfeld oder Strg+C (die Quelle wird dabei ausgeblendet)
+"""
+
+from __future__ import annotations
+
+import logging
+import sys
+import threading
+import time
+
+from abgleich import Abgleich
+from ablauf import Ablauf
+from bibliothek import lade_bibliothek
+from einstellungen import lade_einstellungen
+from obs_anbindung import Obs
+from ocr import Texterkennung
+from obs_dock import dock_eintragen, nach_obs_ende_eintragen, obs_laeuft
+from panel import starte_panel
+from sitzung import Sitzung
+from songbeamer import SongBeamer
+from steuerung import Steuerung
+
+log = logging.getLogger("liedfilter")
+
+
+def protokoll_einrichten(datei) -> None:
+    fmt = logging.Formatter("%(asctime)s  %(message)s", "%Y-%m-%d %H:%M:%S")
+    log.setLevel(logging.INFO)
+    if sys.stdout is not None:  # ohne Konsole (pythonw, Start aus OBS) gibt es kein stdout
+        konsole = logging.StreamHandler(sys.stdout)
+        konsole.setFormatter(fmt)
+        log.addHandler(konsole)
+    if datei:
+        f = logging.FileHandler(datei, encoding="utf-8")
+        f.setFormatter(fmt)
+        log.addHandler(f)
+
+
+def main() -> None:
+    argumente = [a for a in sys.argv[1:] if not a.startswith("--")]
+    mit_obs = "--mit-obs" in sys.argv  # vom OBS-Skript gestartet: endet, wenn OBS weg ist
+    e = lade_einstellungen(argumente[0] if argumente else None)
+    protokoll_einrichten(e.protokoll)
+    try:
+        _lauf(e, mit_obs)
+    except Exception:  # ohne Konsole sonst unsichtbar
+        log.exception("Liedfilter abgestuerzt")
+        raise
+
+
+def _lauf(e, mit_obs: bool) -> None:
+
+    # Bedienfeld zuerst: es zeigt "laedt ..." und verhindert einen zweiten Liedfilter
+    panel = None
+    if e.panel_port:
+        panel = starte_panel(e.panel_port)
+        if panel is None:
+            log.warning("Port %d ist belegt - es laeuft wohl schon ein Liedfilter. Beende.", e.panel_port)
+            return
+    ende = panel.ende if panel else threading.Event()
+    # Ablauf-Dock: sofort bedienbar, Lieder werden zugeordnet, sobald die Bibliothek geladen ist
+    ablauf = Ablauf(e.ablauf_ordner, e.ablauf_stand, e.ablauf)
+    if panel:
+        panel.ablauf = ablauf
+    # Direkte Verbindung zu SongBeamer (Mailslots, rein lokal)
+    songbeamer = SongBeamer(e.songbeamer) if e.songbeamer.get("aktiv", True) else None
+    ablauf.songbeamer = songbeamer
+    if songbeamer is not None:
+        songbeamer.beobachter.append(ablauf.sb_meldung)  # H/B von Hand in SongBeamer
+    ablauf.medien_ordner = e.bibliothek_ordner.parent  # SongBeamer-Ordner (ohne Songs/Hintergrund)
+    frei_typen = set(e.songbeamer.get("kein_lied_zeigen", ["bild", "praesentation"])) if songbeamer else set()
+    if panel and not mit_obs and not obs_laeuft():
+        try:
+            dock_eintragen()
+        except OSError as fehler:
+            log.warning("Dock nicht eingetragen: %s", fehler)
+
+    bib = lade_bibliothek(e.bibliothek_ordner, e.whitelist)
+    abgleich = Abgleich.aus_einstellungen(bib, e)
+    log.info("Bibliothek: %d Lieder, %d Folien, %d erlaubt (%s)", len(bib.lieder),
+             len(abgleich.folien_text), sum(bib.erlaubt), e.whitelist.name)
+    if not any(bib.erlaubt):
+        log.warning("Kein Lied ist erlaubt - die Quelle bleibt immer aus. "
+                    "Whitelist mit 'python bibliothek.py' anlegen und 'ja' eintragen.")
+    ocr = Texterkennung()
+    sitzung = Sitzung(abgleich, e.verlauf_ordner)
+    ablauf.bereit(abgleich)
+    # beim Laden eines Ablaufs die Bibliothek frisch lesen (neue Lieder ohne OBS-Neustart)
+    ablauf.bibliothek_laden = lambda: Abgleich.aus_einstellungen(lade_bibliothek(e.bibliothek_ordner, e.whitelist), e)
+    sitzung.ablauf = ablauf  # Bedienfeld zeigt die Lieder des Ablaufplans
+    sitzung.bei_lied = ablauf.lied_erkannt
+    sitzung.bei_leer = ablauf.leer_erkannt
+    if panel:
+        panel.sitzung = sitzung
+
+    st = obs = None
+    getrennt_seit = None  # nur mit --mit-obs: seit wann OBS nach einer Verbindung weg ist
+    try:
+        while not ende.is_set():
+            try:
+                obs = Obs(e)
+                st = Steuerung(abgleich, ocr, obs, obs, e, sitzung)
+                st.songbeamer, st.frei_typen = songbeamer, frei_typen
+                sitzung.verbunden = True
+                getrennt_seit = None
+                st.start()
+                while not ende.is_set():
+                    t = time.monotonic()
+                    st.schritt()
+                    ablauf.hotkeys_pruefen()
+                    ablauf.obs_ausfuehren(obs)
+                    obs.nachlauf()
+                    ablauf.anzeige_schreiben()
+                    time.sleep(max(0.0, e.intervall_ms / 1000 - (time.monotonic() - t)))
+            except KeyboardInterrupt:
+                raise
+            except Exception as fehler:  # Verbindung weg, OBS neu gestartet, ...
+                sitzung.verbunden = False
+                ablauf.getrennt()
+                log.warning("OBS-Verbindung: %s - neuer Versuch in 5 s", fehler)
+                if obs is not None:
+                    obs.schliessen()
+                    obs = st = None
+                    getrennt_seit = getrennt_seit or time.monotonic()
+                if mit_obs and getrennt_seit and time.monotonic() - getrennt_seit > 60:
+                    log.info("OBS seit 60 s nicht erreichbar - Liedfilter endet mit OBS.")
+                    break
+                ende.wait(5)
+    except KeyboardInterrupt:
+        pass
+    sitzung.speichern(sofort=True)
+    if st is not None and obs is not None:
+        try:
+            st.stopp()
+        except Exception:
+            pass
+        obs.schliessen()
+    log.info("Beendet.")
+    # Bedienfeld als OBS-Dock eintragen - geht nur, solange OBS nicht laeuft
+    if panel is not None:
+        panel.server.shutdown()
+        panel.server.server_close()  # Port frei fuer einen neu gestarteten Liedfilter
+    if mit_obs:
+        nach_obs_ende_eintragen()
+
+
+if __name__ == "__main__":
+    main()

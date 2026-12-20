@@ -1,0 +1,41 @@
+{
+  "Name": "Liedfilter",
+  "UUID": "de.liedfilter",
+  "Version": "1.0.0.0",
+  "Author": "Liedfilter",
+  "Description": "Ablauf-Dock des Liedfilters: eine Taste für alles (nächste Folie, Liedende, nächster Punkt) – zeigt an, was der nächste Druck tut.",
+  "Category": "Liedfilter",
+  "CategoryIcon": "imgs/kategorie",
+  "Icon": "imgs/plugin",
+  "CodePath": "plugin.js",
+  "SDKVersion": 2,
+  "Software": { "MinimumVersion": "6.5" },
+  "OS": [{ "Platform": "windows", "MinimumVersion": "10" }],
+  "Nodejs": { "Version": "24" },
+  "Actions": [
+    {
+      "UUID": "de.liedfilter.weiter",
+      "Name": "Weiter",
+      "Tooltip": "Wie „Weiter ▶“ im Ablauf-Dock: nächste Folie, am Liedende erst Text weg (H), dann Schwarz (B) und nächster Punkt. Die Taste zeigt, was der nächste Druck tut.",
+      "Icon": "imgs/aktion_weiter",
+      "Controllers": ["Keypad"],
+      "States": [{ "Image": "imgs/taste_weiter", "TitleAlignment": "middle", "FontSize": "12", "ShowTitle": true }]
+    },
+    {
+      "UUID": "de.liedfilter.zurueck",
+      "Name": "Zurück",
+      "Tooltip": "Einen Punkt im Ablauf zurück.",
+      "Icon": "imgs/aktion_zurueck",
+      "Controllers": ["Keypad"],
+      "States": [{ "Image": "imgs/taste_grau", "TitleAlignment": "middle", "FontSize": "12", "ShowTitle": true }]
+    },
+    {
+      "UUID": "de.liedfilter.punkt",
+      "Name": "Punkt überspringen",
+      "Tooltip": "Den laufenden Punkt sofort beenden, auch mitten im Lied. SongBeamer bleibt, wie es ist.",
+      "Icon": "imgs/aktion_punkt",
+      "Controllers": ["Keypad"],
+      "States": [{ "Image": "imgs/taste_grau", "TitleAlignment": "middle", "FontSize": "12", "ShowTitle": true }]
+    }
+  ]
+}

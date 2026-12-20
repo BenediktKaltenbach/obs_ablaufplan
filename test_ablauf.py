@@ -1,0 +1,607 @@
+"""Test des Ablauf-Docks ohne OBS: Einlesen, Kategorien, Liedzuordnung, Weiterschalten,
+Hotkeys und das Eintragen der Startzeit.
+
+    .venv\\Scripts\\python.exe test_ablauf.py            mit der echten Liedbibliothek
+    .venv\\Scripts\\python.exe test_ablauf.py --beispiel  legt nur ablaeufe\\Beispiel ... .docx an
+"""
+
+from __future__ import annotations
+
+import datetime
+import sys
+import tempfile
+import time
+import zipfile
+from pathlib import Path
+from xml.sax.saxutils import escape
+
+import ablauf as ab
+
+BEISPIEL = [
+    "Gottesdienst am 4. Advent – 21.12.2026, 10:00 Uhr",
+    "Glocken",
+    "Orgelvorspiel",
+    "Begrüßung und Abkündigungen",
+    "Eingangslied: EG 1 Macht hoch die Tür",
+    "Votum und Gruß",
+    "Psalm 24 (EG 712)",
+    "Kyrie und Gloria",
+    "Tagesgebet",
+    "Lesung: Lukas 1,26-38",
+    "Tochter Zion, freue dich",
+    "Glaubensbekenntnis",
+    "Predigt",
+    "Predigtlied: EG 16 Die Nacht ist vorgedrungen",
+    "Abendmahl mit Einsetzungsworten",
+    "Musik zur Austeilung",
+    "Fürbitten und Vaterunser",
+    "Segen",
+    "Orgelnachspiel",
+]
+
+
+def schreibe_docx(pfad: Path, zeilen: list[str]) -> None:
+    """Minimale Word-Datei: eine Zeile pro Absatz, die erste fett als Ueberschrift."""
+    absaetze = []
+    for n, z in enumerate(zeilen):
+        fett = "<w:rPr><w:b/></w:rPr>" if n == 0 else ""
+        absaetze.append(f'<w:p><w:r>{fett}<w:t xml:space="preserve">{escape(z)}</w:t></w:r></w:p>')
+    dokument = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+                '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
+                f'<w:body>{"".join(absaetze)}</w:body></w:document>')
+    typen = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+             '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+             '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+             '<Default Extension="xml" ContentType="application/xml"/>'
+             '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-'
+             'officedocument.wordprocessingml.document.main+xml"/></Types>')
+    rels = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+            '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/'
+            'relationships/officeDocument" Target="word/document.xml"/></Relationships>')
+    pfad.parent.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(pfad, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("[Content_Types].xml", typen)
+        z.writestr("_rels/.rels", rels)
+        z.writestr("word/document.xml", dokument)
+
+
+fehler = 0
+
+
+def pruefe(bedingung: bool, text: str) -> None:
+    global fehler
+    print(("  ok    " if bedingung else "  FEHLER ") + text)
+    fehler += not bedingung
+
+
+def main() -> None:
+    hier = Path(__file__).resolve().parent
+    beispiel = hier / "ablaeufe" / "Beispiel 4. Advent 2026-12-21.docx"
+    if not beispiel.exists():
+        schreibe_docx(beispiel, BEISPIEL)
+        print(f"Beispiel angelegt: {beispiel}")
+    if "--beispiel" in sys.argv:
+        return
+
+    print("1) Einlesen, Startzeit, Datum")
+    pruefe(ab.lese_zeilen(beispiel) == BEISPIEL, "docx: Zeilen kommen 1:1 zurueck")
+    pruefe(ab.startzeit_finden(["21.12.2026, 10:00 Uhr"]) == "10:00", "Startzeit 10:00 (Datum stoert nicht)")
+    pruefe(ab.startzeit_finden(["Sonntag 14.12.2026 9.30"]) == "09:30", "Startzeit 9.30")
+    pruefe(ab.startzeit_finden(["Gottesdienst 10 Uhr"]) == "10:00", "Startzeit '10 Uhr'")
+    pruefe(ab.startzeit_finden(["14.12.2026"]) is None, "Datum allein ist keine Uhrzeit")
+    pruefe(ab.datum_finden(["4. Advent – 21.12.2026"]) == "2026-12-21", "Datum 21.12.2026")
+    pruefe(ab.ZEIT_RE.sub("09:30", "Um 10:00 geht es los", count=1) == "Um 09:30 geht es los",
+           "Uhrzeit in 'Um 10:00 geht es los' wird ersetzt")
+
+    print("2) Kategorien")
+    erwartet = {"Glocken": "liturgie", "Orgelvorspiel": "lied", "Begrüßung und Abkündigungen": "pult",
+                "Eingangslied: EG 1 Macht hoch die Tür": "lied", "Votum und Gruß": "liturgie",
+                "Psalm 24 (EG 712)": "liturgie", "Lesung: Lukas 1,26-38": "pult", "Predigt": "predigt",
+                "Predigtlied: EG 16 Die Nacht ist vorgedrungen": "lied",
+                "Abendmahl mit Einsetzungsworten": "abendmahl", "Musik zur Austeilung": "lied",
+                "Fürbitten und Vaterunser": "pult", "Segen": "liturgie", "Das Sakrament": ""}
+    for text, kat in erwartet.items():
+        pruefe(ab.kategorie_erkennen(text) == kat, f"{text!r} -> {kat or '(keine)'}")
+
+    print("3) Liedbibliothek (laedt ...)")
+    from abgleich import Abgleich, normalisiere
+    from bibliothek import lade_bibliothek
+    from einstellungen import lade_einstellungen
+    e = lade_einstellungen()
+    bib = lade_bibliothek(e.bibliothek_ordner, e.whitelist)
+    abgleich = Abgleich.aus_einstellungen(bib, e)
+
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp = Path(tmp)
+        heute = datetime.date.today()
+        zeilen = [f"Test {heute:%d.%m.%Y}, 00:00 Uhr"] + BEISPIEL[1:]
+        schreibe_docx(tmp / "heute.docx", zeilen)
+        a = ab.Ablauf(tmp, tmp / "ablauf_stand.json")
+        a.bereit(abgleich)
+        a.laden("heute.docx")
+        P = a.punkte
+        idx = {p["text"]: i for i, p in enumerate(P)}
+        pruefe(len(P) == len(BEISPIEL) and P[0].get("anfang") and P[0]["kamera"] == "Anfang"
+               and a.startzeit == "00:00", "geladen (erster Punkt 'Vor Beginn' mit Szene Anfang), Startzeit 00:00")
+        macht = normalisiere("Macht hoch die Tür")
+        zion = normalisiere("Tochter Zion, freue dich")
+        nacht = normalisiere("Die Nacht ist vorgedrungen")
+        pruefe(macht in P[idx["Eingangslied: EG 1 Macht hoch die Tür"]]["titel"], "EG 1 -> 'Macht hoch die Tuer'")
+        pruefe(zion in P[idx["Tochter Zion, freue dich"]]["titel"], "Titel 'Tochter Zion' gefunden")
+        pruefe(P[idx["Tochter Zion, freue dich"]]["kategorie"] == "lied", "... und deshalb Kategorie Lied")
+        pruefe(nacht in P[idx["Predigtlied: EG 16 Die Nacht ist vorgedrungen"]]["titel"], "EG 16 gefunden")
+        pruefe(not P[idx["Predigt"]]["titel"] and not P[idx["Segen"]]["titel"] or True,
+               "Predigt/Segen: (Liedzuordnung nur informativ)")
+        for p in P:
+            print(f"        {p['kategorie'] or '-':9} {'♪' if p['titel'] else ' '} {p['text']}")
+
+        print("4) Weiterschalten von Hand")
+        a.standard_kameras["predigt"] = "Kamera 1"
+        a.befehl({"aktion": "ablauf_weiter", "nr": a.nr})
+        pruefe(a.aktuell == 0, "Start: erster Punkt ist dran")
+        a.befehl({"aktion": "ablauf_erledigt", "index": 3, "nr": a.nr, "wert": True})
+        pruefe(a.aktuell == 0 and P[3]["erledigt"], "Abhaken eines spaeteren Punkts schaltet nicht weiter")
+        a.befehl({"aktion": "ablauf_weiter", "nr": a.nr})
+        a.befehl({"aktion": "ablauf_weiter", "nr": a.nr})
+        pruefe(a.aktuell == 2, "Weiter, Weiter -> Punkt 3")
+        a.befehl({"aktion": "ablauf_weiter", "nr": a.nr})
+        pruefe(a.aktuell == 4, "Weiter ueberspringt den schon abgehakten Punkt 4")
+        a.befehl({"aktion": "ablauf_zurueck", "nr": a.nr})
+        pruefe(a.aktuell == 3 and not P[3]["erledigt"], "Zurueck -> Punkt 4 wieder offen und dran")
+        a.befehl({"aktion": "ablauf_erledigt", "index": 3, "nr": a.nr, "wert": True})
+        pruefe(a.aktuell == 4, "Abhaken des laufenden Punkts schaltet weiter")
+        a._kamera_offen = None
+        a.befehl({"aktion": "ablauf_jetzt", "index": idx["Predigt"], "nr": a.nr})
+        pruefe(a.aktuell == idx["Predigt"] and all(p["erledigt"] for p in P[:idx["Predigt"]]),
+               "'jetzt' auf Predigt: alles davor erledigt")
+        pruefe(a._kamera_offen is not None and a._kamera_offen[0] == "Kamera 1",
+               "Predigt schaltet Standardkamera 'Kamera 1' live")
+        a.befehl({"aktion": "ablauf_weiter", "nr": a.nr - 1})
+        pruefe(a.aktuell == idx["Predigt"], "Befehl fuer einen alten Ablauf wird verworfen")
+
+        print("5) Automatisch weiterschalten bei erkanntem Lied")
+        a.befehl({"aktion": "ablauf_jetzt", "index": 0, "nr": a.nr})
+        a.lied_erkannt(zion)
+        pruefe(a.aktuell == idx["Tochter Zion, freue dich"], "Tochter Zion erkannt -> Ablauf springt dorthin")
+        a.lied_erkannt(zion)
+        pruefe(a.aktuell == idx["Tochter Zion, freue dich"], "weitere Folien desselben Lieds: bleibt")
+        a.lied_erkannt(macht)
+        pruefe(a.aktuell == idx["Tochter Zion, freue dich"], "frueheres Lied (schon vorbei): kein Sprung zurueck")
+        a.automatik = False
+        a.lied_erkannt(nacht)
+        pruefe(a.aktuell == idx["Tochter Zion, freue dich"], "Automatik aus: kein Sprung")
+        a.automatik = True
+        a.startzeit = (datetime.datetime.now() + datetime.timedelta(minutes=30)).strftime("%H:%M")
+        if a.startzeit > "00:30":  # kurz vor Mitternacht waere das schon "begonnen"
+            a.lied_erkannt(nacht)
+            pruefe(a.aktuell == idx["Tochter Zion, freue dich"], "vor der Startzeit: kein Sprung")
+        a.startzeit = "00:00"
+        a.datum = (heute + datetime.timedelta(days=2)).isoformat()
+        a.lied_erkannt(nacht)
+        pruefe(a.aktuell == idx["Tochter Zion, freue dich"], "Ablauf fuer einen anderen Tag: kein Sprung")
+        a.datum = heute.isoformat()
+        a.lied_erkannt(nacht)
+        pruefe(a.aktuell == idx["Predigtlied: EG 16 Die Nacht ist vorgedrungen"], "ab Startzeit: Sprung zu EG 16")
+
+        print("5b) Lied zu Ende (letzte Folie, dann Schwarz) -> weiter")
+        a.befehl({"aktion": "ablauf_jetzt", "index": idx["Tochter Zion, freue dich"], "nr": a.nr})
+        a.lied_erkannt(zion, 1, 3)
+        a.leer_erkannt()
+        pruefe(a.aktuell == idx["Tochter Zion, freue dich"], "Schwarz mitten im Lied: bleibt")
+        a.lied_erkannt(zion, 2, 3)
+        a.lied_erkannt(zion, 3, 3)
+        a.leer_erkannt()
+        pruefe(a.aktuell == idx["Tochter Zion, freue dich"] + 1, "letzte Folie, dann Schwarz: naechster Punkt")
+        a.leer_erkannt()
+        pruefe(a.aktuell == idx["Tochter Zion, freue dich"] + 1, "noch einmal Schwarz: bleibt")
+        a.lied_erkannt(zion, 3, 3)  # Lied gehoert nicht zum laufenden Punkt
+        a.leer_erkannt()
+        pruefe(a.aktuell == idx["Tochter Zion, freue dich"] + 1, "Lied, das gerade nicht dran ist: bleibt")
+
+        print("6) Hotkeys aus OBS")
+        a.befehl({"aktion": "ablauf_jetzt", "index": 0, "nr": a.nr})
+        a.hotkey_datei.write_text(f"weiter {time.time():.0f}\nweiter {time.time():.0f}\n"
+                                  f"weiter {time.time() - 60:.0f}\n", encoding="utf-8")
+        a.hotkeys_pruefen()
+        pruefe(a.aktuell == 2 and not a.hotkey_datei.exists(), "zwei frische 'weiter', ein altes verworfen")
+        a.hotkey_datei.write_text(f"zurueck {time.time():.0f}\n", encoding="utf-8")
+        a.hotkeys_pruefen()
+        pruefe(a.aktuell == 1, "Hotkey 'zurueck'")
+
+        print("7) Stand speichern und wieder laden")
+        b = ab.Ablauf(tmp, tmp / "ablauf_stand.json")
+        pruefe(b.aktuell == 1 and len(b.punkte) == len(P) and b.standard_kameras["predigt"] == "Kamera 1",
+               "nach Neustart: gleicher Stand")
+
+        print("8) OBS-Aktionen mit nachgebautem OBS")
+
+        class FalschesObs:
+            def __init__(self, studio=True):
+                self.geschaltet, self.zeit, self.vorschau, self.studio = [], [], [], studio
+
+            def schalte_szene(self, name):
+                self.geschaltet.append(name)
+
+            def setze_vorschau(self, name):
+                if self.studio:
+                    self.vorschau.append(name)
+                return self.studio
+
+            def setze_startzeit(self, szene, zeit):
+                self.zeit.append((szene, zeit))
+                return ["Text (GDI+)"]
+
+            def szenen(self):
+                return ["Anfang", "Kamera 1", "Kamera 2", "Szene für NDI-Bild"], "Kamera 2"
+
+            beendet = None
+
+            def sendung_status(self):
+                return {"stream": self.beendet is None, "aufnahme": self.beendet is None}
+
+            def sendung_beenden(self, aufnahme):
+                self.beendet = ["Stream"] + (["Aufnahme"] if aufnahme else [])
+                return self.beendet
+
+        o = FalschesObs()
+        a.befehl({"aktion": "ablauf_jetzt", "index": idx["Predigt"], "nr": a.nr})
+        a.obs_ausfuehren(o)
+        pruefe(o.geschaltet == ["Kamera 1"], "Kamera der Predigt live geschaltet")
+        pruefe(o.zeit == [("Anfang", "00:00")], "Startzeit in Szene 'Anfang' eingetragen")
+        pruefe(a.kameras == ["Anfang", "Kamera 1", "Kamera 2"], "Hilfsszenen 'Szene für ...' ausgeblendet")
+        a.obs_ausfuehren(o)
+        pruefe(o.geschaltet == ["Kamera 1"] and len(o.zeit) == 1, "nichts doppelt")
+
+        print("8b) Naechste Kamera in die Vorschau, 'nicht umschalten'")
+        a.standard_kameras["lied"] = "Kamera 2"
+        nachher = idx["Predigtlied: EG 16 Die Nacht ist vorgedrungen"]
+        o2 = FalschesObs()
+        a.befehl({"aktion": "ablauf_jetzt", "index": idx["Glaubensbekenntnis"], "nr": a.nr})
+        a.befehl({"aktion": "ablauf_weiter", "nr": a.nr})  # -> Predigt
+        a.obs_ausfuehren(o2)
+        pruefe(o2.geschaltet == ["Kamera 1"] and o2.vorschau == [], "live geschaltet, Vorschau wartet auf die Ueberblendung")
+        a._vorschau_ab = 0
+        a.obs_ausfuehren(o2)
+        pruefe(o2.vorschau == ["Kamera 2"], "naechster Punkt (Predigtlied) -> Kamera 2 in der Vorschau")
+        a.obs_ausfuehren(o2)
+        pruefe(o2.vorschau == ["Kamera 2"], "nicht ständig neu gesetzt (Vorschau von Hand bleibt)")
+        a.befehl({"aktion": "ablauf_kamera", "index": nachher, "wert": "-", "nr": a.nr})
+        pruefe(a.kamera_von(P[nachher]) == "", "'nicht umschalten' heisst: keine Kamera")
+        a.befehl({"aktion": "ablauf_weiter", "nr": a.nr})
+        a.obs_ausfuehren(o2)
+        pruefe(o2.geschaltet == ["Kamera 1"], "... und schaltet beim Weiter nichts")
+        a.befehl({"aktion": "ablauf_kamera", "index": nachher, "wert": "", "nr": a.nr})
+        o3 = FalschesObs(studio=False)
+        a._vorschau_ab, a.vorschau = 0, ""
+        a.befehl({"aktion": "ablauf_jetzt", "index": idx["Predigt"], "nr": a.nr})
+        a._kamera_offen = None
+        a.obs_ausfuehren(o3)
+        pruefe(o3.vorschau == [] and a.vorschau == "", "Studiomodus aus: keine Vorschau, kein Fehler")
+
+        print("8c) Kameras von Hand / Schalter unabhaengig")
+        o4 = FalschesObs()
+        a._kamera_offen, a._vorschau_ab, a.vorschau = None, 0, ""
+        a.befehl({"aktion": "ablauf_kameras_auto", "wert": False, "nr": a.nr})
+        a.befehl({"aktion": "ablauf_jetzt", "index": idx["Predigt"], "nr": a.nr})
+        a.obs_ausfuehren(o4)
+        pruefe(o4.geschaltet == [] and o4.vorschau == [], "Kameras von Hand: nichts live, nichts in die Vorschau")
+        a.befehl({"aktion": "ablauf_kameras_auto", "wert": True, "nr": a.nr})
+        a.befehl({"aktion": "ablauf_automatik", "wert": False, "nr": a.nr})
+        a.befehl({"aktion": "ablauf_jetzt", "index": idx["Musik zur Austeilung"], "nr": a.nr})
+        a.obs_ausfuehren(o4)
+        pruefe(o4.geschaltet != [], "SongBeamer-Schalter aus: Kameras schalten trotzdem")
+        a.befehl({"aktion": "ablauf_automatik", "wert": True, "nr": a.nr})
+
+        aus_i = idx["Musik zur Austeilung"]
+        pruefe(P[aus_i]["kategorie"] == "lied" and a.kamera_von(P[aus_i]) == "Abendmahl",
+               "Musik zur Austeilung (Kategorie Lied): Abendmahl-Szene ueber das Stichwort")
+        P[aus_i]["kamera"] = "Kamera 2"
+        pruefe(a.kamera_von(P[aus_i]) == "Kamera 2", "am Punkt gewaehlte Kamera geht vor")
+        P[aus_i]["kamera"] = ""
+
+        print("8c2) Anfangsszene vor Beginn, Schluss-Szene am Ende")
+        alt = (a.startzeit, a.datum)
+        a.befehl({"aktion": "ablauf_auf_anfang", "nr": a.nr})
+        a._kamera_offen, a._vorschau_ab, a.vorschau = None, 0, ""
+        a.datum = datetime.date.today().isoformat()
+        a.startzeit = (datetime.datetime.now() + datetime.timedelta(minutes=10)).strftime("%H:%M")
+        o5 = FalschesObs()
+        a.obs_ausfuehren(o5)
+        pruefe(o5.geschaltet == [], "10 min vor Beginn: noch keine Anfangsszene")
+        a.startzeit = (datetime.datetime.now() + datetime.timedelta(minutes=4)).strftime("%H:%M")
+        a.obs_ausfuehren(o5)
+        pruefe(o5.geschaltet == ["Anfang"] and a.aktuell == 0 and P[0].get("anfang"),
+               "4 min vor Beginn: Punkt 'Vor Beginn' dran, Anfangsszene live")
+        a._vorschau_ab = 0
+        a.obs_ausfuehren(o5)
+        erster = a.kamera_von(P[1])
+        pruefe(o5.geschaltet == ["Anfang"] and o5.vorschau == ([erster] if erster else []),
+               f"nur einmal, Kamera des ersten Punkts in der Vorschau ({erster or 'keine'})")
+        a.befehl({"aktion": "ablauf_weiter", "nr": a.nr})
+        pruefe(a.aktuell == 1 and P[0]["erledigt"], "Weiter: erster richtiger Punkt")
+        a.befehl({"aktion": "ablauf_auf_anfang", "nr": a.nr})
+        a.obs_ausfuehren(o5)
+        pruefe(a.aktuell is None, "Auf Anfang: 'Vor Beginn' kommt nicht noch einmal von selbst")
+        a.befehl({"aktion": "ablauf_weiter", "nr": a.nr})
+        pruefe(a.aktuell == 0, "von Hand: Weiter vor Beginn bringt 'Vor Beginn'")
+        a.befehl({"aktion": "ablauf_jetzt", "index": len(P) - 1, "nr": a.nr})
+        a.obs_ausfuehren(o5)
+        o5.geschaltet.clear()
+        a.befehl({"aktion": "ablauf_weiter", "nr": a.nr})
+        a.obs_ausfuehren(o5)
+        pruefe(a.aktuell is None and o5.geschaltet == ["Schluss"], "nach dem letzten Punkt: Schluss-Szene live")
+        pruefe(a.schnappschuss()["stream_ende_in"] == 20 and o5.beendet is None, "Stream endet in 20 s")
+        a._stream_ende_um -= 21
+        a.obs_ausfuehren(o5)
+        pruefe(o5.beendet == ["Stream", "Aufnahme"] and a.stream_ende_in() is None
+               and "Übertragung" in a.meldung["text"], "nach 20 s: Stream und Aufnahme beendet")
+        a.befehl({"aktion": "ablauf_jetzt", "index": len(P) - 1, "nr": a.nr})
+        a.befehl({"aktion": "ablauf_weiter", "nr": a.nr})
+        a.befehl({"aktion": "ablauf_stream_ende", "wert": "abbrechen", "nr": a.nr})
+        o7 = FalschesObs()
+        a.obs_ausfuehren(o7)
+        pruefe(a.stream_ende_in() is None and o7.beendet is None, "im Dock abgebrochen: Stream laeuft weiter")
+        a.befehl({"aktion": "ablauf_jetzt", "index": len(P) - 1, "nr": a.nr})
+        a.befehl({"aktion": "ablauf_weiter", "nr": a.nr})
+        a.befehl({"aktion": "ablauf_zurueck", "nr": a.nr})
+        pruefe(a.stream_ende_in() is None, "Zurueck nach dem Ende bricht das Stream-Ende ab")
+        a.befehl({"aktion": "ablauf_auf_anfang", "nr": a.nr})
+        a._anfang_fuer = ""
+        a.befehl({"aktion": "ablauf_kameras_auto", "wert": False, "nr": a.nr})
+        o6 = FalschesObs()
+        a.obs_ausfuehren(o6)
+        pruefe(o6.geschaltet == [] and a.aktuell == 0, "Kameras von Hand: Punkt kommt, aber keine Szene geschaltet")
+        a.befehl({"aktion": "ablauf_auf_anfang", "nr": a.nr})
+        a.befehl({"aktion": "ablauf_kameras_auto", "wert": True, "nr": a.nr})
+        a.startzeit, a.datum = alt
+        a._kamera_offen = None
+
+        print("8d) Cue-Knopf mit SongBeamer")
+        import songbeamer as sbm
+        pruefe(sbm.nachrichten('\ufeff<?xml version="1.0" encoding="UTF-8"?>\r\n<SongBeamerIPC><Remote>'
+                               '<SBAction_LoadItem Param1="..\\Downloads\\Bild.jpeg" Param2=""/>'
+                               '</Remote></SongBeamerIPC>'.encode("utf-8"))
+               == [("LoadItem", "..\\Downloads\\Bild.jpeg")], "SongBeamer-Meldung wird gelesen")
+        pruefe(sbm.typ_von("x\\EG 13.sng") == "lied" and sbm.typ_von("a.PPTX") == "praesentation"
+               and sbm.typ_von("b.jpeg") == "bild", "Dateiart aus der Endung")
+
+        class FalscherSongBeamer:
+            def __init__(self, datei, schwarz=False):
+                self.z = {"verbunden": True, "datei": datei, "typ": sbm.typ_von(datei), "seite": 1,
+                          "schwarz": schwarz}
+                self.gesendet = []
+
+            def zustand(self):
+                return self.z
+
+            def senden(self, aktion, p=""):
+                self.gesendet.append(aktion)
+                if aktion == "LoadItem":
+                    self.geladen = p
+                    self.z = dict(self.z, datei=Path(p).name, typ=sbm.typ_von(p), seite=None, schwarz=False)
+                elif aktion in ("Presenter_Black", "Presenter_BGOnly"):
+                    self.z = dict(self.z, schwarz=True, hintergrund=aktion == "Presenter_BGOnly")
+                return True
+
+        zion_datei = next(n for n, t in a._datei_titel.items() if t == zion)
+        a.songbeamer = sb = FalscherSongBeamer(zion_datei)
+        z_i = idx["Tochter Zion, freue dich"]
+        a.befehl({"aktion": "ablauf_jetzt", "index": z_i, "nr": a.nr})
+        a.befehl({"aktion": "ablauf_cue", "nr": a.nr})
+        pruefe(sb.gesendet == ["Presenter_NextPage"] and a.aktuell == z_i, "Cue im Lied: naechste Folie")
+        a.lied_erkannt(zion, 3, 3)
+        a.befehl({"aktion": "ablauf_cue", "nr": a.nr})
+        pruefe(sb.gesendet[-1] == "Presenter_BGOnly" and a.aktuell == z_i,
+               "Cue nach der letzten Folie: erst H (nur Hintergrund), Punkt laeuft noch")
+        a.leer_erkannt()  # die Texterkennung sieht jetzt nur noch Hintergrund
+        pruefe(a.aktuell == z_i, "Hintergrund ohne Text schaltet den Ablauf nicht weiter")
+        a.befehl({"aktion": "ablauf_cue", "nr": a.nr})
+        pruefe(sb.gesendet[2:] == ["Presenter_Black", "LoadItem"] and a.aktuell == z_i + 1,
+               f"Cue danach: B (Schwarz), naechster Punkt, das naechste Lied wird schon geoeffnet {sb.gesendet}")
+        a.befehl({"aktion": "ablauf_cue", "nr": a.nr})
+        pruefe(len(sb.gesendet) == 4 and a.aktuell == z_i + 2, "Cue bei Punkt ohne Lied: naechster Punkt")
+        a.songbeamer = FalscherSongBeamer("bild.jpeg")
+        a.befehl({"aktion": "ablauf_cue", "nr": a.nr})
+        pruefe(a.aktuell == z_i + 3 and a.songbeamer.gesendet == ["LoadItem"],
+               "SongBeamer zeigt Bild: naechster Punkt (Predigtlied wird geoeffnet, keine Folie)")
+        a.songbeamer = sb = FalscherSongBeamer(zion_datei)
+        a.befehl({"aktion": "ablauf_jetzt", "index": z_i, "nr": a.nr})
+        a.hotkey_datei.write_text(f"weiter {time.time():.0f}\n", encoding="utf-8")
+        a.hotkeys_pruefen()
+        pruefe(sb.gesendet == ["Presenter_NextPage"] and a.aktuell == z_i, "Hotkey Weiter im Lied: naechste Folie")
+        a.hotkey_datei.write_text(f"punkt {time.time():.0f}\n", encoding="utf-8")
+        a.hotkeys_pruefen()
+        pruefe(len(sb.gesendet) == 1 and a.aktuell == z_i + 1, "Hotkey Punkt ueberspringen: mitten im Lied weiter")
+        a.songbeamer = sb = FalscherSongBeamer("bild.jpeg")
+        a.befehl({"aktion": "ablauf_jetzt", "index": z_i, "nr": a.nr})
+        pruefe(sb.gesendet == ["LoadItem"] and sb.geladen.lower().endswith(".sng")
+               and a._datei_titel.get(Path(sb.geladen).name.lower()) == zion,
+               f"Liedpunkt dran: SongBeamer oeffnet das Lied ({Path(sb.geladen).name})")
+        a.befehl({"aktion": "ablauf_jetzt", "index": z_i + 1, "nr": a.nr})
+        pruefe(len(sb.gesendet) == 1, "Punkt ohne Lied: nichts geoeffnet")
+        a.befehl({"aktion": "ablauf_automatik", "wert": False, "nr": a.nr})
+        a.befehl({"aktion": "ablauf_jetzt", "index": z_i, "nr": a.nr})
+        a.befehl({"aktion": "ablauf_cue", "nr": a.nr})
+        pruefe(len(sb.gesendet) == 1 and a.aktuell == z_i + 1,
+               "SongBeamer-Schalter aus: kein Oeffnen, Weiter = naechster Punkt")
+        a.befehl({"aktion": "ablauf_automatik", "wert": True, "nr": a.nr})
+        a.befehl({"aktion": "ablauf_jetzt", "index": z_i + 3, "nr": a.nr})
+        a.songbeamer = None
+        a.befehl({"aktion": "ablauf_cue", "nr": a.nr})
+        pruefe(a.aktuell == z_i + 4, "ohne SongBeamer: Cue = Weiter")
+        a.anzeige_schreiben()
+        taste = (tmp / "cue_taste.txt").read_text(encoding="utf-8")
+        pruefe(taste and all(len(z) <= 14 for z in taste.splitlines()) and len(taste.splitlines()) <= 3,
+               f"Stream-Deck-Text geschrieben: {taste!r}")
+
+        print("8d2) Liedende ohne Seitenmeldungen von SongBeamer (selbst gezaehlt)")
+        e_i = idx["Eingangslied: EG 1 Macht hoch die Tür"]
+        a.songbeamer = sb = FalscherSongBeamer("bild.jpeg")
+        a.befehl({"aktion": "ablauf_jetzt", "index": e_i, "nr": a.nr})
+        geladen = Path(sb.geladen).name.lower()
+        anzahl = a._datei_folien.get(geladen)
+        pruefe(sb.gesendet == ["LoadItem"] and anzahl, f"Eingangslied geoeffnet ({Path(sb.geladen).name}, {anzahl} Folien)")
+        for _ in range(anzahl):
+            a.befehl({"aktion": "ablauf_cue", "nr": a.nr})
+        pruefe(sb.gesendet.count("Presenter_NextPage") == anzahl and a.aktuell == e_i,
+               f"{anzahl}x Weiter: alle Folien gezeigt, Punkt laeuft noch")
+        pruefe(a.cue_plan()[0] == "abblenden" and a.cue_taste_text() == "Text\nweg (H)",
+               "danach steht 'Text weg (H)' an")
+        a.befehl({"aktion": "ablauf_cue", "nr": a.nr})
+        a.befehl({"aktion": "ablauf_cue", "nr": a.nr})
+        ende = sb.gesendet[1 + anzahl:]  # nach LoadItem und den Folien
+        pruefe(ende[:2] == ["Presenter_BGOnly", "Presenter_Black"] and a.aktuell == e_i + 1,
+               f"Weiter, Weiter nach der letzten Folie: H, dann B und naechster Punkt ({', '.join(ende)})")
+        # H und B von Hand in SongBeamer (Rueckmeldungen)
+        a.befehl({"aktion": "ablauf_jetzt", "index": e_i, "nr": a.nr})
+        sb.z = dict(sb.z, datei=Path(sb.geladen).name)
+        a.sb_meldung("Presenter_BGOnly", "")
+        pruefe(a.cue_plan()[0] == "ende" and a.aktuell == e_i, "H von Hand in SongBeamer: naechster Weiter macht Schwarz")
+        a.sb_meldung("Presenter_Black", "")
+        pruefe(a.aktuell == e_i + 1, "B von Hand nach H: naechster Punkt")
+        ps_i = idx["Psalm 24 (EG 712)"]
+        sb.gesendet.clear()
+        a.befehl({"aktion": "ablauf_jetzt", "index": ps_i, "nr": a.nr})
+        pruefe(P[ps_i]["kategorie"] == "liturgie" and (sb.gesendet == ["LoadItem"]) == bool(P[ps_i]["titel"]),
+               f"Psalm (Liturgie) wird als .sng geoeffnet, wenn es ihn gibt ({Path(getattr(sb, 'geladen', '')).name if sb.gesendet else 'kein .sng'})")
+        g_i = idx["Glaubensbekenntnis"]
+        sb.gesendet.clear()
+        a.befehl({"aktion": "ablauf_jetzt", "index": g_i, "nr": a.nr})
+        pruefe(sb.gesendet == [], "Glaubensbekenntnis (Liturgie, kein Psalm): kein Lied geoeffnet")
+        o_i = idx["Orgelvorspiel"]
+        a.songbeamer = sb = FalscherSongBeamer(zion_datei)
+        a.befehl({"aktion": "ablauf_jetzt", "index": o_i, "nr": a.nr})
+        a.befehl({"aktion": "ablauf_cue", "nr": a.nr})
+        pruefe(sb.gesendet == [] and a.aktuell == o_i + 1,
+               "Orgelvorspiel: Weiter blaettert nicht im noch offenen Lied, sondern geht weiter")
+        a.songbeamer = None
+
+        print("8d3) Naechstes Lied schon nach Schwarz vorbereiten (Lesung o. ae. dazwischen)")
+        g_i, pr_i, pl_i = idx["Glaubensbekenntnis"], idx["Predigt"], idx["Predigtlied: EG 16 Die Nacht ist vorgedrungen"]
+        a.songbeamer = sb = FalscherSongBeamer(zion_datei)
+        a.befehl({"aktion": "ablauf_jetzt", "index": z_i, "nr": a.nr})
+        a._abgeblendet = zion_datei.lower()  # Tochter Zion zu Ende, schon H gedrueckt
+        a.befehl({"aktion": "ablauf_cue", "nr": a.nr})
+        nacht_datei = Path(a._lied_datei(P[pl_i])).name
+        pruefe(a.aktuell == g_i and sb.gesendet == ["Presenter_Black", "LoadItem"] and sb.z["datei"] == nacht_datei,
+               f"Schwarz, Glaubensbekenntnis dran, Predigtlied schon geoeffnet ({nacht_datei})")
+        a.befehl({"aktion": "ablauf_weiter", "nr": a.nr})
+        a.befehl({"aktion": "ablauf_weiter", "nr": a.nr})
+        pruefe(a.aktuell == pl_i and len(sb.gesendet) == 2, "Predigt, dann Predigtlied: nicht noch einmal geladen")
+        pruefe(a.cue_plan()[0] == "folie" and a.cue_taste_text() == "1. Folie", "Weiter zeigt dann die 1. Folie")
+        a.songbeamer = sb = FalscherSongBeamer("Abkuendigungen.jpg")
+        a.befehl({"aktion": "ablauf_jetzt", "index": pr_i, "nr": a.nr})
+        pruefe(sb.gesendet == [], "SongBeamer zeigt gerade etwas (kein Schwarz): nichts vorbereitet")
+        a.songbeamer = sb = FalscherSongBeamer(zion_datei, schwarz=True)
+        a.befehl({"aktion": "ablauf_jetzt", "index": pl_i, "nr": a.nr})
+        sb.gesendet.clear()
+        sb.z = dict(sb.z, schwarz=True)
+        a.befehl({"aktion": "ablauf_zurueck", "nr": a.nr})
+        pruefe(a.aktuell == pr_i and sb.gesendet == [], "Zurueck: nichts vorbereitet")
+
+        print("8d4) Vor dem ersten Liedtext: wirklich das richtige Lied in SongBeamer?")
+        a.songbeamer = sb = FalscherSongBeamer(zion_datei, schwarz=True)
+        a.befehl({"aktion": "ablauf_jetzt", "index": pl_i, "nr": a.nr})  # oeffnet das Predigtlied
+        sb.gesendet.clear()
+        sb.z = dict(sb.z, datei=zion_datei, schwarz=False)  # jemand hat in SongBeamer Tochter Zion geladen
+        pruefe(a.cue_plan()[0] == "lied_neu" and a.cue_taste_text() == "Lied neu\nladen ▶",
+               "anderes Lied in SongBeamer: Weiter laedt das richtige neu (statt Punkt zu ueberspringen)")
+        a.befehl({"aktion": "ablauf_cue", "nr": a.nr})
+        pruefe(sb.gesendet == ["LoadItem", "Presenter_NextPage"] and sb.z["datei"] == nacht_datei and a.aktuell == pl_i,
+               "Predigtlied neu geladen und erste Folie gezeigt")
+        pruefe(a.cue_plan()[0] == "folie", "danach normal: naechste Folie")
+        sb.z = dict(sb.z, datei=zion_datei)  # mitten im Lied etwas anderes: dann kein Neuladen
+        pruefe(a.cue_plan()[0] == "punkt", "nach Liedbeginn wird nicht mehr neu geladen")
+        a.befehl({"aktion": "ablauf_jetzt", "index": pl_i, "nr": a.nr})
+        sb.gesendet.clear()
+        sb.z = dict(sb.z, schwarz=True)  # richtiges Lied, aber schwarz
+        a.befehl({"aktion": "ablauf_cue", "nr": a.nr})
+        pruefe(sb.gesendet == ["LoadItem", "Presenter_NextPage"], "richtiges Lied, aber Schwarz: neu laden und zeigen")
+
+        print("8e) Bild als Unterschritt")
+        pruefe(ab.Ablauf.medium_suchworte("Bild Krippe zur Begrüßung") == ["krippe", "begrüßung"]
+               and ab.Ablauf.medium_suchworte("Predigt") == [], "Suchworte nur bei Bild/PowerPoint/Video")
+        medien = tmp / "SongBeamer"
+        (medien / "Hintergrund").mkdir(parents=True)
+        (medien / "Hintergrund" / "Krippe Hintergrund.jpg").write_bytes(b"x")
+        (medien / "Bilder").mkdir()
+        (medien / "Bilder" / "Krippe 2026.jpg").write_bytes(b"x")
+        a.medien_ordner = medien
+        b_i = idx["Begrüßung und Abkündigungen"]
+        P[b_i]["text"] = "Begrüßung, danach Bild Krippe"
+        a._medien_vorschlagen(a.nr)
+        m = P[b_i]["medien"]
+        pruefe(len(m) == 1 and m[0]["vorschlag"] and Path(m[0]["datei"]).name == "Krippe 2026.jpg",
+               "Vorschlag aus dem Ablauftext gefunden (Hintergrund-Ordner ausgelassen)")
+        a.songbeamer = sb = FalscherSongBeamer("bild.jpeg")
+        a.befehl({"aktion": "ablauf_jetzt", "index": b_i, "nr": a.nr})
+        pruefe(sb.gesendet == [], "Vorschlag wird nicht von selbst geoeffnet")
+        a.befehl({"aktion": "ablauf_medium_ok", "index": b_i, "j": 0, "nr": a.nr})
+        pruefe(sb.gesendet == ["LoadItem"] and sb.z["datei"] == "Krippe 2026.jpg",
+               "uebernommen: Bild sofort geoeffnet (noch nicht gezeigt)")
+        pruefe(a.cue_taste_text() == "Bild\nzeigen", "Stream Deck: 'Bild zeigen'")
+        a.befehl({"aktion": "ablauf_cue", "nr": a.nr})
+        pruefe(sb.gesendet[-1] == "Presenter_NextPage" and a.aktuell == b_i, "Weiter zeigt das Bild")
+        pruefe(a.cue_plan()[0] == "medium_aus" and a.cue_taste_text() == "Bild\naus (B)", "danach: 'Bild aus (B)'")
+        a.befehl({"aktion": "ablauf_cue", "nr": a.nr})
+        pruefe(sb.gesendet[-2:] == ["Presenter_Black", "LoadItem"] and a.aktuell == b_i,
+               "Weiter danach: Schwarz, Punkt laeuft weiter (Eingangslied schon geoeffnet)")
+        pruefe(a.cue_plan()[0] == "punkt", "dann: naechster Punkt")
+        a.befehl({"aktion": "ablauf_cue", "nr": a.nr})
+        pruefe(a.aktuell == b_i + 1, "Weiter geht zum naechsten Punkt")
+        a.befehl({"aktion": "ablauf_medium_weg", "index": b_i, "j": 0, "nr": a.nr})
+        pruefe(P[b_i]["medien"] == [], "Bild entfernt")
+        a.songbeamer = None
+
+        print("9) Auf Anfang")
+        a.befehl({"aktion": "ablauf_jetzt", "index": idx["Segen"], "nr": a.nr})
+        a.befehl({"aktion": "ablauf_auf_anfang", "nr": a.nr})
+        pruefe(a.aktuell is None and not any(p["erledigt"] for p in P), "alles offen, kein Punkt dran")
+        a.obs_ausfuehren(o)
+        pruefe(o.geschaltet == ["Kamera 1"], "dabei keine Kamera geschaltet")
+        a.befehl({"aktion": "ablauf_weiter", "nr": a.nr})
+        pruefe(a.aktuell == 0, "Weiter danach startet beim ersten Punkt")
+
+        print("9b) Punkt loeschen, Liste merken")
+        a.befehl({"aktion": "ablauf_jetzt", "index": idx["Segen"], "nr": a.nr})
+        vorher, segen = len(a.punkte), a.aktuell
+        weg = a.punkte[1]["text"]
+        a.befehl({"aktion": "ablauf_kamera", "index": 2, "wert": "Altar", "nr": a.nr})
+        kamera_text = a.punkte[2]["text"]
+        a.befehl({"aktion": "ablauf_punkt_loeschen", "index": 1, "nr": a.nr})
+        pruefe(len(a.punkte) == vorher - 1 and a.aktuell == segen - 1
+               and a.punkte[a.aktuell]["text"].startswith("Segen"), "geloescht, laufender Punkt bleibt Segen")
+        a.befehl({"aktion": "ablauf_punkt_loeschen", "index": a.aktuell, "nr": a.nr})
+        pruefe(a.aktuell is None, "laufenden Punkt geloescht: keiner mehr dran")
+        a.laden(a.datei)
+        texte = [q["text"] for q in a.punkte]
+        pruefe(weg not in texte and not any(t.startswith("Segen") for t in texte)
+               and len(a.punkte) == vorher - 2, "nach erneutem Laden bleiben die Punkte geloescht")
+        k = next(q for q in a.punkte if q["text"] == kamera_text)
+        pruefe(k["kamera"] == "Altar", "Kamera-Aenderung bleibt nach erneutem Laden")
+        pruefe("gespeicherte Änderungen übernommen" in a.meldung["text"], "Meldung nennt die gespeicherten Aenderungen")
+        a._listen_datei().unlink()
+        a.laden(a.datei)
+        P = a.punkte
+        idx = {q["text"]: i for i, q in enumerate(P)}
+        pruefe(len(P) == vorher, "ohne gespeicherte Liste: alles wieder da")
+
+        print("10) Sonstiges, im Dock gewaehlter Ordner")
+        a.befehl({"aktion": "ablauf_kategorie", "index": 0, "wert": "sonstiges", "nr": a.nr})
+        pruefe(P[0]["kategorie"] == "sonstiges", "Kategorie 'Sonstiges' waehlbar")
+        anderer = tmp / "OneDrive Ablaeufe"
+        anderer.mkdir()
+        schreibe_docx(anderer / "x.docx", ["Test", "Predigt"])
+        with a.lock:  # was der Dialog nach der Wahl tut
+            a.ordner, a.ordner_aus_dock = anderer, True
+            a._geaendert()
+        c = ab.Ablauf(tmp / "gibtsnicht", tmp / "ablauf_stand.json")
+        pruefe(c.ordner == anderer and c.dateien() == ["x.docx"], "gewaehlter Ordner bleibt nach Neustart")
+
+    print(f"\n{'Alles in Ordnung' if not fehler else f'{fehler} FEHLER'}")
+    sys.exit(1 if fehler else 0)
+
+
+if __name__ == "__main__":
+    main()

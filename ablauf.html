@@ -1,0 +1,448 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Ablauf</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root {
+    --bg: #1b1c22; --karte: #262830; --rand: #363944; --text: #e8e9ee; --leise: #9a9eab;
+    --gruen: #2f9e55; --gruen-bg: #173a25; --rot: #d9534f; --rot-bg: #3d1b1b;
+    --gelb: #e0a526; --gelb-bg: #3b2f12; --blau: #4a8fe0; --blau-bg: #1d3150;
+    --k-lied: #2f9e55; --k-liturgie: #9b7be6; --k-pult: #e0a526; --k-predigt: #4a8fe0; --k-abendmahl: #d9534f;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 8px; background: var(--bg); color: var(--text);
+         font: 13px/1.35 "Segoe UI", system-ui, sans-serif; }
+  .karte { background: var(--karte); border: 1px solid var(--rand); border-radius: 6px; padding: 8px 10px; }
+  .kopf .titel { font-weight: 600; font-size: 14px; word-break: break-word; }
+  .kopf .zeile { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 6px; }
+  .leise { color: var(--leise); font-size: 12px; }
+  .marke { display: inline-block; padding: 1px 7px; border-radius: 10px; font-size: 11px; font-weight: 600;
+           white-space: nowrap; background: #30323b; color: var(--leise); }
+  .marke.gruen { background: var(--gruen-bg); color: #8ee6ab; }
+  .marke.gelb { background: var(--gelb-bg); color: #f3cf7a; }
+  .marke.rot { background: var(--rot-bg); color: #ffb3b0; }
+  button { padding: 7px 10px; border-radius: 5px; border: 1px solid var(--rand); background: #31343e;
+           color: var(--text); font: inherit; cursor: pointer; }
+  button:hover { background: #3b3e4a; }
+  button.aktiv { border-color: var(--blau); background: var(--blau-bg); color: #cfe2fb; }
+  button.klein { padding: 2px 8px; font-size: 12px; }
+  select, input[type=time] { background: #31343e; color: var(--text); border: 1px solid var(--rand);
+           border-radius: 4px; font: inherit; font-size: 12px; padding: 2px 4px; max-width: 100%; }
+  input[type=checkbox] { width: 16px; height: 16px; margin: 0; flex: none; accent-color: var(--gruen); cursor: pointer; }
+  .jetzt { margin-top: 8px; border: 1px solid var(--blau); background: var(--blau-bg); border-radius: 6px;
+           padding: 10px; }
+  .jetzt .text { font-size: 16px; font-weight: 600; word-break: break-word; }
+  .jetzt .knoepfe { display: flex; gap: 6px; margin-top: 8px; }
+  .jetzt .knoepfe button.weiter { flex: 1; font-weight: 600; border-color: var(--blau); }
+  h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--leise); margin: 14px 0 4px; }
+  .punkt { background: var(--karte); border-left: 4px solid var(--rand); border-radius: 0 5px 5px 0;
+           padding: 6px 8px; margin-bottom: 4px; }
+  .punkt .oben { display: flex; gap: 8px; align-items: flex-start; }
+  .punkt .text { flex: 1; word-break: break-word; }
+  .punkt .unten { display: flex; gap: 6px; align-items: center; margin-top: 5px; flex-wrap: wrap; }
+  .punkt.erledigt .text { color: var(--leise); text-decoration: line-through; }
+  .k-lied { border-left-color: var(--k-lied) !important; }
+  .k-liturgie { border-left-color: var(--k-liturgie) !important; }
+  .k-pult { border-left-color: var(--k-pult) !important; }
+  .k-predigt { border-left-color: var(--k-predigt) !important; }
+  .k-abendmahl { border-left-color: var(--k-abendmahl) !important; }
+  .jetzt.k-lied, .jetzt.k-liturgie, .jetzt.k-pult, .jetzt.k-predigt, .jetzt.k-abendmahl { border-left-width: 5px; }
+  .note { color: #8ee6ab; font-size: 12px; }
+  .k-sonstiges { border-left-color: #8a8f9c !important; }
+  /* Medien (Bild/PowerPoint/Video) als Unterschritt */
+  button.icon { padding: 0 5px; font-size: 11px; line-height: 16px; background: none; border-color: transparent;
+                color: var(--leise); opacity: .6; }
+  button.icon:hover { opacity: 1; border-color: var(--rand); background: #31343e; }
+  .medium { display: flex; align-items: center; gap: 5px; margin: 3px 0 0 14px; font-size: 12px; color: var(--leise); }
+  .medium .name { word-break: break-all; }
+  .medium.vorschlag .name { font-style: italic; }
+  .sbinfo { margin: 2px 0 0 14px; font-size: 11px; color: var(--leise); }
+  .warnung { margin: 2px 0 0 14px; font-size: 12px; color: #f0c674; }
+  details.hinweis summary { cursor: pointer; }
+  .auswahl { margin: 6px 0 2px 14px; padding: 6px; border: 1px solid var(--rand); border-radius: 6px; }
+  .auswahl input { min-width: 0; }
+  .auswahl-liste { max-height: 260px; overflow-y: auto; margin-top: 4px; }
+  .auswahl-liste .wahl { display: block; width: 100%; text-align: left; margin: 2px 0; padding: 4px 6px;
+    font-size: 12px; word-break: break-all; }
+  .medium.dran { color: #f3cf7a; font-weight: 600; }
+  /* Schalter (Automatik) */
+  .schalter { display: inline-flex; align-items: center; gap: 7px; background: none; border: 0; padding: 2px 0;
+              color: var(--text); cursor: pointer; font: inherit; }
+  .schalter:hover { background: none; }
+  .schalter .bahn { position: relative; width: 34px; height: 18px; border-radius: 9px; background: #4a4d58;
+                    transition: background .15s; flex: none; }
+  .schalter .knopf { position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%;
+                     background: #d9dbe2; transition: left .15s; }
+  .schalter[aria-checked="true"] .bahn { background: var(--gruen); }
+  .schalter[aria-checked="true"] .knopf { left: 18px; background: #fff; }
+  .schalter .zustandtext { font-size: 12px; color: var(--leise); }
+  .hinweis { margin-top: 8px; padding: 7px 10px; border-radius: 5px; background: var(--blau-bg);
+             border: 1px solid var(--blau); color: #cfe2fb; }
+  .hinweis.rot { background: var(--rot-bg); border-color: var(--rot); color: #ffb3b0; }
+  .hinweis.gelb { background: var(--gelb-bg); border-color: var(--gelb); color: #f3cf7a; }
+  details { margin-top: 10px; }
+  summary { cursor: pointer; color: var(--leise); font-size: 12px; text-transform: uppercase; letter-spacing: .06em; }
+  .raster { display: grid; grid-template-columns: auto 1fr; gap: 4px 8px; align-items: center; margin-top: 6px; }
+  .leer { color: var(--leise); font-style: italic; padding: 6px 2px; }
+</style>
+</head>
+<body>
+<div id="inhalt"><div class="leer">Ablauf lädt …</div></div>
+
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c =>
+  ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+let stand = null, gezeichnet = "", bestaetigen = {}, offenDetails = new Set(), warWeg = false, getrenntSeit = 0;
+
+async function befehl(daten) {
+  daten.nr = stand ? stand.nr : 0;
+  try {
+    await fetch("/befehl", { method: "POST", headers: { "X-Liedfilter": "1", "Content-Type": "application/json" },
+                             body: JSON.stringify(daten) });
+  } catch {}
+  setTimeout(holen, 150);
+}
+
+// Zweimal klicken statt Rueckfrage-Dialog (Dialoge gehen in OBS-Docks nicht zuverlaessig)
+function zweifach(knopf, text, aktion) {
+  const key = knopf.dataset.key || knopf.textContent;
+  const b = bestaetigen[key];
+  if (b) { clearTimeout(b.uhr); knopf.textContent = b.alt; delete bestaetigen[key]; aktion(); return; }
+  const alt = knopf.textContent;
+  knopf.textContent = text;
+  bestaetigen[key] = { alt, uhr: setTimeout(() => { knopf.textContent = alt; delete bestaetigen[key]; }, 3000) };
+}
+
+// Ablauf aus einem weiteren Ordner (voller Pfad): Name und Ordner zeigen
+const dateiName = d => /[\\/]/.test(d) ? d.split(/[\\/]/).pop() + " (" + d.split(/[\\/]/).slice(-2, -1)[0] + ")" : d;
+const P_LEN = s => (s.punkte || []).length;
+const katName = k => (stand.kategorien.find(x => x.key === k) || {}).label || "";
+
+function katAuswahl(p, i) {
+  return `<select data-aktion="kategorie" data-i="${i}" title="Kategorie">
+    ${p.kategorie ? "" : `<option value="" selected>Kategorie?</option>`}
+    ${stand.kategorien.map(k => `<option value="${k.key}"${k.key === p.kategorie ? " selected" : ""}>${esc(k.label)}</option>`).join("")}
+  </select>`;
+}
+
+function kameraOptionen(wert, standard, mitStandard) {
+  const namen = [...stand.kameras];
+  if (wert && wert !== "-" && !namen.includes(wert)) namen.unshift(wert);  // OBS gerade nicht verbunden
+  let s = "";
+  if (mitStandard) s += `<option value=""${wert === "" ? " selected" : ""}>${standard ? "Kamera: " + esc(standard) + " (Standard)" : "Kamera wählen …"}</option>`;
+  else s += `<option value=""${wert === "" ? " selected" : ""}>nicht umschalten</option>`;
+  if (mitStandard) s += `<option value="-"${wert === "-" ? " selected" : ""}>nicht umschalten</option>`;
+  s += namen.map(n => `<option value="${esc(n)}"${n === wert ? " selected" : ""}>${esc(n)}</option>`).join("");
+  return s;
+}
+
+function kameraAuswahl(p, i) {
+  const standard = p.kamera_standard ?? (stand.standard_kameras[p.kategorie] || "");
+  return `<select data-aktion="kamera" data-i="${i}" title="Kamera (OBS-Szene), die live geht, wenn dieser Punkt dran ist">
+    ${kameraOptionen(p.kamera, standard, true)}</select>`;
+}
+
+const MEDIUM_ICON = { bild: "🖼", praesentation: "📊", video: "🎬" };
+
+// Bildauswahl je Punkt: Bilder aus dem SongBeamer-Ablaufplan und den Medien-Ordnern
+let auswahlFuer = null, auswahlSuche = "", auswahlListe = null, auswahlUhr = null;
+
+function auswahlEintraege() {
+  if (!auswahlListe) return `<div class="leer">lädt …</div>`;
+  if (!auswahlListe.eintraege.length) return `<div class="leer">Nichts gefunden</div>`;
+  let vorher = "";
+  return auswahlListe.eintraege.map(e => {
+    const kopf = e.quelle !== vorher ? `<div class="leise" style="margin-top:4px">${e.quelle === "SongBeamer-Ablaufplan"
+        ? "Im SongBeamer-Ablaufplan" : "In den Ordnern (neueste zuerst)"}</div>` : "";
+    vorher = e.quelle;
+    return kopf + `<button class="wahl" data-aktion="medium_setzen" data-pfad="${esc(e.pfad)}" title="${esc(e.pfad)}">
+      ${MEDIUM_ICON[e.typ] || "📄"} ${esc(e.name)} <span class="leise">· ${esc(e.ordner)}</span></button>`;
+  }).join("") + (auswahlListe.gesamt > auswahlListe.eintraege.length
+      ? `<div class="leise">… ${auswahlListe.gesamt - auswahlListe.eintraege.length} weitere – Suche verfeinern</div>` : "");
+}
+
+async function auswahlHolen() {
+  try {
+    const r = await fetch("/ablauf/medien?q=" + encodeURIComponent(auswahlSuche), { cache: "no-store" });
+    auswahlListe = await r.json();
+  } catch { auswahlListe = { eintraege: [], gesamt: 0 }; }
+  const el = $("auswahl-liste");
+  if (el) el.innerHTML = auswahlEintraege();
+}
+
+function auswahlKasten(i) {
+  if (auswahlFuer !== i) return "";
+  return `<div class="auswahl">
+    <div style="display:flex;gap:6px"><input id="auswahl-suche" type="search" placeholder="Suchen, z. B. Krippe" value="${esc(auswahlSuche)}" style="flex:1">
+      <button class="klein" data-aktion="medium_waehlen" data-i="${i}" ${stand.dialog_offen ? "disabled" : ""}
+        title="Windows-Dialog „Datei öffnen“">Andere Datei …</button>
+      <button class="icon" data-aktion="auswahl_zu" title="Schließen">✕</button></div>
+    <div id="auswahl-liste" class="auswahl-liste">${auswahlEintraege()}</div></div>`;
+}
+
+function medienZeilen(p, i) {
+  const laeuft = i === stand.aktuell && stand.medium;
+  let bestaetigt = -1;
+  return (p.medien || []).map((m, j) => {
+    if (!m.vorschlag) bestaetigt++;
+    let zustand = "", dran = false;
+    if (laeuft && !m.vorschlag && bestaetigt === stand.medium.nr) {
+      dran = !stand.medium.gezeigt;
+      zustand = stand.medium.gezeigt ? " · wird gezeigt" : " · geöffnet – nächster Druck auf Weiter zeigt es";
+    }
+    const knoepfe = m.vorschlag
+      ? `<button class="icon" data-aktion="medium_ok" data-i="${i}" data-j="${j}" title="Vorschlag übernehmen">✓</button>`
+      : "";
+    return `<div class="medium${m.vorschlag ? " vorschlag" : ""}${dran ? " dran" : ""}" title="${esc(m.pfad)}">
+      ↳ ${MEDIUM_ICON[m.typ] || "📄"} <span class="name">${esc(m.name)}${m.vorschlag ? " (Vorschlag)" : ""}${zustand}</span>
+      ${knoepfe}<button class="icon" data-aktion="medium_weg" data-i="${i}" data-j="${j}" title="Entfernen">✕</button></div>`;
+  }).join("");
+}
+
+// Abgleich mit dem SongBeamer-Ablaufplan: welche Datei, welche Strophen, Warnungen
+function sbZeilen(p) {
+  let h = "";
+  if (p.sb) h += `<div class="sbinfo" title="Datei aus dem SongBeamer-Ablaufplan (wird genau so geöffnet)">SongBeamer: ${esc(p.sb.name)}${p.sb.strophen
+      ? " · " + esc(p.sb.strophen) + (p.sb.stop ? " (STOP)" : "") : ""}</div>`;
+  for (const w of p.warnungen || []) h += `<div class="warnung">⚠ ${esc(w)}</div>`;
+  return h;
+}
+
+function zeile(p, i) {
+  const note = p.lied ? `<span class="note" title="Lied in der Bibliothek gefunden: der Ablauf springt hierher, wenn es erkannt wird">♪</span>` : "";
+  const inVorschau = i === stand.naechster && p.kamera_wirkt && stand.vorschau === p.kamera_wirkt
+    ? `<span class="marke gelb" title="Diese Kamera liegt schon in der OBS-Vorschau. Live geht sie mit Weiter.">Vorschau: ${esc(p.kamera_wirkt)}</span>` : "";
+  return `<div class="punkt k-${p.kategorie}${p.erledigt ? " erledigt" : ""}">
+    <div class="oben"><span class="text">${esc(p.text)}${p.anfang && stand.anfang_ab
+        ? ` <span class="leise" title="Kommt ${esc(stand.anfang_ab)} von selbst dran (Kameras oder SongBeamer automatisch), vorher mit Weiter.">· ab ${esc(stand.anfang_ab)}</span>` : ""} ${note} ${inVorschau}</span>
+      <button class="icon" data-aktion="auswahl" data-i="${i}"
+        title="Bild, PowerPoint oder Video anhängen: wird geöffnet, wenn der Punkt drankommt, und mit Weiter gezeigt">＋</button>
+      <button class="icon" data-aktion="loeschen" data-i="${i}" data-key="loeschen-${i}" title="Punkt aus der Liste löschen (zweimal klicken)">${bestaetigen["loeschen-" + i] ? "Löschen?" : "🗑"}</button>
+      <button class="klein" data-aktion="jetzt" data-i="${i}" title="Diesen Punkt jetzt dran nehmen (Kamera geht live)">▶</button></div>
+    ${sbZeilen(p)}${medienZeilen(p, i)}${auswahlKasten(i)}
+    <div class="unten">${katAuswahl(p, i)} ${kameraAuswahl(p, i)}</div></div>`;
+}
+
+function beginnText(s) {
+  if (!s.startzeit) return `<span class="marke rot">Startzeit fehlt – Automatik wartet</span>`;
+  if (s.datum && s.datum !== s.heute) {
+    const [j, m, t] = s.datum.split("-");
+    return `<span class="marke gelb">Ablauf für ${t}.${m}.${j} – heute keine Automatik</span>`;
+  }
+  if (s.begonnen) return `<span class="marke gruen">läuft seit ${esc(s.startzeit)}</span>`;
+  const [h, min] = s.startzeit.split(":").map(Number);
+  const start = new Date(); start.setHours(h, min, 0, 0);
+  const rest = Math.max(0, Math.round((start - new Date()) / 60000));
+  const dauer = rest >= 60 ? `${Math.floor(rest / 60)} h ${rest % 60} min` : `${rest} min`;
+  return `<span class="marke">beginnt in ${dauer}</span>`;
+}
+
+function zeichnen(s) {
+  if (s.laedt) { $("inhalt").innerHTML = `<div class="leer">Liedfilter startet …</div>`; return; }
+  stand = s;
+  let h = "";
+
+  // Kopf: Ueberschrift, Beginn, Automatik, Live
+  h += `<div class="karte kopf">
+    <div class="titel">${esc(s.ueberschrift || "Kein Ablauf geladen")}</div>
+    <div class="zeile"><span class="leise">Beginn</span>
+      <input type="time" id="startzeit" value="${esc(s.startzeit || "")}" title="Startzeit – wird auch in die Szene „Anfang“ eingetragen">
+      ${beginnText(s)}</div>
+    <div class="zeile">
+      <button id="b-automatik" class="schalter" role="switch" aria-checked="${s.automatik}"
+        title="An: Ablauf und SongBeamer arbeiten zusammen – kommt ein Liedpunkt dran, öffnet SongBeamer das Lied; Weiter blättert die Folien; ein erkanntes Lied und das Liedende schalten den Ablauf. Aus: SongBeamer bedienst du selbst, der Ablauf geht nur weiter, wenn du klickst.">
+        <span class="bahn"><span class="knopf"></span></span>SongBeamer
+        <span class="zustandtext">${s.automatik ? "an" : "aus"}</span></button>
+      <button id="b-kameras" class="schalter" role="switch" aria-checked="${s.kameras_auto}"
+        title="Automatisch: Kommt ein Punkt dran, geht seine Kamera live und die des nächsten Punkts in die Vorschau. Von Hand: Kameras schaltest du selbst.">
+        <span class="bahn"><span class="knopf"></span></span>Kameras
+        <span class="zustandtext">${s.kameras_auto ? "automatisch" : "von Hand"}</span></button>
+      ${s.aktuell !== null || s.punkte.some(p => p.erledigt)
+        ? `<button id="b-anfang" class="klein" data-key="anfang"
+             title="Alles wieder offen, kein Punkt dran – z. B. nach dem Ausprobieren. Schaltet keine Kamera.">⟲ Auf Anfang</button>` : ""}
+      ${P_LEN(s) ? `<button id="b-speichern" class="klein" title="Bearbeitete Liste (gelöschte Punkte, Kameras, Bilder) für diese Ablauf-Datei merken. Geschieht bei jeder Änderung auch von selbst; gilt beim nächsten Laden derselben Datei wieder.">💾 Liste speichern</button>` : ""}
+      <span class="leise">${s.verbunden ? "Live: <b>" + esc(s.live || "–") + "</b>" : "<span class='marke rot'>OBS nicht verbunden</span>"}</span>
+    </div>
+    ${s.songbeamer && s.songbeamer.verbunden ? `<div class="zeile leise">SongBeamer: ${s.songbeamer.hintergrund ? "nur Hintergrund (H)" : s.songbeamer.schwarz ? "Schwarz"
+        : s.songbeamer.datei ? esc(s.songbeamer.datei) + (s.songbeamer.seite ? " · Folie " + s.songbeamer.seite : "") : "–"}
+        ${s.songbeamer.meldet ? "" : `<span class="marke gelb" title="SongBeamer schickt keine Rückmeldungen (Folie, Bild, geladenes Lied). Dann werden Bilder ausgeblendet. Abhilfe: in SongBeamer in der Werkzeugleiste „Allgemein“ ganz rechts den Knopf „Netzwerk“ eindrücken (bleibt gespeichert).">meldet nichts – in SongBeamer „Netzwerk“ einschalten</span>`}</div>` : ""}
+    </div>`;
+
+  if (s.lange_getrennt) h += `<div class="hinweis rot"><b>OBS nicht verbunden.</b> Abhilfe in OBS:
+    <b>Werkzeuge → WebSocket-Servereinstellungen</b> → Haken „WebSocket-Server aktivieren“ entfernen,
+    <b>Übernehmen</b>, Haken wieder setzen, <b>OK</b>.<br>Passiert meist, wenn OBS gleich nach dem Schließen
+    wieder gestartet wurde. Nächstes Mal etwa 45 Sekunden warten.</div>`;
+  if (s.meldung) h += `<div class="hinweis${s.meldung.fehler ? " rot" : ""}">${esc(s.meldung.text)}</div>`;
+  const pr = s.pruefung || {};
+  const mitWarnung = (s.punkte || []).filter(p => (p.warnungen || []).length).length;
+  if ((pr.global || []).length || mitWarnung)
+    h += `<details class="hinweis gelb" data-k="pruefung"${offenDetails.has("pruefung") ? " open" : ""}>
+      <summary>SongBeamer-Plan geprüft${pr.zeit ? " (" + esc(pr.zeit) + ")" : ""}: ${mitWarnung ? mitWarnung + " Punkt(e) mit Warnung" : "Hinweise"}</summary>
+      ${(pr.global || []).map(g => `<div>⚠ ${esc(g)}</div>`).join("")}
+      ${(s.punkte || []).filter(p => (p.warnungen || []).length).map(p => `<div><b>${esc(p.text)}</b>: ${esc(p.warnungen.join("; "))}</div>`).join("")}
+      <div class="leise">Weiter funktioniert trotzdem – das sind nur Hinweise. Wird alle 20 s neu geprüft.</div></details>`;
+  if (s.stream_ende_in !== null && s.stream_ende_in !== undefined) {
+    const was = s.sendung && s.sendung.aufnahme && s.aufnahme_beenden ? "Stream und Aufnahme enden" : "Stream endet";
+    h += `<div class="hinweis rot"><b>${was} in ${s.stream_ende_in} s</b> (Schluss-Szene ist live)
+      <div style="display:flex;gap:6px;margin-top:6px"><button id="b-stream-abbrechen">Abbrechen – weiter senden</button>
+      <button id="b-stream-jetzt" class="klein" data-key="stream-jetzt">Jetzt beenden</button></div></div>`;
+  }
+  // Ablauf von einem vergangenen Tag: gleich die Auswahl eines anderen anbieten
+  const veraltet = !!(s.datum && s.datum < s.heute);
+  if (veraltet) {
+    const [j, m, t] = s.datum.split("-");
+    h += `<div class="hinweis rot"><b>Der geladene Ablauf ist vom ${t}.${m}.${j}.</b> Unten bei „Ablauf laden“ den heutigen wählen.</div>`;
+  }
+
+  const P = s.punkte;
+  if (veraltet) h += "%%LADEN%%";
+  if (!P.length) {
+    h += `<div class="leer">Noch kein Ablauf – unten bei „Ablauf laden“ eine Datei wählen.</div>`;
+  } else {
+    // Jetzt
+    if (s.aktuell !== null) {
+      const p = P[s.aktuell];
+      h += `<div class="jetzt k-${p.kategorie}">
+        <div class="leise">Jetzt · ${esc(katName(p.kategorie) || "ohne Kategorie")}${p.kamera_wirkt && s.kameras_auto ?" · Kamera " + esc(p.kamera_wirkt) : ""}</div>
+        <div class="text">${esc(p.text)}</div>
+        ${sbZeilen(p)}${medienZeilen(p, s.aktuell)}${auswahlKasten(s.aktuell)}
+        <div class="unten" style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap">${katAuswahl(p, s.aktuell)} ${kameraAuswahl(p, s.aktuell)}
+          <button class="icon" data-aktion="auswahl" data-i="${s.aktuell}" title="Bild, PowerPoint oder Video anhängen">＋</button></div>
+        <div class="knoepfe"><button id="b-zurueck" title="Einen Punkt zurück">◀ Zurück</button>
+          <button id="b-cue" class="weiter" title="Ein Knopf für alles (auch OBS-Hotkey „Ablauf: Weiter“): Läuft in SongBeamer das Lied dieses Punkts, kommt die nächste Folie – nach der letzten Folie Schwarz und der nächste Punkt. Sonst: der nächste Punkt.">Weiter ▶<small style="display:block;font-weight:400;font-size:11px;color:#cfe2fb">${esc(s.cue)}</small></button></div>
+        ${s.songbeamer && s.songbeamer.verbunden && s.automatik ? `<div style="text-align:right;margin-top:4px">
+          <button id="b-weiter" class="klein" title="Diesen Punkt sofort beenden, auch mitten im Lied (OBS-Hotkey „Ablauf: Punkt überspringen“). SongBeamer bleibt, wie es ist.">⏭ Punkt überspringen</button></div>` : ""}
+        </div>`;
+    } else if (P.every(p => p.erledigt)) {
+      h += `<div class="jetzt"><div class="text">Ablauf beendet</div>
+        <div class="knoepfe"><button id="b-zurueck">◀ Zurück</button></div></div>`;
+    } else {
+      h += `<div class="jetzt"><div class="leise">Noch nicht begonnen</div>
+        <div class="knoepfe"><button id="b-weiter" class="weiter">Ersten Punkt starten ▶</button></div></div>`;
+    }
+
+    // Als Naechstes: offene Punkte nach dem laufenden, dann offene davor
+    const ab = s.aktuell === null ? 0 : s.aktuell + 1;
+    const naechste = [], vorher = [], erledigt = [];
+    P.forEach((p, i) => {
+      if (i === s.aktuell) return;
+      if (p.erledigt) erledigt.push(i);
+      else if (i >= ab) naechste.push(i);
+      else vorher.push(i);
+    });
+    h += `<h2>Als Nächstes</h2>` + (naechste.length ? naechste.map(i => zeile(P[i], i)).join("")
+                                                    : `<div class="leer">nichts mehr offen</div>`);
+    if (vorher.length) h += `<h2>Noch offen von vorher</h2>` + vorher.map(i => zeile(P[i], i)).join("");
+    if (erledigt.length)
+      h += `<details data-k="erledigt"${offenDetails.has("erledigt") ? " open" : ""}><summary>Erledigt (${erledigt.length})</summary>
+            <div style="margin-top:6px">${erledigt.map(i => zeile(P[i], i)).join("")}</div></details>`;
+  }
+
+  // Standardkameras je Kategorie
+  h += `<details data-k="kameras"${offenDetails.has("kameras") ? " open" : ""}><summary>Standardkamera je Kategorie</summary>
+    <div class="raster">${s.kategorien.map(k => `<span>${esc(k.label)}</span>
+      <select data-aktion="standardkamera" data-kategorie="${k.key}">${kameraOptionen(s.standard_kameras[k.key] || "", "", false)}</select>`).join("")}
+    </div></details>`;
+
+  // Ablauf laden
+  const vorwahl = veraltet && s.dateien.length ? s.dateien[0] : s.datei;  // neueste Datei vorschlagen
+  const laden = `<details data-k="laden"${offenDetails.has("laden") || !P.length || veraltet ? " open" : ""}><summary>Ablauf laden</summary>
+    <div style="margin-top:6px">${s.dateien.length
+      ? `<select id="datei" style="width:100%">${s.dateien.map(d => `<option value="${esc(d)}"${d === vorwahl ? " selected" : ""}>${esc(dateiName(d))}</option>`).join("")}</select>
+         <div style="margin-top:6px"><button id="b-laden" data-key="laden">Laden</button></div>`
+      : `<div class="leer">${s.ordner_da ? "Keine .docx- oder .txt-Datei im Ordner" : "Ordner nicht gefunden"}</div>`}
+      <div class="zeile" style="display:flex;gap:6px;align-items:center;margin-top:8px">
+        <button id="b-ordner" class="klein" ${s.dialog_offen ? "disabled" : ""}
+          title="Ordner wählen, in dem die Abläufe liegen (z. B. im OneDrive der Kirche)">
+          ${s.dialog_offen ? "Auswahlfenster offen …" : "📁 Ordner wählen …"}</button>
+        <span class="leise" style="word-break:break-all">${esc(s.ordner)}</span></div></div></details>`;
+
+  // veralteter Ablauf: Laden-Bereich oben statt unten
+  h = veraltet ? h.replace("%%LADEN%%", laden) : h + laden;
+  $("inhalt").innerHTML = h;
+}
+
+// Ereignisse (einmal, per Delegation)
+document.addEventListener("change", ev => {
+  const el = ev.target;
+  if (el.id === "startzeit") { if (el.value) befehl({ aktion: "ablauf_startzeit", wert: el.value }); return; }
+  const a = el.dataset.aktion;
+  if (!a) return;
+  if (a === "kategorie") befehl({ aktion: "ablauf_kategorie", index: +el.dataset.i, wert: el.value });
+  else if (a === "kamera") befehl({ aktion: "ablauf_kamera", index: +el.dataset.i, wert: el.value });
+  else if (a === "standardkamera") befehl({ aktion: "ablauf_standardkamera", kategorie: el.dataset.kategorie, wert: el.value });
+});
+document.addEventListener("click", ev => {
+  const el = ev.target.closest("button");
+  if (!el) return;
+  if (el.id === "b-weiter") befehl({ aktion: "ablauf_weiter" });
+  else if (el.id === "b-zurueck") befehl({ aktion: "ablauf_zurueck" });
+  else if (el.id === "b-automatik") befehl({ aktion: "ablauf_automatik", wert: !stand.automatik });
+  else if (el.id === "b-kameras") befehl({ aktion: "ablauf_kameras_auto", wert: !stand.kameras_auto });
+  else if (el.id === "b-cue") befehl({ aktion: "ablauf_cue" });
+  else if (el.id === "b-ordner") befehl({ aktion: "ablauf_ordner_waehlen" });
+  else if (el.id === "b-anfang") zweifach(el, "Wirklich auf Anfang? Nochmal klicken", () => befehl({ aktion: "ablauf_auf_anfang" }));
+  else if (el.id === "b-laden") {
+    const laden = () => befehl({ aktion: "ablauf_laden", datei: $("datei").value });
+    if (stand.punkte.some(p => p.erledigt)) zweifach(el, "Fortschritt geht verloren – nochmal klicken", laden);
+    else laden();
+  } else if (el.dataset.aktion === "jetzt") befehl({ aktion: "ablauf_jetzt", index: +el.dataset.i });
+  else if (el.id === "b-stream-abbrechen") befehl({ aktion: "ablauf_stream_ende", wert: "abbrechen" });
+  else if (el.id === "b-stream-jetzt") zweifach(el, "Wirklich jetzt?", () => befehl({ aktion: "ablauf_stream_ende", wert: "jetzt" }));
+  else if (el.id === "b-speichern") befehl({ aktion: "ablauf_liste_speichern" });
+  else if (el.dataset.aktion === "loeschen")
+    zweifach(el, "Löschen?", () => befehl({ aktion: "ablauf_punkt_loeschen", index: +el.dataset.i }));
+  else if (el.dataset.aktion === "auswahl") {
+    const i = +el.dataset.i;
+    auswahlFuer = auswahlFuer === i ? null : i;
+    if (auswahlFuer !== null) { auswahlListe = null; auswahlHolen(); }
+    zeichnen(stand);
+    const f = $("auswahl-suche"); if (f) f.focus();
+  } else if (el.dataset.aktion === "auswahl_zu") { auswahlFuer = null; zeichnen(stand); }
+  else if (el.dataset.aktion === "medium_setzen") {
+    befehl({ aktion: "ablauf_medium_setzen", index: auswahlFuer, pfad: el.dataset.pfad });
+    auswahlFuer = null;
+  }
+  else if (["medium_waehlen", "medium_ok", "medium_weg"].includes(el.dataset.aktion))
+    befehl({ aktion: "ablauf_" + el.dataset.aktion, index: +el.dataset.i, j: +(el.dataset.j || 0) });
+});
+document.addEventListener("input", ev => {
+  if (ev.target.id !== "auswahl-suche") return;
+  auswahlSuche = ev.target.value;
+  clearTimeout(auswahlUhr);
+  auswahlUhr = setTimeout(auswahlHolen, 250);
+});
+document.addEventListener("toggle", ev => {
+  const k = ev.target.dataset && ev.target.dataset.k;
+  if (k) ev.target.open ? offenDetails.add(k) : offenDetails.delete(k);
+}, true);
+
+async function holen() {
+  try {
+    const r = await fetch("/ablauf/status", { cache: "no-store" });
+    const s = await r.json();
+    // Liedfilter war weg und ist wieder da (z. B. neu gestartet): Seite neu laden, damit
+    // auch eine geaenderte Fassung dieses Docks gilt.
+    if (warWeg) { location.reload(); return; }
+    // Nicht neu zeichnen, solange eine Auswahl offen ist oder getippt wird
+    const fokus = document.activeElement;
+    if (fokus && (fokus.tagName === "SELECT" || fokus.tagName === "INPUT" && ["time", "search"].includes(fokus.type))) return;
+    const minute = new Date().getMinutes();
+    if (s.verbunden || s.laedt) getrenntSeit = 0; else getrenntSeit = getrenntSeit || Date.now();
+    s.lange_getrennt = !!getrenntSeit && Date.now() - getrenntSeit > 15000;
+    const kennung = s.laedt ? "laedt" : `${s.version}|${minute}|${s.begonnen}|${!!s.meldung}|${JSON.stringify(s.songbeamer)}|${s.cue}|${s.verbunden}|${s.lange_getrennt}|${s.stream_ende_in}|${JSON.stringify(s.sendung)}`;
+    if (kennung !== gezeichnet) { gezeichnet = kennung; zeichnen(s); }
+  } catch {
+    $("inhalt").innerHTML = `<div class="hinweis rot">Liedfilter läuft nicht – das Ablauf-Dock braucht ihn.</div>`;
+    gezeichnet = "";
+    warWeg = true;
+  }
+}
+holen();
+setInterval(holen, 800);
+</script>
+</body>
+</html>
