@@ -319,7 +319,7 @@ gerade dran ist, darunter die nächsten.
 ### Mikrofone (Pult, Yamaha 01V96 per USB-MIDI)
 
 - **Am Pult einmalig:** DIO/SETUP → MIDI/HOST: Rx/Tx Port **USB 1**. MIDI → SETUP: Control
-  Change **Tx und Rx** an. Die ON-Tasten senden dann Control Change (z. B. CC 70 auf
+  Change **Tx und Rx** an (ohne Rx liest der Liedfilter nur mit, schaltet aber nichts). Die ON-Tasten senden dann Control Change (z. B. CC 70 auf
   MIDI-Kanal 1).
 - **Kanäle (Aliase)** pflegst du im Dock unter **„Mikrofone (Pult)“**: Name (z. B. „Kanzel“)
   und Kanalnummer (nur zur Erinnerung). Dann **Lernen** klicken und am Pult die ON-Taste dieses

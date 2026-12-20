@@ -123,8 +123,12 @@ Der Nutzer startet `einrichten.cmd`, oder du führst die Schritte selbst aus. De
 - Stand 20.12.2026 nachts:
   - **Mikros je Kategorie** (`mikros.py`, `mischpult.py`, `mischpult.json`, Test `test_mikros.py`):
     Aliase im Dock, Lernen per ON-Taste, Schalter automatisch/von Hand (nur Warnung), aus mit
-    3 s Verzögerung. ON-Taste sendet CC (Kanal 1, z. B. CC 70: 127 an / 0 aus). Mitlesen geprüft;
-    ob das Pult auf gesendete CC reagiert, war beim ersten Test noch nicht bestätigt.
+    3 s Verzögerung. ON-Taste sendet CC (Kanal 1, z. B. CC 70: 127 an / 0 aus). Mitlesen und
+    Schalten mit echtem Pult geprüft (20.12.2026). Schalten geht erst, seit am Pult MIDI → SETUP
+    Control Change **Rx** an ist (vorher nur Tx). Im Dock mit echtem OBS noch nicht ausprobiert.
+  - **Offen:** eingerückte Unterpunkte im Ablauf (`gliederung.py`, `test_gliederung.py`, LLM
+    entscheidet Punkt/Unterpunkte, Abendmahl immer alle). Ein Subagent hat angefangen; Dateien
+    sind ungeprüft und nicht im Repo, noch nicht in `ablauf.py` eingebunden.
   - Fehlt ein Lied im SongBeamer-Plan, öffnet der Ablauf nichts (kein Raten über den Titel).
     Raten nur, wenn es gar keinen SongBeamer-Plan gibt.
 - `test_offline.py` erwartet `..\Hintergrund`. Hier liegt der Ordner unter
