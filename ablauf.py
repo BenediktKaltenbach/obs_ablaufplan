@@ -252,6 +252,7 @@ class Ablauf:
         # liefert einen frischen Abgleich (Liedbibliothek neu gelesen) - gesetzt von liedfilter.py
         self.bibliothek_laden = None
         self._geloescht: set[str] = set()
+        self._quittiert_global: set[str] = set()  # weggeklickte allgemeine Hinweise der Pruefung
         # Kamera des naechsten Punkts in die OBS-Vorschau (Studiomodus); live geschaltet wird
         # trotzdem direkt, damit Handgriffe an der Vorschau nichts kaputt machen
         self.vorschau_an = bool(e.get("vorschau", True))
@@ -679,6 +680,13 @@ class Ablauf:
         im_text = [t for t in p["titel"] if re.search(rf"\b{re.escape(t)}\b", norm)]
         return self._titel_datei.get(max(im_text or p["titel"], key=len))
 
+    @staticmethod
+    def _offene_warnungen(p: dict) -> list[str]:
+        """Warnungen des Punkts ohne die im Dock weggeklickten (z. B. Instrumentalstueck, das
+        bewusst nicht im SongBeamer-Ablaufplan steht)."""
+        weg = set(p.get("quittiert") or [])
+        return [w for w in p.get("warnungen") or [] if w not in weg]
+
     def _ist_lied_des_punkts(self, p: dict, dateiname: str) -> bool:
         """Zeigt/oeffnet SongBeamer (Dateiname) das Lied dieses Punkts?"""
         if not dateiname:
@@ -811,7 +819,7 @@ class Ablauf:
         with self.lock:
             return [{"index": i, "text": p["text"], "titel": list(p["titel"]),
                      "datei": self._lied_datei(p) or "", "erledigt": bool(p["erledigt"]),
-                     "aktuell": i == self.aktuell, "warnungen": list(p.get("warnungen") or []),
+                     "aktuell": i == self.aktuell, "warnungen": self._offene_warnungen(p),
                      "aus_songbeamer_plan": bool(p.get("sb"))}
                     for i, p in enumerate(self.punkte) if p["titel"] or p.get("sb")]
 
@@ -1199,6 +1207,14 @@ class Ablauf:
                     self._stream_ende_um = None
                     log.info("ABLAUF: Stream-Ende im Dock abgebrochen")
                     self._melden("Stream läuft weiter – zum Beenden in OBS „Stream beenden“ klicken")
+            elif aktion == "ablauf_hinweis_weg":
+                self._quittiert_global.add(str(b.get("text", "")))
+                self._liste_speichern()
+            elif aktion == "ablauf_hinweise_zeigen":
+                self._quittiert_global.clear()
+                for p in self.punkte:
+                    p.pop("quittiert", None)
+                self._liste_speichern()
             elif aktion == "ablauf_cue":
                 self._melden("Cue: " + self.cue())
             elif aktion == "ablauf_auf_anfang":  # z. B. nach dem Ausprobieren; schaltet keine Kamera
@@ -1215,6 +1231,12 @@ class Ablauf:
                 p = self.punkte[i]
                 if aktion == "ablauf_jetzt":
                     self._setze_aktuell(i, "von Hand gewaehlt")
+                elif aktion == "ablauf_warnung_weg":
+                    w = str(b.get("text", ""))
+                    if w and w not in p.setdefault("quittiert", []):
+                        p["quittiert"].append(w)
+                        log.info("ABLAUF: Warnung bei '%s' weggeklickt: %s", p["text"], w)
+                    self._liste_speichern()
                 elif aktion == "ablauf_punkt_loeschen":
                     self._punkt_loeschen(i)
                     self._liste_speichern()
@@ -1432,7 +1454,8 @@ class Ablauf:
                        "kamera_wirkt": self.kamera_von(p), "kamera_standard": self.standard_kamera(p),
                        "anfang": bool(p.get("anfang")), "erledigt": p["erledigt"],
                        "lied": bool(p["titel"]) or bool(p.get("sb")),
-                       "warnungen": list(p.get("warnungen") or []),
+                       "warnungen": self._offene_warnungen(p),
+                       "warnungen_quittiert": len(p.get("warnungen") or []) - len(self._offene_warnungen(p)),
                        "sb": ({"name": _anzeige(Path(p["sb"]["datei"]).stem), "caption": p["sb"]["caption"],
                                "strophen": ", ".join(p["sb"]["vers_order"] or []), "stop": p["sb"]["vers_stop"]}
                               if p.get("sb") else None),
@@ -1456,7 +1479,10 @@ class Ablauf:
                 "vorschau": self.vorschau if self.kameras_schalten() else "",
                 "naechster": self.naechster_index(),
                 "kameras_auto": self.kameras_auto,
-                "pruefung": dict(self.pruefung),
+                "pruefung": {**self.pruefung,
+                             "global": [g for g in self.pruefung.get("global", []) if g not in self._quittiert_global],
+                             "global_quittiert": sum(1 for g in self.pruefung.get("global", [])
+                                                     if g in self._quittiert_global)},
                 "stream_ende_in": self.stream_ende_in(), "sendung": dict(self.sendung),
                 "aufnahme_beenden": self.aufnahme_beenden,
                 "medium": None if self._medium is None else {"nr": self._medium, "gezeigt": self._medium_gezeigt},
@@ -1490,9 +1516,10 @@ class Ablauf:
         if not self.datei:
             return
         daten = {"datei": self.datei, "gespeichert": datetime.datetime.now().isoformat(timespec="seconds"),
-                 "geloescht": sorted(self._geloescht),
+                 "geloescht": sorted(self._geloescht), "hinweise_quittiert": sorted(self._quittiert_global),
                  "punkte": [{"text": p["text"], "kategorie": p["kategorie"], "kamera": p["kamera"],
-                             "medien": p.get("medien", []), "anfang": bool(p.get("anfang"))}
+                             "medien": p.get("medien", []), "anfang": bool(p.get("anfang")),
+                             "quittiert": list(p.get("quittiert") or [])}
                             for p in self.punkte]}
         try:
             self.listen_ordner.mkdir(exist_ok=True)
@@ -1516,10 +1543,12 @@ class Ablauf:
         Zuordnung ueber den Text des Punkts: Punkte, die es in der Datei nicht mehr gibt,
         fallen weg; neue Punkte bleiben, wie sie eingelesen wurden. Rueckgabe: Kurzbeschreibung."""
         self._geloescht = set()
+        self._quittiert_global = set()
         d = self._liste_lesen()
         if not d:
             return ""
         self._geloescht = set(d.get("geloescht", []))
+        self._quittiert_global = set(d.get("hinweise_quittiert", []))
         vorher = len(self.punkte)
         self.punkte = [p for p in self.punkte if p.get("anfang") or p["text"] not in self._geloescht]
         frei = [g for g in d.get("punkte", []) if isinstance(g, dict)]
@@ -1530,6 +1559,8 @@ class Ablauf:
             if g is None:
                 continue
             frei.remove(g)
+            if g.get("quittiert"):
+                p["quittiert"] = [str(w) for w in g["quittiert"]]
             neu = {"kategorie": g.get("kategorie", p["kategorie"]), "kamera": g.get("kamera", p["kamera"]),
                    "medien": [{"datei": str(m["datei"]), "vorschlag": bool(m.get("vorschlag"))}
                               for m in g.get("medien", []) if isinstance(m, dict) and m.get("datei")]}
@@ -1565,11 +1596,13 @@ class Ablauf:
                                       if k in self.standard_kameras and v})
         self.punkte = [{"text": p.get("text", ""), "kategorie": p.get("kategorie", ""),
                         "kamera": p.get("kamera", ""), "erledigt": bool(p.get("erledigt")), "titel": [],
-                        "anfang": bool(p.get("anfang")),
+                        "anfang": bool(p.get("anfang")), "quittiert": list(p.get("quittiert") or []),
                         "medien": [{"datei": str(m["datei"]), "vorschlag": bool(m.get("vorschlag"))}
                                    for m in p.get("medien", []) if isinstance(m, dict) and m.get("datei")]}
                        for p in d.get("punkte", [])]
         a = d.get("aktuell")
         self.aktuell = a if isinstance(a, int) and 0 <= a < len(self.punkte) else None
-        self._geloescht = set((self._liste_lesen() or {}).get("geloescht", []))
+        liste = self._liste_lesen() or {}
+        self._geloescht = set(liste.get("geloescht", []))
+        self._quittiert_global = set(liste.get("hinweise_quittiert", []))
         self.nr = 1 if self.punkte else 0

@@ -581,6 +581,31 @@ def main() -> None:
         k = next(q for q in a.punkte if q["text"] == kamera_text)
         pruefe(k["kamera"] == "Altar", "Kamera-Aenderung bleibt nach erneutem Laden")
         pruefe("gespeicherte Änderungen übernommen" in a.meldung["text"], "Meldung nennt die gespeicherten Aenderungen")
+        orgel = next(i for i, q in enumerate(a.punkte) if q["text"] == "Orgelnachspiel")
+        with a.lock:  # was die Pruefung gegen den SongBeamer-Plan setzen wuerde
+            a.punkte[orgel]["warnungen"] = ["fehlt im SongBeamer-Ablaufplan", "alte Rechtschreibung: daß"]
+            a.pruefung = {"global": ["Im SongBeamer-Ablaufplan, aber nicht im Ablauf: Maria"], "zeit": "10:00", "plan": "x"}
+        a.befehl({"aktion": "ablauf_warnung_weg", "index": orgel, "text": "fehlt im SongBeamer-Ablaufplan", "nr": a.nr})
+        a.befehl({"aktion": "ablauf_hinweis_weg", "text": "Im SongBeamer-Ablaufplan, aber nicht im Ablauf: Maria", "nr": a.nr})
+        sn = a.schnappschuss()
+        pruefe(sn["punkte"][orgel]["warnungen"] == ["alte Rechtschreibung: daß"]
+               and sn["punkte"][orgel]["warnungen_quittiert"] == 1, "Warnung weggeklickt, andere bleibt")
+        pruefe(sn["pruefung"]["global"] == [] and sn["pruefung"]["global_quittiert"] == 1, "allgemeiner Hinweis weggeklickt")
+        a.laden(a.datei)
+        for _ in range(100):  # Pruefung gegen den echten SongBeamer-Plan laeuft im Hintergrund
+            if not a._pruefung_laeuft:
+                break
+            time.sleep(0.1)
+        a._pruefung_um = time.monotonic() + 600  # waehrend des Tests nicht nochmal
+        orgel = next(i for i, q in enumerate(a.punkte) if q["text"] == "Orgelnachspiel")
+        with a.lock:
+            a.punkte[orgel]["warnungen"] = ["fehlt im SongBeamer-Ablaufplan"]
+        pruefe(a.schnappschuss()["punkte"][orgel]["warnungen"] == [] and
+               "Im SongBeamer-Ablaufplan, aber nicht im Ablauf: Maria" in a._quittiert_global,
+               "nach erneutem Laden bleiben die Warnungen weggeklickt")
+        a.befehl({"aktion": "ablauf_hinweise_zeigen", "nr": a.nr})
+        pruefe(a.schnappschuss()["punkte"][orgel]["warnungen"] == ["fehlt im SongBeamer-Ablaufplan"],
+               "'wieder zeigen' holt sie zurueck")
         a._listen_datei().unlink()
         a.laden(a.datei)
         P = a.punkte

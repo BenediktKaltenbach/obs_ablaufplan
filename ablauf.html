@@ -60,6 +60,8 @@
   .medium.vorschlag .name { font-style: italic; }
   .sbinfo { margin: 2px 0 0 14px; font-size: 11px; color: var(--leise); }
   .warnung { margin: 2px 0 0 14px; font-size: 12px; color: #f0c674; }
+  button.ok { padding: 0 6px; font-size: 11px; margin-left: 4px; }
+  button.entfernen.scharf { border-color: var(--rot); color: #ffb3b0; }
   details.hinweis summary { cursor: pointer; }
   .auswahl { margin: 6px 0 2px 14px; padding: 6px; border: 1px solid var(--rand); border-radius: 6px; }
   .auswahl input { min-width: 0; }
@@ -203,11 +205,13 @@ function medienZeilen(p, i) {
 }
 
 // Abgleich mit dem SongBeamer-Ablaufplan: welche Datei, welche Strophen, Warnungen
-function sbZeilen(p) {
+function sbZeilen(p, i) {
   let h = "";
   if (p.sb) h += `<div class="sbinfo" title="Datei aus dem SongBeamer-Ablaufplan (wird genau so geöffnet)">SongBeamer: ${esc(p.sb.name)}${p.sb.strophen
       ? " · " + esc(p.sb.strophen) + (p.sb.stop ? " (STOP)" : "") : ""}</div>`;
-  for (const w of p.warnungen || []) h += `<div class="warnung">⚠ ${esc(w)}</div>`;
+  for (const w of p.warnungen || []) h += `<div class="warnung">⚠ ${esc(w)}
+    <button class="klein ok" data-aktion="warnung_weg" data-i="${i}" data-w="${esc(w)}"
+      title="Warnung ausblenden – z. B. Instrumentalstück, das bewusst nicht in SongBeamer steht. Wird für diesen Ablauf gemerkt.">OK, ausblenden</button></div>`;
   return h;
 }
 
@@ -218,11 +222,12 @@ function zeile(p, i) {
   return `<div class="punkt k-${p.kategorie}${p.erledigt ? " erledigt" : ""}">
     <div class="oben"><span class="text">${esc(p.text)}${p.anfang && stand.anfang_ab
         ? ` <span class="leise" title="Kommt ${esc(stand.anfang_ab)} von selbst dran (Kameras oder SongBeamer automatisch), vorher mit Weiter.">· ab ${esc(stand.anfang_ab)}</span>` : ""} ${note} ${inVorschau}</span>
-      <button class="icon" data-aktion="auswahl" data-i="${i}"
-        title="Bild, PowerPoint oder Video anhängen: wird geöffnet, wenn der Punkt drankommt, und mit Weiter gezeigt">＋</button>
-      <button class="icon" data-aktion="loeschen" data-i="${i}" data-key="loeschen-${i}" title="Punkt aus der Liste löschen (zweimal klicken)">${bestaetigen["loeschen-" + i] ? "Löschen?" : "🗑"}</button>
+      <button class="klein" data-aktion="auswahl" data-i="${i}"
+        title="Bild, PowerPoint oder Video anhängen: wird geöffnet, wenn der Punkt drankommt, und mit Weiter gezeigt">+ Bild</button>
+      <button class="klein entfernen${bestaetigen["loeschen-" + i] ? " scharf" : ""}" data-aktion="loeschen" data-i="${i}" data-key="loeschen-${i}"
+        title="Punkt aus dieser Liste entfernen (zweimal klicken). Die Ablauf-Datei bleibt unverändert.">${bestaetigen["loeschen-" + i] ? "Wirklich entfernen?" : "Entfernen"}</button>
       <button class="klein" data-aktion="jetzt" data-i="${i}" title="Diesen Punkt jetzt dran nehmen (Kamera geht live)">▶</button></div>
-    ${sbZeilen(p)}${medienZeilen(p, i)}${auswahlKasten(i)}
+    ${sbZeilen(p, i)}${medienZeilen(p, i)}${auswahlKasten(i)}
     <div class="unten">${katAuswahl(p, i)} ${kameraAuswahl(p, i)}</div></div>`;
 }
 
@@ -278,12 +283,15 @@ function zeichnen(s) {
   if (s.meldung) h += `<div class="hinweis${s.meldung.fehler ? " rot" : ""}">${esc(s.meldung.text)}</div>`;
   const pr = s.pruefung || {};
   const mitWarnung = (s.punkte || []).filter(p => (p.warnungen || []).length).length;
+  const weggeklickt = (pr.global_quittiert || 0) + (s.punkte || []).reduce((n, p) => n + (p.warnungen_quittiert || 0), 0);
+  const wiederZeigen = weggeklickt ? `<button class="klein" id="b-hinweise-zeigen" title="Weggeklickte Warnungen wieder anzeigen">${weggeklickt} ausgeblendete wieder zeigen</button>` : "";
   if ((pr.global || []).length || mitWarnung)
     h += `<details class="hinweis gelb" data-k="pruefung"${offenDetails.has("pruefung") ? " open" : ""}>
       <summary>SongBeamer-Plan geprüft${pr.zeit ? " (" + esc(pr.zeit) + ")" : ""}: ${mitWarnung ? mitWarnung + " Punkt(e) mit Warnung" : "Hinweise"}</summary>
-      ${(pr.global || []).map(g => `<div>⚠ ${esc(g)}</div>`).join("")}
+      ${(pr.global || []).map(g => `<div>⚠ ${esc(g)} <button class="klein ok" data-aktion="hinweis_weg" data-w="${esc(g)}" title="Hinweis ausblenden (wird für diesen Ablauf gemerkt)">OK, ausblenden</button></div>`).join("")}
       ${(s.punkte || []).filter(p => (p.warnungen || []).length).map(p => `<div><b>${esc(p.text)}</b>: ${esc(p.warnungen.join("; "))}</div>`).join("")}
-      <div class="leise">Weiter funktioniert trotzdem – das sind nur Hinweise. Wird alle 20 s neu geprüft.</div></details>`;
+      <div class="leise">Weiter funktioniert trotzdem – das sind nur Hinweise. Wird alle 20 s neu geprüft. ${wiederZeigen}</div></details>`;
+  else if (weggeklickt) h += `<div class="leise" style="margin-top:6px">SongBeamer-Plan geprüft – ${wiederZeigen}</div>`;
   if (s.stream_ende_in !== null && s.stream_ende_in !== undefined) {
     const was = s.sendung && s.sendung.aufnahme && s.aufnahme_beenden ? "Stream und Aufnahme enden" : "Stream endet";
     h += `<div class="hinweis rot"><b>${was} in ${s.stream_ende_in} s</b> (Schluss-Szene ist live)
@@ -308,9 +316,9 @@ function zeichnen(s) {
       h += `<div class="jetzt k-${p.kategorie}">
         <div class="leise">Jetzt · ${esc(katName(p.kategorie) || "ohne Kategorie")}${p.kamera_wirkt && s.kameras_auto ?" · Kamera " + esc(p.kamera_wirkt) : ""}</div>
         <div class="text">${esc(p.text)}</div>
-        ${sbZeilen(p)}${medienZeilen(p, s.aktuell)}${auswahlKasten(s.aktuell)}
+        ${sbZeilen(p, s.aktuell)}${medienZeilen(p, s.aktuell)}${auswahlKasten(s.aktuell)}
         <div class="unten" style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap">${katAuswahl(p, s.aktuell)} ${kameraAuswahl(p, s.aktuell)}
-          <button class="icon" data-aktion="auswahl" data-i="${s.aktuell}" title="Bild, PowerPoint oder Video anhängen">＋</button></div>
+          <button class="klein" data-aktion="auswahl" data-i="${s.aktuell}" title="Bild, PowerPoint oder Video anhängen">+ Bild</button></div>
         <div class="knoepfe"><button id="b-zurueck" title="Einen Punkt zurück">◀ Zurück</button>
           <button id="b-cue" class="weiter" title="Ein Knopf für alles (auch OBS-Hotkey „Ablauf: Weiter“): Läuft in SongBeamer das Lied dieses Punkts, kommt die nächste Folie – nach der letzten Folie Schwarz und der nächste Punkt. Sonst: der nächste Punkt.">Weiter ▶<small style="display:block;font-weight:400;font-size:11px;color:#cfe2fb">${esc(s.cue)}</small></button></div>
         ${s.songbeamer && s.songbeamer.verbunden && s.automatik ? `<div style="text-align:right;margin-top:4px">
@@ -392,9 +400,12 @@ document.addEventListener("click", ev => {
   } else if (el.dataset.aktion === "jetzt") befehl({ aktion: "ablauf_jetzt", index: +el.dataset.i });
   else if (el.id === "b-stream-abbrechen") befehl({ aktion: "ablauf_stream_ende", wert: "abbrechen" });
   else if (el.id === "b-stream-jetzt") zweifach(el, "Wirklich jetzt?", () => befehl({ aktion: "ablauf_stream_ende", wert: "jetzt" }));
+  else if (el.id === "b-hinweise-zeigen") befehl({ aktion: "ablauf_hinweise_zeigen" });
+  else if (el.dataset.aktion === "warnung_weg") befehl({ aktion: "ablauf_warnung_weg", index: +el.dataset.i, text: el.dataset.w });
+  else if (el.dataset.aktion === "hinweis_weg") befehl({ aktion: "ablauf_hinweis_weg", text: el.dataset.w });
   else if (el.id === "b-speichern") befehl({ aktion: "ablauf_liste_speichern" });
   else if (el.dataset.aktion === "loeschen")
-    zweifach(el, "Löschen?", () => befehl({ aktion: "ablauf_punkt_loeschen", index: +el.dataset.i }));
+    zweifach(el, "Wirklich entfernen?", () => befehl({ aktion: "ablauf_punkt_loeschen", index: +el.dataset.i }));
   else if (el.dataset.aktion === "auswahl") {
     const i = +el.dataset.i;
     auswahlFuer = auswahlFuer === i ? null : i;

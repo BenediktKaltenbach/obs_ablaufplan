@@ -266,7 +266,8 @@ gerade dran ist, darunter die nächsten.
   - **Kameras automatisch:** Beim Weiterschalten geht die Kamera des Punkts live und die des
     nächsten Punkts in die Vorschau.
   - **Kameras von Hand:** Der Ablauf schaltet keine Kamera.
-- **🗑** an einem Punkt (zweimal klicken) löscht ihn aus der Liste.
+- **Entfernen** an einem Punkt (zweimal klicken) nimmt ihn aus der Liste. Die Ablauf-Datei
+  bleibt unverändert. **+ Bild** hängt ein Bild, eine PowerPoint oder ein Video an.
 - **Liste speichern:** Gelöschte Punkte, geänderte Kameras/Kategorien und angehängte Bilder
   merkt sich das Dock je Ablauf-Datei (bei jeder Änderung von selbst, oder mit
   **💾 Liste speichern**). Wird dieselbe Datei wieder geladen – auch nach Änderungen an der
@@ -285,6 +286,9 @@ gerade dran ist, darunter die nächsten.
       oder die Strophenfolge nennt eine Strophe, die es nicht gibt,
     - Strophen ohne Marker in der Liedatei,
     - Lieder im SongBeamer-Plan, die im Ablauf fehlen.
+  - **OK, ausblenden** neben einer Warnung klickt sie weg, z. B. bei einem Instrumentalstück,
+    das bewusst nicht in SongBeamer steht. Das wird für diese Ablauf-Datei gemerkt.
+    **„… ausgeblendete wieder zeigen“** holt alle zurück.
   - Bestimmte Folien direkt ansteuern ginge auch (SongBeamer-Befehl „SetPage“). Das ist nicht
     nötig, solange die Strophenfolge im SongBeamer-Ablaufplan stimmt.
 - **▶** an einem Punkt nimmt genau diesen dran, auch wenn sich die Reihenfolge spontan
