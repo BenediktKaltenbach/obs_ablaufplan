@@ -114,7 +114,7 @@ Der Nutzer startet `einrichten.cmd`, oder du führst die Schritte selbst aus. De
     prüft alle 20 s und warnt im Dock (blockiert nie). Annahme ungeprüft: ohne STOP hängt
     SongBeamer die übrigen Teile an (`ANHANG_OHNE_STOP`).
   - Liedfilter-Bedienfeld zeigt die Lieder des Ablaufs mit Whitelist-Stand statt „Verlauf heute“.
-  - Dock: Punkte löschen, Liste je Ablauf-Datei merken (`ablauf_listen\`), Bildauswahl,
+  - Dock: Punkte entfernen, Warnungen wegklicken (je Ablauf gemerkt), Liste je Ablauf-Datei merken (`ablauf_listen\`), Bildauswahl,
     Bild ausblenden (B) ohne Punktende, „1. Folie“, veralteter Plan → Auswahl offen,
     Stream+Aufnahme 20 s nach Schluss beenden (Countdown, abbrechbar).
   - SongBeamer zieht um nach `OneDrive …\SongBeamer`; Abläufe in `OneDrive …\Abläufe als doxc`.
