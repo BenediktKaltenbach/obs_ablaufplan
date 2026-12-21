@@ -206,6 +206,39 @@ def _mikro_listen(z) -> dict | None:
     return {s: [str(n) for n in z.get(s, []) if isinstance(n, str)] for s in ("an", "aus")}
 
 
+def _dfm_wert(text: str) -> list[str]:
+    """Text als Delphi-DFM-String: 'St'#228'rke'; lange Texte in Stuecken (Zeilen mit +)."""
+    stuecke, buf = [], ""
+    for ch in text:
+        if 32 <= ord(ch) < 127:
+            buf += "''" if ch == "'" else ch
+            if len(buf) >= 60:
+                stuecke.append("'" + buf + "'")
+                buf = ""
+        else:
+            if buf:
+                stuecke.append("'" + buf + "'")
+                buf = ""
+            stuecke.append(f"#{ord(ch)}")
+    if buf or not stuecke:
+        stuecke.append("'" + buf + "'")
+    zeilen, z = [], ""
+    for s in stuecke:
+        if z and len(z) + len(s) > 64:
+            zeilen.append(z)
+            z = ""
+        z += s
+    zeilen.append(z)
+    return zeilen
+
+
+def _dfm_eigenschaft(name: str, text: str) -> list[str]:
+    w = _dfm_wert(text)
+    if len(w) == 1:
+        return [f"      {name} = {w[0]}"]
+    return [f"      {name} = "] + [f"        {x} +" for x in w[:-1]] + [f"        {w[-1]}"]
+
+
 class Ablauf:
     def __init__(self, ordner: Path, stand_datei: Path, einstellungen: dict | None = None):
         e = einstellungen or {}
@@ -248,6 +281,9 @@ class Ablauf:
         self.optionen: dict = {}            # je Ablauf, z. B. {"headset": False}
         self._optionen_weg: set[str] = set()  # weggeklickte allgemeine Fragen
         self.fragen_offen = True            # Fragen-Kasten im Dock (nach dem Laden offen)
+        # SongBeamer-Ablaufplan (.col) aus dem Plan: je Punkt eine Ueberschrift-Zeile (ohne Datei)?
+        self.col_ueberschriften = bool(e.get("col_ueberschriften", True))
+        self.col_datei = ""                 # zuletzt geschriebene .col
         self._fragen_cache: tuple | None = None
         self._kand_cache: dict = {}
         self._titel_dateien: dict[str, list[str]] = {}  # normalisierter Titel -> alle .sng
@@ -2184,6 +2220,14 @@ class Ablauf:
                 self._melden("Lied-Statistik wird neu aufgebaut …")
             elif aktion == "ablauf_fragen_offen":
                 self.fragen_offen = bool(b.get("wert"))
+            elif aktion == "ablauf_col_schreiben":  # SongBeamer-Ablaufplan aus dem Plan (Starter)
+                self.col_schreiben()
+            elif aktion == "ablauf_col_ordner":  # Explorer mit der .col (nur am Rechner selbst)
+                self._col_zeigen()
+            elif aktion == "ablauf_einfuegen":  # Lied/Bild/Video aus der Suche an einen Punkt
+                i = b.get("index")
+                if isinstance(i, int) and 0 <= i < len(self.punkte):
+                    self._einfuegen(i, str(b.get("pfad", "")))
             elif aktion == "ablauf_szenen_tauschen":
                 self._szenen_tauschen(str(b.get("a", "")), str(b.get("b", "")))
             elif aktion == "ablauf_standardkamera":
@@ -2578,6 +2622,138 @@ class Ablauf:
             self._mikros_fuer = fuer
             self.mikros.punkt(kategorie, text, naechste, eigen=eigen, naechste_eigen=naechste_eigen)
 
+    # --- SongBeamer-Ablaufplan (.col) schreiben, Lieder/Medien einfuegen ---------------
+    def _col_datei_name(self, p: dict) -> str:
+        """Eintrag fuer FileName: Lieder relativ zum Liedordner (wie SongBeamer selbst), Dateien im
+        SongBeamer-Ordner als ..\\Hintergrund\\..., sonst der volle Pfad."""
+        songs = self._songs()
+        if songs:
+            try:
+                r = os.path.relpath(p, songs)
+            except ValueError:  # anderes Laufwerk
+                r = ""
+            if r and not r.startswith(".." + os.sep + ".."):
+                return r
+        return str(p)
+
+    def col_eintraege(self) -> list[dict]:
+        """Eintraege des SongBeamer-Ablaufplans aus dem Plan (unter Sperre): je Punkt eine Zeile
+        (Ueberschrift ohne Datei), dazu das Lied (mit Strophenfolge) und die Bilder/Videos."""
+        aus = []
+        for p in self.punkte:
+            if p.get("anfang"):
+                continue
+            lied = self._lied_datei(p) if (self._ist_liedpunkt(p) or p.get("sb") or p.get("lied")) else None
+            if not lied or (self.col_ueberschriften  # nicht doppelt: "Psalm 24" / "Psalm 24"
+                            and normalisiere(p["text"]) != normalisiere(_anzeige(Path(lied).stem))):
+                aus.append({"caption": p["text"], "datei": ""})
+            if lied:
+                e = {"caption": _anzeige(Path(lied).stem), "datei": lied}
+                folge = p.get("folge")
+                if isinstance(folge, list) and folge:
+                    e["vers_order"] = [str(x) for x in folge]
+                aus.append(e)
+            for m in p.get("medien", []):
+                if not m.get("vorschlag"):
+                    aus.append({"caption": _anzeige(Path(m["datei"]).stem), "datei": m["datei"]})
+        return aus
+
+    def col_text(self) -> str:
+        """Delphi-DFM wie SongBeamers .col (Text, Umlaute als #228)."""
+        z = ["object AblaufPlanItems: TAblaufPlanItems", "  items = <"]
+        eintraege = self.col_eintraege()
+        for n, e in enumerate(eintraege):
+            z.append("    item")
+            z += _dfm_eigenschaft("Caption", e["caption"])
+            if e["datei"]:
+                z.append("      Color = clBlue")
+                z += _dfm_eigenschaft("FileName", self._col_datei_name(e["datei"]))
+                if e.get("vers_order"):
+                    z += _dfm_eigenschaft("VerseOrder", ",".join(e["vers_order"] + ["STOP"]))
+            else:
+                z.append("      Color = clBlack")
+            z.append("    end>" if n == len(eintraege) - 1 else "    end")
+        if not eintraege:
+            z[-1] = "  items = <>"
+        z.append("end")
+        return "\r\n".join(z) + "\r\n"
+
+    def col_pfad(self) -> Path | None:
+        """Wohin die .col kommt: neben die Ablauf-Datei, gleicher Name (der Pfarrer oeffnet sie
+        per Doppelklick in SongBeamer)."""
+        if not self.datei:
+            return None
+        d = Path(self.datei)
+        q = d if d.is_absolute() else self.ordner / d
+        if not q.parent.is_dir():
+            return None
+        return q.with_name(q.stem + ".col")
+
+    def col_schreiben(self) -> Path | None:
+        """Den Plan als SongBeamer-Ablaufplan speichern (unter Sperre)."""
+        ziel = self.col_pfad()
+        if ziel is None:
+            self._melden("Erst einen Ablauf laden", fehler=True)
+            return None
+        text = self.col_text()
+        try:
+            tmp = ziel.with_suffix(".col.tmp")
+            tmp.write_bytes(text.encode("cp1252", "replace"))  # #-Escapes: reines ASCII
+            os.replace(tmp, ziel)
+        except OSError as fehler:
+            self._melden(f"Ablaufplan nicht gespeichert: {fehler}", fehler=True)
+            return None
+        self.col_datei = str(ziel)
+        log.info("ABLAUF: SongBeamer-Ablaufplan geschrieben: %s", ziel.name)
+        self._melden(f"SongBeamer-Ablaufplan gespeichert: {ziel.name}")
+        return ziel
+
+    def _col_zeigen(self) -> None:
+        if self.col_datei and Path(self.col_datei).is_file():
+            import subprocess
+            subprocess.Popen(["explorer", "/select,", self.col_datei])
+
+    def _einfuegen(self, i: int, pfad: str) -> None:
+        """Am Starter gesucht: Lied an einen Liedpunkt ohne Datei, sonst als neuer Punkt danach;
+        Bild/Video/PowerPoint an den Punkt."""
+        q = Path(self._lokal(pfad))
+        if not q.is_file():
+            self._melden("Datei nicht gefunden", fehler=True)
+            return
+        if q.suffix.lower() != ".sng":
+            if not self.medium_setzen(i, str(q)):
+                self._melden("Kein Bild/Video/PowerPoint", fehler=True)
+            return
+        p = self.punkte[i]
+        if p["kategorie"] == "lied" and not self._lied_datei(p) and not p.get("sb"):
+            p["lied"] = self._portabel(str(q))
+            p["fragen_weg"] = [x for x in p.get("fragen_weg") or [] if x != "strophen"]
+        else:
+            neu = self._punkt_neu(_anzeige(q.stem), "lied")
+            neu["lied"] = self._portabel(str(q))
+            self.punkte.insert(i + 1, neu)
+            if self.aktuell is not None and self.aktuell > i:
+                self.aktuell += 1
+        log.info("ABLAUF: Lied eingefuegt bei '%s': %s", p["text"], q.name)
+        self.fragen_offen = True
+        self._liste_speichern()
+
+    def lieder_suche(self, suche: str, hoechstens: int = 20) -> dict:
+        """Lieder fuer die Suche am Starter (HTTP-Faden): alle Woerter im Titel oder Dateinamen."""
+        import liederindex
+        worte = [w for w in normalisiere(suche).split() if w]
+        if not worte or self._abgleich is None:
+            return {"eintraege": [], "gesamt": 0}
+        treffer = []
+        for i, lied in enumerate(self._abgleich.bib.lieder):
+            heu = normalisiere(f"{self._abgleich.titel_norm[i]} {lied.datei.stem} {lied.datei.parent.name}")
+            if all(w in heu for w in worte):
+                treffer.append(lied)
+        treffer.sort(key=lambda l: (len(l.datei.stem), l.datei.stem.casefold()))
+        aus = [{"name": _anzeige(l.datei.stem), "ordner": l.datei.parent.name, "pfad": self._portabel(str(l.datei)),
+                "vorschau": liederindex.vorschau(str(l.datei), strophen=1, zeilen=4)} for l in treffer[:hoechstens]]
+        return {"eintraege": aus, "gesamt": len(treffer)}
+
     def _szenen_tauschen(self, a: str, b: str) -> None:
         """Zwei Szenen ueberall tauschen (unter Sperre): Standard je Kategorie, Stichwort-Szenen und
         die Punkte des geladenen Ablaufs - z. B. wenn die Kameras anders aufgestellt sind.
@@ -2680,6 +2856,7 @@ class Ablauf:
                 "fragen": self._fragen() if self.punkte else [], "fragen_offen": self.fragen_offen,
                 "optionen": dict(self.optionen),
                 "gemeinsam": str(self.gemeinsam() or ""),
+                "col": {"datei": self.col_datei, "name": Path(self.col_datei).name} if self.col_datei else None,
                 "statistik": {"laeuft": self._index_laeuft,
                               **({k: index.get(k) for k in ("plaene", "ablaeufe", "erstellt")} if index else {})},
                 "standard_kameras": dict(self.standard_kameras),

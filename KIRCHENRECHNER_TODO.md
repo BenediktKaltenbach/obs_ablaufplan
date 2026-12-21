@@ -248,6 +248,26 @@ Kirchenrechner 21.12.2026: Pull, Pakete (segno) und Plugin 1.1 erledigt, alle Te
      vorher Liste zeigen und eine Sicherung anlegen. Liedpsalmen („Psalm 23 – Der Herr ist mein
      Hirte“ als Lied) nicht löschen.
 
+## 6e. Starter für den Pfarrer (gebaut 21.12.2026 auf dem Laptop, `test_starter.py`)
+- **Bauen und ablegen:** `.venv\Scripts\python.exe -m pip install pyinstaller`, dann
+  `.venv\Scripts\python.exe starter_bauen.py --ziel "<Ablauf-Ordner>\Regie-Plugin\Starter"`
+  (Ablauf-Ordner = `OneDrive …\Abläufe als doxc`). Der Starter findet den Ablauf-Ordner über seinen
+  eigenen Speicherort; die exe liegt nicht im Git-Repo.
+- **Einmal selbst durchspielen:** Starter.exe doppelklicken → Browser öffnet den Assistenten →
+  Ablauf wählen → Fragen → „＋“ an einem Punkt (Lied/Bild suchen) → „Ablaufplan erstellen“ →
+  „Ordner öffnen“ → die .col per Doppelklick in SongBeamer öffnen.
+- **Prüfen in SongBeamer (unsicher, nur am Laptop getestet):**
+  - Öffnet SongBeamer die .col ohne Fehlermeldung? Besonders die **Zeilen ohne Datei** (je Punkt eine
+    Überschrift, `Color = clBlack`). Wenn nicht: `[ablauf] col_ueberschriften = false` und mir melden,
+    wie SongBeamer selbst so eine Zeile speichert (z. B. eine Textzeile im Ablaufplan anlegen,
+    speichern, die .col im Editor ansehen).
+  - Werden die Lieder gefunden (Pfade relativ zum Liedordner, Bilder als `..\Hintergrund\…`)?
+  - Gilt die Strophenfolge (`VerseOrder = 'Vers 1,Vers 3,STOP'`)?
+- **Windows-Warnung:** Eine selbst gebaute exe ist nicht signiert. SmartScreen/Defender kann beim
+  ersten Start warnen („Weitere Informationen“ → „Trotzdem ausführen“). Falls Defender sie löscht:
+  mir melden – dann gibt es stattdessen eine .cmd-Variante.
+- Auf dem Rechner des Pfarrers muss SongBeamer installiert sein (Liedordner aus SongBeamer.ini).
+
 ## 7. Kategorien verfeinern (Wunsch vom 21.12.2026)
 - **Austeilung → Szene „Abendmahl“, immer.** Nicht das ganze Abendmahl (Einsetzungsworte usw.),
   nur die Austeilung. Heute schon so: Steht „Austeilung“ im Punkt, geht er auf die Szene

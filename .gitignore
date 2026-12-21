@@ -73,3 +73,7 @@ umbruch_vorschau.html
 Regie-Plugin/
 liederindex.json
 kategorien.json
+
+# Starter.exe (starter_bauen.py)
+build/
+dist/

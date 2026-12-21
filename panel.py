@@ -53,10 +53,11 @@ class Panel:
         self.server: ThreadingHTTPServer | None = None
         self.einstellungen_gesehen = 0.0       # letzte Abfrage des sichtbaren Docks „Ablauf-Einstellungen“
         self.fern = None                       # Handy-Bedienung (fernbedienung.Fernbedienung)
+        self.zuletzt_abgefragt = time.monotonic()  # letzte Abfrage von /ablauf/status (Starter)
 
 
 COOKIE = "lf_handy"
-GESCHUETZT_JSON = ("/status", "/ablauf/status", "/ablauf/medien")  # ohne Anmeldung: 401 statt Login-Seite
+GESCHUETZT_JSON = ("/status", "/ablauf/status", "/ablauf/medien", "/ablauf/lieder")  # ohne Anmeldung: 401 statt Login-Seite
 
 
 def starte_panel(port: int, warten_s: float = 10, fern=None) -> Panel | None:
@@ -132,7 +133,13 @@ def starte_panel(port: int, warten_s: float = 10, fern=None) -> Panel | None:
                 q = parse_qs(urlsplit(self.path).query).get("q", [""])[0][:100]
                 liste = panel.ablauf.medien_auswahl(q) if panel.ablauf else {"eintraege": [], "gesamt": 0}
                 self._antwort(200, json.dumps(liste, ensure_ascii=False).encode())
+            elif pfad == "/ablauf/lieder":  # Liedsuche am Starter / im Assistenten
+                from urllib.parse import parse_qs, urlsplit
+                q = parse_qs(urlsplit(self.path).query).get("q", [""])[0][:100]
+                liste = panel.ablauf.lieder_suche(q) if panel.ablauf else {"eintraege": [], "gesamt": 0}
+                self._antwort(200, json.dumps(liste, ensure_ascii=False).encode())
             elif pfad == "/ablauf/status":
+                panel.zuletzt_abgefragt = time.monotonic()  # Starter: Seite noch offen?
                 if "sichtbar=1" in self.path:  # vom Dock „Ablauf-Einstellungen“, solange es zu sehen ist
                     panel.einstellungen_gesehen = time.monotonic()
                 stand = panel.ablauf.schnappschuss() if panel.ablauf else {"laedt": True}
@@ -167,7 +174,7 @@ def starte_panel(port: int, warten_s: float = 10, fern=None) -> Panel | None:
                 self._antwort(400)
                 return
             aktion = str(befehl.get("aktion", ""))
-            if self._handy() and (aktion == "beenden" or aktion.startswith("fern_")):
+            if self._handy() and (aktion in ("beenden", "ablauf_col_ordner") or aktion.startswith("fern_")):
                 self._antwort(403)  # nur am Rechner selbst
                 return
             if aktion == "beenden":

@@ -176,10 +176,11 @@ Der Nutzer startet `einrichten.cmd`, oder du führst die Schritte selbst aus. De
       (`ablauf_frage` mit `zurueck`). Nutzer: die meisten Fragen (v. a. Lieder) beantwortet der Pfarrer
       dort Stück für Stück, ohne Dock drumherum; im Dock nur noch, was offen bleibt.
     - Kameras tauschen (Reiter Kategorien, `ablauf_szenen_tauschen`): zwei Szenen überall tauschen.
-    - **Nächste Schritte (Nutzer, 21.12.2026):** (3) `.col` aus dem Plan schreiben, (4) Starter für den
-      Pfarrer im OneDrive (Kurzansicht der Hauptpunkte, an Stellen Bilder/Videos/Lieder hinzufügen mit
-      Suche in der SongBeamer-Bibliothek, Fragen beantworten, am Ende in den Ordner mit der .col
-      weiterleiten – der Pfarrer öffnet sie selbst in SongBeamer, z. B. per Doppelklick).
+    - Starter für den Pfarrer (`starter.py`, `starter_bauen.py` → `dist\Starter.exe`, `test_starter.py`):
+      eigene Ablauf-Instanz ohne OBS (Port 8770+), findet den Ablauf-Ordner über `Regie-Plugin` im
+      eigenen Pfad, öffnet `/assistent?starter=1`. Am Ende Übersicht mit „＋“ (Liedsuche `/ablauf/lieder`,
+      Medien), `.col` neben die Ablauf-Datei (`col_text`, Überschrift-Zeilen ohne Datei – in SongBeamer
+      noch ungeprüft, `KIRCHENRECHNER_TODO.md` 6e), „Ordner öffnen“. SongBeamer öffnet der Pfarrer selbst.
   - **Offen:** eingerückte Unterpunkte im Ablauf (`gliederung.py`, `test_gliederung.py`, LLM
     entscheidet Punkt/Unterpunkte, Abendmahl immer alle). Ein Subagent hat angefangen; Dateien
     sind ungeprüft und nicht im Repo, noch nicht in `ablauf.py` eingebunden.

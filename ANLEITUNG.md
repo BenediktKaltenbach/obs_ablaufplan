@@ -350,6 +350,13 @@ gerade dran ist, darunter die nächsten.
 - **Kameras tauschen** (Reiter Kategorien, unter den Kategorien): zwei Szenen wählen, „tauschen“ –
   sie werden überall getauscht (Standard je Kategorie, Stichwort-Szenen, Punkte des geladenen
   Ablaufs). Nochmal tauschen stellt es wieder her.
+- **Starter für den Pfarrer** (`Starter.exe` im OneDrive unter `<Ablauf-Ordner>\Regie-Plugin\Starter`,
+  gebaut mit `starter_bauen.py`): Doppelklick öffnet den Assistenten im Browser – ohne OBS, schaltet
+  nichts. Ablauf wählen, Fragen beantworten, am Ende „Möchten Sie noch etwas hinzufügen?“ (bei jedem
+  Punkt „＋“: Lied, Bild oder Video suchen, mit Vorschau), dann „Ablaufplan erstellen“: die .col liegt
+  neben der Ablauf-Datei, „Ordner öffnen“ zeigt sie. SongBeamer öffnet der Pfarrer selbst (Doppelklick
+  auf die .col). Alles gilt über den gemeinsamen Ordner auch am Kirchenrechner. Der Starter endet,
+  wenn das Browserfenster zu ist (nach einer Minute) oder mit „Beenden“.
 - **Assistent für den Pfarrer:** `http://127.0.0.1:8765/assistent` (am Handy über die Handy-Adresse
   + `/assistent`). Klassisch, eine Frage pro Seite: zuerst den Gottesdienst wählen, dann Lied-Dateien
   (mit Vorschau), Strophen, Headset, Kategorien – mit **Zurück**, **Überspringen**, **Weiter**. Am

@@ -57,6 +57,8 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const dateiName = d => d.split(/[\\/]/).pop();
 
+const STARTER = new URLSearchParams(location.search).has("starter");  // eigenes Programm (Starter im OneDrive)
+let suchI = null, suchText = "", suchErg = null, suchUhr = null, beendet = false;  // "+ hinzufuegen" am Ende
 let stand = null, schritt = "start", datei = null, wahl = null, wartenSeit = 0, nrVorher = null, gezeichnet = "";
 // beantwortete Fragen dieser Sitzung (fuer "Zurueck"): [{id, text}]
 let verlauf = [];
@@ -90,9 +92,10 @@ function zeichnen() {
     if (stand.nr !== nrVorher && stand.liedbibliothek && Date.now() - wartenSeit > 2500) schritt = "frage";
   }
   if (schritt === "frage" && !frage()) schritt = "ende";
-  if (schritt === "ende" && frage()) schritt = "frage";
+  if ((schritt === "ende" || schritt === "fertig") && frage()) schritt = "frage";
   const f = frage();
-  const schl = JSON.stringify([schritt, datei, wahl, verlauf.length, f, stand.nr, schritt === "ende" ? stand.punkte : null,
+  const schl = JSON.stringify([schritt, datei, wahl, verlauf.length, f, stand.nr, schritt === "ende" ? [stand.punkte, suchI, suchErg] : null,
+                               schritt === "fertig" ? [stand.col, beendet] : null,
                                schritt === "start" ? [stand.dateien, stand.datei] : null, stand.meldung && stand.meldung.fehler ? stand.meldung.text : ""]);
   if (schl === gezeichnet) return;  // nichts geaendert: nicht neu zeichnen (keine Unruhe beim Lesen)
   gezeichnet = schl;
@@ -126,30 +129,95 @@ function zeichnen() {
         <div class="leise" style="margin-top:10px">Strophen anklicken, die gesungen werden. Ein Refrain kommt wie im Lied dazwischen.</div>`;
     } else
       h += `<div class="wahl">${f.optionen.map((o, j) => `<button class="karte${wahl === j ? " an" : ""}" data-j="${j}"><span class="name">${esc(o.text)}</span></button>`).join("")}</div>`;
+  } else if (schritt === "ende") {
+    unter = `${esc(stand.ueberschrift)} · Übersicht`;
+    anteil = 0.95;
+    h = `${fehler}<div class="frage">Möchten Sie noch etwas hinzufügen?</div>
+      <div class="leise" style="margin-bottom:10px">Bei einem Punkt auf „＋“ klicken: Lied, Bild oder Video suchen. Sonst einfach „Weiter“.</div>
+      <ul class="liste">${stand.punkte.map((p, i) => {
+        if (p.anfang) return "";
+        const lied = p.lied_datei;
+        const st = p.folge && p.folge.quelle !== "songbeamer" ? " · Strophen " + p.folge.teile.join(" ") : "";
+        const medien = (p.medien || []).filter(m => !m.vorschlag).map(m => "▣ " + dateiName(m.datei));
+        const zeilen = [lied ? "♪ " + lied + st : "", ...medien].filter(Boolean);
+        return `<li><div style="display:flex;gap:8px;align-items:flex-start"><div style="flex:1">${esc(p.text)}
+            ${zeilen.map(z => `<div class="d">${esc(z)}</div>`).join("")}</div>
+            <button class="k" data-plus="${i}" style="min-width:0;padding:2px 10px" title="Lied, Bild oder Video hinzufügen">＋</button></div>
+          ${suchI === i ? suchKasten() : ""}</li>`;
+      }).join("")}</ul>`;
   } else {
     unter = `${esc(stand.ueberschrift)} · fertig`;
     anteil = 1;
-    const P = stand.punkte.filter(p => !p.anfang);
-    h = `<div class="frage">Fertig – alles ist gespeichert.</div>
-      <div class="leise" style="margin-bottom:10px">Der Ablauf liegt im gemeinsamen Ordner und gilt auch am Kirchenrechner.</div>
-      <ul class="liste">${P.map(p => {
-        const lied = p.lied_datei;
-        const st = p.folge && p.folge.quelle !== "songbeamer" ? " · Strophen " + p.folge.teile.join(" ") : "";
-        return `<li>${esc(p.text)}${lied || st ? `<div class="d">${lied ? "♪ " + esc(lied) : ""}${esc(st)}</div>` : ""}</li>`;
-      }).join("")}</ul>`;
+    const c = stand.col;
+    h = fehler + (beendet ? `<div class="frage">Danke – Sie können dieses Fenster jetzt schließen.</div>`
+      : c ? `<div class="frage">Fertig – der Ablaufplan für SongBeamer ist gespeichert.</div>
+        <p>Datei: <b>${esc(c.name)}</b><br><span class="leise">${esc(c.datei)}</span></p>
+        <p>Öffnen Sie SongBeamer und dann diese Datei – zum Beispiel per Doppelklick im Ordner.</p>
+        <p><button class="k haupt" id="b-ordner">Ordner öffnen</button></p>
+        <div class="leise">Alle Antworten sind auch im gemeinsamen Ordner gespeichert und gelten am Kirchenrechner.</div>`
+      : `<div class="frage">Der Ablaufplan wird gespeichert …</div>`);
   }
   $("inhalt").innerHTML = h;
   $("unter").innerHTML = unter;
   $("balken").style.width = Math.round(anteil * 100) + "%";
-  $("b-zurueck").disabled = schritt === "start" || schritt === "warten";
+  $("b-zurueck").disabled = schritt === "start" || schritt === "warten" || beendet;
+  if (suchI !== null && schritt === "ende") {  // Suchfeld nach dem Neuzeichnen weiter bedienbar
+    const s = $("such"); if (s) { s.value = suchText; s.focus(); s.setSelectionRange(s.value.length, s.value.length); }
+  }
   $("b-ueber").style.display = schritt === "frage" ? "" : "none";
   const w = $("b-weiter");
-  w.style.display = schritt === "ende" ? "none" : "";
+  w.style.display = schritt === "fertig" && (!STARTER || beendet) ? "none" : "";
+  w.textContent = schritt === "ende" ? "Ablaufplan erstellen ▶" : schritt === "fertig" ? "Beenden" : "Weiter ▶";
   w.disabled = schritt === "warten" || (schritt === "start" ? !datei
     : schritt === "frage" ? (wahl === null || (Array.isArray(wahl) && !wahl.length)) : false);
 }
 
+function suchKasten() {
+  const E = suchErg;
+  return `<div style="margin:8px 0 4px;padding:8px;border:1px solid #c9d1db;border-radius:5px;background:#f7f9fb">
+    <input id="such" type="search" placeholder="Lied, Bild oder Video suchen (z. B. „Großer Gott“, „EG 331“, „Taufe“)"
+      style="width:100%;font:inherit;padding:6px 8px;border:1px solid #b7c0cc;border-radius:4px">
+    ${E === null ? "" : !E.length ? `<div class="leise" style="margin-top:6px">Nichts gefunden.</div>`
+      : `<div class="wahl" style="margin-top:6px">${E.map((e, j) => `<button class="karte" data-treffer="${j}">
+          <span class="name">${e.typ === "lied" ? "♪" : "▣"} ${esc(e.name)}</span> <span class="info">${esc(e.ordner)}</span>
+          ${e.vorschau && e.vorschau[0] ? `<div class="vs">${esc(e.vorschau[0])}</div>` : ""}</button>`).join("")}</div>`}</div>`;
+}
+
+async function suchen() {
+  const q = suchText.trim();
+  if (q.length < 2) { suchErg = null; gezeichnet = ""; zeichnen(); return; }
+  const holeJ = async u => { try { return await (await fetch(u, { cache: "no-store" })).json(); } catch { return { eintraege: [] }; } };
+  const [l, m] = await Promise.all([holeJ("/ablauf/lieder?q=" + encodeURIComponent(q)), holeJ("/ablauf/medien?q=" + encodeURIComponent(q))]);
+  if (q !== suchText.trim()) return;  // inzwischen weitergetippt
+  suchErg = [...(l.eintraege || []).slice(0, 8).map(e => ({ ...e, typ: "lied" })),
+             ...(m.eintraege || []).slice(0, 6).map(e => ({ name: e.name, ordner: e.ordner, pfad: e.pfad, typ: e.typ }))];
+  zeichnen();
+}
+
+document.addEventListener("input", ev => {
+  if (ev.target.id !== "such") return;
+  suchText = ev.target.value;
+  clearTimeout(suchUhr);
+  suchUhr = setTimeout(suchen, 300);
+});
+
 document.addEventListener("click", ev => {
+  const t = ev.target.closest("[data-treffer]");
+  if (t && suchErg) {
+    const e = suchErg[+t.dataset.treffer];
+    const i = suchI;
+    suchI = null; suchErg = null; suchText = "";
+    befehl({ aktion: "ablauf_einfuegen", index: i, pfad: e.pfad });
+    return;
+  }
+  const plus = ev.target.closest("[data-plus]");
+  if (plus) {
+    const i = +plus.dataset.plus;
+    suchI = suchI === i ? null : i; suchErg = null; suchText = "";
+    zeichnen();
+    return;
+  }
+  if (ev.target.id === "b-ordner") { befehl({ aktion: "ablauf_col_ordner" }); return; }
   const k = ev.target.closest(".karte");
   if (k) {
     if (k.dataset.datei !== undefined) datei = k.dataset.datei;
@@ -167,7 +235,13 @@ document.addEventListener("click", ev => {
   if (!b || b.disabled) return;
   const f = frage();
   if (b.id === "b-weiter") {
-    if (schritt === "start") {
+    if (schritt === "ende") {
+      suchI = null; schritt = "fertig";
+      befehl({ aktion: "ablauf_col_schreiben" });
+    } else if (schritt === "fertig") {
+      beendet = true; zeichnen();
+      befehl({ aktion: "beenden" });
+    } else if (schritt === "start") {
       if (datei === stand.datei && stand.punkte.length) { schritt = "frage"; zeichnen(); return; }
       verlauf = []; merken();
       nrVorher = stand.nr; wartenSeit = Date.now(); schritt = "warten";
@@ -186,6 +260,7 @@ document.addEventListener("click", ev => {
     befehl({ aktion: "ablauf_frage", id: f.id, text: f.text ?? null, weg: true });
   } else if (b.id === "b-zurueck") {
     wahl = null;
+    if (schritt === "fertig") { schritt = "ende"; zeichnen(); return; }
     if (!verlauf.length) { schritt = "start"; zeichnen(); return; }
     const v = verlauf.pop(); merken();
     schritt = "frage";
