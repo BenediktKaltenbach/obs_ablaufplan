@@ -4,7 +4,8 @@
 <meta charset="utf-8">
 <title>Liedfilter</title>
 <!-- Startseite fuer die OBS-Docks. Wartet, bis der Liedfilter laeuft, und wechselt
-     dann zum Bedienfeld (dock.html) bzw. zum Ablauf (dock.html?seite=ablauf). Noetig,
+     dann zum Bedienfeld (dock.html), zum Ablauf (dock.html?seite=ablauf) bzw. zu den
+     Ablauf-Einstellungen (dock.html?seite=einstellungen). Noetig,
      weil OBS beim Start das Dock oft vor dem Liedfilter laedt und eine nicht
      erreichbare Adresse sonst nie neu versucht. -->
 <style>
@@ -20,7 +21,8 @@
   Solange er nicht läuft, schaltet niemand die Liedtexte.</p>
 <script>
 const ADRESSE = "http://localhost:8765/";
-const SEITE = new URLSearchParams(location.search).get("seite") === "ablauf" ? "ablauf" : "";
+const SEITEN = { ablauf: "ablauf", einstellungen: "ablauf?ansicht=einstellungen" };
+const SEITE = SEITEN[new URLSearchParams(location.search).get("seite")] || "";
 if (SEITE) document.getElementById("titel").textContent = "Ablauf wartet auf den Liedfilter …";
 let versuche = 0;
 async function pruefen() {

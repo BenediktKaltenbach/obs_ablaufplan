@@ -174,3 +174,22 @@ In der Kirche fertig machen (der Reihe nach):
 - In der Kirche prüfen: Steht im Dock unten „Stream-Ton: hört mit auf …“ mit dem richtigen
   Gerät? Sonst `[ton] quelle` (OBS-Quelle) oder `[ton] geraet` in `einstellungen.lokal.toml`.
   Testweise den Eingangspegel der Soundkarte hochdrehen, bis es verzerrt → roter Hinweis?
+
+## 6. Nach dem nächsten `git pull` (Stand Laptop 21.12.2026)
+- **Pakete:** `einrichten.cmd` nochmal ausführen (neu: `segno` für die QR-Codes). Ohne das zeigt
+  der Reiter „Handy“ nur die Adresse als Text.
+- **Stream Deck:** Plugin 1.1 neu bauen und installieren (Doppelklick auf das Paket):
+  `.venv\Scripts\python.exe streamdeck\paket_bauen.py`, dann
+  `streamdeck\de.liedfilter.streamDeckPlugin` öffnen. Neu: Schalter-Tasten „Automatik:
+  SongBeamer / Kameras / Mikros“ (grün an, grau aus). Am echten Stream Deck prüfen: Zustand
+  wechselt beim Druck und auch, wenn man im Dock umschaltet. Auf dem Laptop gab es kein Stream Deck.
+- **OBS einmal schließen (ganz weg, ca. 45 s) und neu starten:** Dann trägt sich das freiwillige
+  Dock „Ablauf-Einstellungen“ ein. Prüfen: Rückt der Jetzt-Punkt nach oben, solange es zu sehen
+  ist – und nicht mehr, wenn es geschlossen ist? (Ob OBS ein geschlossenes Dock als unsichtbar
+  meldet, ist ungeprüft.)
+- **Handy-Bedienung:** im Ablauf-Dock Reiter „Handy“ einschalten. Windows fragt nach der
+  Firewall → „Zugriff zulassen“ für **private** Netzwerke (der Mensch klickt). Ist das Netz der
+  Kirche als „Öffentlich“ eingestuft, geht es nicht – dann in Windows auf „Privat“ stellen.
+  WLAN-Passwort einmal im Dock eintragen (für den WLAN-QR-Code). Mit iPhone und Android testen:
+  QR scannen, PIN, Weiter drücken. Ist der Rechner per Kabel im Netz und das Handy im
+  Gäste-WLAN, geht es oft nicht (Geräte-Isolation).

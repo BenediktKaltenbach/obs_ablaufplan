@@ -62,6 +62,9 @@
   .warnung { margin: 2px 0 0 14px; font-size: 12px; color: #f0c674; }
   button.ok { padding: 0 6px; font-size: 11px; margin-left: 4px; }
   button.entfernen.scharf { border-color: var(--rot); color: #ffb3b0; }
+  button.weg { padding: 1px 7px; font-size: 14px; line-height: 18px; background: none; border-color: transparent; color: var(--leise); }
+  button.weg:hover { background: none; border-color: var(--rot); color: #ffb3b0; }
+  button.weg.scharf { font-size: 12px; }
   .mk-chip { padding: 1px 7px; font-size: 11px; margin: 2px 3px 0 0; border-radius: 10px; }
   .mk-chip.an { background: var(--gruen-bg); border-color: var(--gruen); color: #8ee6ab; }
   .mk-chip.aus { background: var(--rot-bg); border-color: var(--rot); color: #ffb3b0; }
@@ -104,22 +107,41 @@
   summary { cursor: pointer; color: var(--leise); font-size: 12px; text-transform: uppercase; letter-spacing: .06em; }
   .raster { display: grid; grid-template-columns: auto 1fr; gap: 4px 8px; align-items: center; margin-top: 6px; }
   .leer { color: var(--leise); font-style: italic; padding: 6px 2px; }
+  .reiter { display: flex; gap: 2px; margin-top: 8px; border-bottom: 1px solid var(--rand); flex-wrap: wrap; }
+  .reiter button { background: none; border: none; border-bottom: 2px solid transparent; border-radius: 0;
+           color: var(--leise); padding: 5px 10px; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; }
+  .reiter button:hover { color: var(--text); background: none; }
+  .reiter button.an { color: var(--text); border-bottom-color: var(--blau); }
+  .reiter-inhalt { margin-top: 8px; }
+  .handy-qr { display: flex; gap: 14px; flex-wrap: wrap; margin-top: 8px; }
+  .handy-qr > div { text-align: center; font-size: 12px; color: var(--leise); }
+  .handy-qr svg { display: block; border-radius: 4px; margin-bottom: 3px; }
 </style>
 </head>
 <body>
 <div id="inhalt"><div class="leer">Ablauf lädt …</div></div>
+<div id="platz"></div>
 
 <script>
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c =>
   ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 let stand = null, gezeichnet = "", bestaetigen = {}, offenDetails = new Set(), warWeg = false, getrenntSeit = 0;
+// Zwei Ansichten derselben Seite: das Ablauf-Dock (mit Reitern) und das freiwillige Dock
+// „Ablauf-Einstellungen“ (?ansicht=einstellungen), das alle Einstellungen untereinander zeigt.
+const ANSICHT = new URLSearchParams(location.search).get("ansicht") === "einstellungen" ? "einstellungen" : "ablauf";
+let reiter = "ablauf", gerueckt = null;
+try { reiter = localStorage.getItem("ablauf-reiter") || "ablauf"; } catch {}
+if (ANSICHT === "einstellungen") ["laden", "kategorien", "mikros"].forEach(k => offenDetails.add(k));  // Handy bleibt zu
+const abschnitt = (k, titel, inhalt, offen) =>
+  `<details data-k="${k}"${offen ? " open" : ""}><summary>${titel}</summary>${inhalt}</details>`;
 
 async function befehl(daten) {
   daten.nr = stand ? stand.nr : 0;
   try {
-    await fetch("/befehl", { method: "POST", headers: { "X-Liedfilter": "1", "Content-Type": "application/json" },
-                             body: JSON.stringify(daten) });
+    const r = await fetch("/befehl", { method: "POST", headers: { "X-Liedfilter": "1", "Content-Type": "application/json" },
+                                       body: JSON.stringify(daten) });
+    if (r.status === 401) { location.href = "/login"; return; }  // Handy: abgemeldet
   } catch {}
   setTimeout(holen, 150);
 }
@@ -131,7 +153,8 @@ function zweifach(knopf, text, aktion) {
   if (b) { clearTimeout(b.uhr); knopf.textContent = b.alt; delete bestaetigen[key]; aktion(); return; }
   const alt = knopf.textContent;
   knopf.textContent = text;
-  bestaetigen[key] = { alt, uhr: setTimeout(() => { knopf.textContent = alt; delete bestaetigen[key]; }, 3000) };
+  knopf.classList.add("scharf");
+  bestaetigen[key] = { alt, uhr: setTimeout(() => { knopf.textContent = alt; knopf.classList.remove("scharf"); delete bestaetigen[key]; }, 3000) };
 }
 
 // Ablauf aus einem weiteren Ordner (voller Pfad): Name und Ordner zeigen
@@ -150,7 +173,7 @@ function kameraOptionen(wert, standard, mitStandard) {
   const namen = [...stand.kameras];
   if (wert && wert !== "-" && !namen.includes(wert)) namen.unshift(wert);  // OBS gerade nicht verbunden
   let s = "";
-  if (mitStandard) s += `<option value=""${wert === "" ? " selected" : ""}>${standard ? "Kamera: " + esc(standard) + " (Standard)" : "Kamera wählen …"}</option>`;
+  if (mitStandard) s += `<option value=""${wert === "" ? " selected" : ""}>${standard ? "Szene: " + esc(standard) + " (Standard)" : "Szene wählen …"}</option>`;
   else s += `<option value=""${wert === "" ? " selected" : ""}>nicht umschalten</option>`;
   if (mitStandard) s += `<option value="-"${wert === "-" ? " selected" : ""}>nicht umschalten</option>`;
   s += namen.map(n => `<option value="${esc(n)}"${n === wert ? " selected" : ""}>${esc(n)}</option>`).join("");
@@ -159,7 +182,7 @@ function kameraOptionen(wert, standard, mitStandard) {
 
 function kameraAuswahl(p, i) {
   const standard = p.kamera_standard ?? (stand.standard_kameras[p.kategorie] || "");
-  return `<select data-aktion="kamera" data-i="${i}" title="Kamera (OBS-Szene), die live geht, wenn dieser Punkt dran ist">
+  return `<select data-aktion="kamera" data-i="${i}" title="OBS-Szene (z. B. Kamera), die live geht, wenn dieser Punkt dran ist">
     ${kameraOptionen(p.kamera, standard, true)}</select>`;
 }
 
@@ -261,9 +284,9 @@ function zeile(p, i) {
         ? ` <span class="leise" title="Kommt ${esc(stand.anfang_ab)} von selbst dran (Kameras oder SongBeamer automatisch), vorher mit Weiter.">· ab ${esc(stand.anfang_ab)}</span>` : ""} ${note} ${inVorschau}</span>
       <button class="klein" data-aktion="auswahl" data-i="${i}"
         title="Bild, PowerPoint oder Video anhängen: wird geöffnet, wenn der Punkt drankommt, und mit Weiter gezeigt">+ Bild</button>
-      <button class="klein entfernen${bestaetigen["loeschen-" + i] ? " scharf" : ""}" data-aktion="loeschen" data-i="${i}" data-key="loeschen-${i}"
-        title="Punkt aus dieser Liste entfernen (zweimal klicken). Die Ablauf-Datei bleibt unverändert.">${bestaetigen["loeschen-" + i] ? "Wirklich entfernen?" : "Entfernen"}</button>
-      <button class="klein" data-aktion="jetzt" data-i="${i}" title="Diesen Punkt jetzt dran nehmen (Kamera geht live)">▶</button></div>
+      <button class="klein" data-aktion="jetzt" data-i="${i}" title="Diesen Punkt jetzt dran nehmen (Kamera geht live)">▶</button>
+      <button class="weg entfernen${bestaetigen["loeschen-" + i] ? " scharf" : ""}" data-aktion="loeschen" data-i="${i}" data-key="loeschen-${i}"
+        title="Punkt aus dieser Liste entfernen (zweimal klicken). Die Ablauf-Datei bleibt unverändert.">${bestaetigen["loeschen-" + i] ? "Entfernen?" : "×"}</button></div>
     ${sbZeilen(p, i)}${medienZeilen(p, i)}${auswahlKasten(i)}
     <div class="unten">${katAuswahl(p, i)} ${kameraAuswahl(p, i)} ${punktMikros(p, i)}</div></div>`;
 }
@@ -302,12 +325,46 @@ function mikroJetzt(m) {
     + m.warnungen.map(w => `<div class="warnung">⚠ ${esc(w)}</div>`).join("");
 }
 
+// Handy-Bedienung (nur am Rechner selbst zu sehen): an/aus, QR-Codes, PIN, WLAN
+let handyPin = "", handyWlan = null, handyPw = "";
+function handyBereich(s) {
+  const f = s.handy;
+  let h = `<div class="zeile" style="margin-top:6px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+    <button id="b-handy" class="schalter" role="switch" aria-checked="${f.aktiv}"
+      title="An: Handys und Tablets im selben WLAN können den Ablauf bedienen – erst nach Eingabe der PIN.">
+      <span class="bahn"><span class="knopf"></span></span>Handy-Bedienung <span class="zustandtext">${f.aktiv ? "an" : "aus"}</span></button>
+    ${f.fehler ? `<span class="marke rot">${esc(f.fehler)}</span>` : ""}</div>`;
+  if (!f.aktiv) return h + `<div class="leise" style="margin-top:6px">Einschalten, dann erscheinen hier ein QR-Code und die PIN.</div>`;
+  if (f.qr || f.wlan_qr) h += `<div class="handy-qr">
+      ${f.wlan_qr ? `<div>${f.wlan_qr}1. WLAN „${esc(f.wlan_name)}“</div>` : ""}
+      ${f.qr ? `<div>${f.qr}${f.wlan_qr ? "2. " : ""}Ablauf öffnen</div>` : ""}</div>`;
+  h += `<div class="raster" style="margin-top:8px">
+    <span class="leise">Adresse</span><span>${f.adresse ? `<b style="word-break:break-all">${esc(f.adresse)}</b>` : "keine Netzwerkverbindung"}
+      ${f.weitere.length ? `<div class="leise">oder ${f.weitere.map(esc).join(", ")}</div>` : ""}</span>
+    <span class="leise">PIN</span><span><b style="font-size:16px;letter-spacing:.2em">${esc(f.pin)}</b>
+      <button class="klein" id="b-handy-pin" data-key="handy-pin" title="Zufällige neue PIN – meldet alle Handys ab">Neue PIN</button>
+      <input type="text" id="handy-pin" inputmode="numeric" maxlength="8" placeholder="eigene" value="${esc(handyPin)}" style="width:70px">
+      <button class="klein" id="b-handy-pin-setzen" title="Eigene PIN (4–8 Ziffern) – meldet alle Handys ab">Setzen</button></span>
+    <span class="leise">Angemeldet</span><span>${f.angemeldet} Gerät(e)
+      ${f.angemeldet ? `<button class="klein" id="b-handy-ab" data-key="handy-ab">Alle abmelden</button>` : ""}</span>
+    <span class="leise">WLAN</span><span style="display:flex;gap:4px;flex-wrap:wrap;align-items:center">
+      <input type="text" id="handy-wlan" value="${esc(handyWlan ?? f.wlan_name)}" placeholder="WLAN-Name" style="width:150px">
+      <input type="password" id="handy-wlan-pw" value="${esc(handyPw)}" placeholder="${f.wlan_passwort ? "Passwort gespeichert" : "WLAN-Passwort"}" style="width:140px">
+      <button class="klein" id="b-handy-wlan" title="Nur für den WLAN-QR-Code. Bleibt auf diesem Rechner.">Speichern</button></span>
+  </div>`;
+  if (!f.wlan_qr) h += `<div class="leise" style="margin-top:4px">Für einen WLAN-QR-Code: WLAN-Passwort eingeben und speichern.</div>`;
+  if (!f.qr_paket) h += `<div class="hinweis gelb">QR-Codes fehlen: Paket „segno“ ist nicht installiert – <b>einrichten.cmd</b> nochmal ausführen.</div>`;
+  h += `<div class="leise" style="margin-top:6px">Handy ins selbe WLAN, Code mit der Kamera scannen, PIN eingeben – danach bleibt es angemeldet
+    (auf dem iPhone als Symbol auf dem Home-Bildschirm einmal neu). Beim ersten Einschalten fragt Windows nach der Firewall:
+    „Zugriff zulassen“ für private Netzwerke. Gäste-WLANs, in denen sich Geräte nicht sehen, gehen nicht.</div>`;
+  return h;
+}
+
 function mikroBereich(s) {
   const m = s.mikros;
   if (!m) return "";
   m.szene = m.szene || { ist: null, soll: 2 }; m.tasten = m.tasten || {};
-  return `<details data-k="mikros"${offenDetails.has("mikros") ? " open" : ""}><summary>Mikrofone (Pult)${m.warnungen.length ? " ⚠" : ""}</summary>
-    <div class="leise" style="margin-top:6px">${m.verbunden
+  return `<div class="leise" style="margin-top:6px">${m.verbunden
       ? "Pult verbunden: " + esc(m.port) + (m.senden ? "" : " <span class='marke gelb' title='Kein MIDI-Ausgang zum Pult: mitlesen geht, schalten nicht'>nur lesen</span>")
         + (m.etwas_empfangen ? "" : ` <span class="marke" title="Normal, bis jemand am Pult eine Taste drückt oder einen Fader bewegt. Kommt dann immer noch nichts: am Pult MIDI → SETUP → Tx (Senden) einschalten.">noch nichts empfangen</span>`)
       : "<span class='marke rot'>Pult nicht verbunden</span> " + esc(m.diagnose || "") + " Neuer Versuch läuft von selbst."}</div>
@@ -319,34 +376,33 @@ function mikroBereich(s) {
       ${["zurueck", "weiter"].map(t => { const n = t === "weiter" ? "Weiter" : "Zurück";
         return m.lernen === "taste:" + t
           ? `<span class="marke gelb">Taste für ${n} drücken …</span> <button class="klein" data-aktion="mk_lernen_abbrechen">Abbrechen</button>`
-          : `<button class="klein" data-aktion="mk_taste_lernen" data-wert="${t}" title="Klicken, dann am Pult die Taste drücken (gedacht: USER DEFINED KEY ${t === "weiter" ? 8 : 7}). Wirkt wie der OBS-Hotkey „Ablauf: ${n}“.">${n}: ${m.tasten[t] ? "gelernt ✓" : "lernen"}</button>`
+          : `<button class="klein" data-aktion="mk_taste_lernen" data-wert="${t}" title="Klicken, dann am Pult die Taste drücken (gedacht: USER DEFINED KEY ${t === "weiter" ? 8 : 7}). Wirkt wie der OBS-Hotkey „Ablauf: ${n}“.">${n}: ${m.tasten[t] ? "gelernt ✓" : "Lernen"}</button>`
             + (m.tasten[t] ? `<button class="klein" data-aktion="mk_taste_vergessen" data-wert="${t}" title="Zuordnung löschen">×</button>` : "");
       }).join(" ")}</div>
-    <table class="mk-tab"><tr class="leise"><td>Name</td><td>Kanal</td><td>Zustand</td><td>Fader</td><td></td></tr>
+    <table class="mk-tab"><tr class="leise"><td>Name</td><td>Kanal</td><td>Zustand</td><td>Fader</td><td>ON-Taste</td></tr>
     ${m.kanaele.map(k => `<tr>
       <td><input type="text" data-aktion="mk_name" data-alt="${esc(k.name)}" value="${esc(k.name)}"></td>
       <td><input type="text" data-aktion="mk_kanal" data-alt="${esc(k.name)}" value="${esc(k.kanal)}" style="width:44px" title="Kanalnummer am Pult (nur zur Erinnerung)"></td>
       <td>${mkZustand(k)}</td>
       <td style="white-space:nowrap">${m.lernen === "fader:" + k.name
         ? `<span class="marke gelb">Fader bewegen …</span>`
-        : !k.fader_gelernt ? `<button class="klein" data-aktion="mk_fader_lernen" data-name="${esc(k.name)}" title="Klicken, dann den Fader dieses Kanals am Pult bewegen. Danach warnt das Dock, wenn er ganz unten steht, obwohl das Mikro gebraucht wird.">lernen</button>`
+        : !k.fader_gelernt ? `<button class="klein" data-aktion="mk_fader_lernen" data-name="${esc(k.name)}" title="Klicken, dann den Fader dieses Kanals am Pult bewegen. Danach warnt das Dock, wenn er ganz unten steht, obwohl das Mikro gebraucht wird.">Lernen</button>`
         : `${!k.fader ? `<span class="marke" title="Stellung unbekannt – kommt, sobald der Fader einmal bewegt wurde">?</span>`
             : `<span class="marke ${k.fader.unten ? "rot" : k.fader.tief ? "gelb" : "gruen"}" title="Faderstellung in % des Wegs (0 % = ganz unten/−∞, 100 % = ganz oben) – keine dB. ${k.fader.unten ? "Nahe −∞ – verdächtig" : k.fader.tief ? "Deutlich unter dem normalen Stand" : "In Ordnung"}${k.fader.normal !== null ? " · normal " + Math.round(k.fader.normal * 100) + " %" : " · normaler Stand noch nicht gemerkt"}">${Math.round(k.fader.anteil * 100)} %</span>`}
-           <button class="klein" data-aktion="mk_fader_normal" data-name="${esc(k.name)}" title="Jetzigen Stand als normal merken (Hinweis, wenn er später deutlich darunter steht)">normal</button>
+           <button class="klein" data-aktion="mk_fader_normal" data-name="${esc(k.name)}" title="Jetzigen Stand als normal merken (Hinweis, wenn er später deutlich darunter steht)">Als normal</button>
            <button class="klein" data-aktion="mk_fader_vergessen" data-name="${esc(k.name)}" title="Gelernten Fader löschen">×</button>`}</td>
       <td style="white-space:nowrap">${m.lernen === k.name
         ? `<span class="marke gelb">ON-Taste drücken …</span> <button class="klein" data-aktion="mk_lernen_abbrechen">Abbrechen</button>`
         : `<button class="klein" data-aktion="mk_lernen" data-name="${esc(k.name)}" title="Klicken, dann am Pult die ON-Taste dieses Kanals drücken">${k.gelernt ? "Neu lernen" : "Lernen"}</button>`}
         ${k.gelernt && m.verbunden ? `<button class="klein" data-aktion="mk_schalten" data-name="${esc(k.name)}" data-wert="${k.an ? "" : "1"}" title="Zum Ausprobieren am Pult schalten">${k.an ? "aus" : "ein"}schalten</button>` : ""}
-        <button class="klein entfernen" data-aktion="mk_loeschen" data-name="${esc(k.name)}" data-key="mk-${esc(k.name)}">Entfernen</button></td></tr>`).join("")}
+        <button class="weg entfernen" data-aktion="mk_loeschen" data-name="${esc(k.name)}" data-key="mk-${esc(k.name)}" title="Mikro entfernen (zweimal klicken)">×</button></td></tr>`).join("")}
     <tr><td><input type="text" id="mk-neu-name" placeholder="z. B. Kanzel" value="${esc(mkNeuName)}"></td>
       <td><input type="text" id="mk-neu-kanal" placeholder="17" value="${esc(mkNeuKanal)}" style="width:44px"></td>
       <td colspan="3"><button class="klein" id="b-mk-neu">+ Hinzufügen</button></td></tr></table>
     ${m.kanaele.length ? `<div class="leise" style="margin-top:8px">Welche Mikros wann: unter „Standard je Kategorie“ und an jedem Punkt.</div>` : ""}
     <div class="zeile" style="margin-top:8px"><span class="leise">Ausschalten erst nach</span>
       <input type="number" class="mk-zahl" id="mk-verz" min="0" max="30" step="0.5" value="${m.verzoegerung}"> <span class="leise">s</span></div>
-    <div class="leise" style="margin-top:4px">Schalter „Mikros“ oben: automatisch = beim Punktwechsel schalten; von Hand = nur warnen.</div>
-  </details>`;
+    <div class="leise" style="margin-top:4px">Schalter „Mikros“ oben: automatisch = beim Punktwechsel schalten; von Hand = nur warnen.</div>`;
 }
 
 function zeichnen(s) {
@@ -382,7 +438,7 @@ function zeichnen(s) {
     ${s.songbeamer && s.songbeamer.verbunden ? `<div class="zeile leise">SongBeamer: ${s.songbeamer.hintergrund ? "nur Hintergrund (H)" : s.songbeamer.schwarz ? "Schwarz"
         : s.songbeamer.datei ? esc(s.songbeamer.datei) + (s.songbeamer.seite ? " · Folie " + s.songbeamer.seite : "") : "–"}
         ${s.songbeamer.meldet ? "" : `<span class="marke gelb" title="SongBeamer schickt keine Rückmeldungen (Folie, Bild, geladenes Lied). Dann werden Bilder ausgeblendet. Abhilfe: in SongBeamer in der Werkzeugleiste „Allgemein“ ganz rechts den Knopf „Netzwerk“ eindrücken (bleibt gespeichert).">meldet nichts – in SongBeamer „Netzwerk“ einschalten</span>`}</div>` : ""}
-    </div>`;
+    </div>%%REITER%%`;
 
   if (s.lange_getrennt) h += `<div class="hinweis rot"><b>OBS nicht verbunden.</b> Abhilfe in OBS:
     <b>Werkzeuge → WebSocket-Servereinstellungen</b> → Haken „WebSocket-Server aktivieren“ entfernen,
@@ -395,17 +451,18 @@ function zeichnen(s) {
   // Stream-Ton: Uebersteuerung
   if (s.ton) for (const w of s.ton.hinweise || [])
     h += `<div class="hinweis ${w.rot ? "rot" : "gelb"}">${w.rot ? "<b>⚠ </b>" : ""}${esc(w.text)}</div>`;
+  let abl = "";  // Reiter „Ablauf“
   const pr = s.pruefung || {};
   const mitWarnung = (s.punkte || []).filter(p => (p.warnungen || []).length).length;
   const weggeklickt = (pr.global_quittiert || 0) + (s.punkte || []).reduce((n, p) => n + (p.warnungen_quittiert || 0), 0);
   const wiederZeigen = weggeklickt ? `<button class="klein" id="b-hinweise-zeigen" title="Weggeklickte Warnungen wieder anzeigen">${weggeklickt} ausgeblendete wieder zeigen</button>` : "";
   if ((pr.global || []).length || mitWarnung)
-    h += `<details class="hinweis gelb" data-k="pruefung"${offenDetails.has("pruefung") ? " open" : ""}>
+    abl += `<details class="hinweis gelb" data-k="pruefung"${offenDetails.has("pruefung") ? " open" : ""}>
       <summary>SongBeamer-Plan geprüft${pr.zeit ? " (" + esc(pr.zeit) + ")" : ""}: ${mitWarnung ? mitWarnung + " Punkt(e) mit Warnung" : "Hinweise"}</summary>
       ${(pr.global || []).map(g => `<div>⚠ ${esc(g)} <button class="klein ok" data-aktion="hinweis_weg" data-w="${esc(g)}" title="Hinweis ausblenden (wird für diesen Ablauf gemerkt)">OK, ausblenden</button></div>`).join("")}
       ${(s.punkte || []).filter(p => (p.warnungen || []).length).map(p => `<div><b>${esc(p.text)}</b>: ${esc(p.warnungen.join("; "))}</div>`).join("")}
       <div class="leise">Weiter funktioniert trotzdem – das sind nur Hinweise. Wird alle 20 s neu geprüft. ${wiederZeigen}</div></details>`;
-  else if (weggeklickt) h += `<div class="leise" style="margin-top:6px">SongBeamer-Plan geprüft – ${wiederZeigen}</div>`;
+  else if (weggeklickt) abl += `<div class="leise" style="margin-top:6px">SongBeamer-Plan geprüft – ${wiederZeigen}</div>`;
   if (s.stream_ende_in !== null && s.stream_ende_in !== undefined) {
     const was = s.sendung && s.sendung.aufnahme && s.aufnahme_beenden ? "Stream und Aufnahme enden" : "Stream endet";
     h += `<div class="hinweis rot"><b>${was} in ${s.stream_ende_in} s</b> (Schluss-Szene ist live)
@@ -416,67 +473,64 @@ function zeichnen(s) {
   const veraltet = !!(s.datum && s.datum < s.heute);
   if (veraltet) {
     const [j, m, t] = s.datum.split("-");
-    h += `<div class="hinweis rot"><b>Der geladene Ablauf ist vom ${t}.${m}.${j}.</b> Unten bei „Ablauf laden“ den heutigen wählen.</div>`;
+    h += `<div class="hinweis rot"><b>Der geladene Ablauf ist vom ${t}.${m}.${j}.</b> Bei „Ablauf laden“ den heutigen wählen.</div>`;
   }
 
   const P = s.punkte;
-  if (veraltet) h += "%%LADEN%%";
+  if (veraltet || !P.length) abl += "%%LADEN%%";
   if (!P.length) {
-    h += `<div class="leer">Noch kein Ablauf – unten bei „Ablauf laden“ eine Datei wählen.</div>`;
+    abl += `<div class="leer">Noch kein Ablauf – oben eine Datei wählen.</div>`;
   } else {
     // Jetzt
     if (s.aktuell !== null) {
       const p = P[s.aktuell];
-      h += `<div class="jetzt k-${p.kategorie}">
-        <div class="leise">Jetzt · ${esc(katName(p.kategorie) || "ohne Kategorie")}${p.kamera_wirkt && s.kameras_auto ?" · Kamera " + esc(p.kamera_wirkt) : ""}</div>
+      abl += `<div class="jetzt k-${p.kategorie}">
+        <div class="leise">Jetzt · ${esc(katName(p.kategorie) || "ohne Kategorie")}${p.kamera_wirkt && s.kameras_auto ?" · Szene " + esc(p.kamera_wirkt) : ""}</div>
         <div class="text">${esc(p.text)}</div>
         ${sbZeilen(p, s.aktuell)}${mikroJetzt(s.mikros)}${medienZeilen(p, s.aktuell)}${auswahlKasten(s.aktuell)}
         <div class="unten" style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap;align-items:center">${katAuswahl(p, s.aktuell)} ${kameraAuswahl(p, s.aktuell)} ${punktMikros(p, s.aktuell)}
           <button class="klein" data-aktion="auswahl" data-i="${s.aktuell}" title="Bild, PowerPoint oder Video anhängen">+ Bild</button></div>
         <div class="knoepfe"><button id="b-zurueck" title="Einen Punkt zurück">◀ Zurück</button>
           <button id="b-cue" class="weiter" title="Ein Knopf für alles (auch OBS-Hotkey „Ablauf: Weiter“): Läuft in SongBeamer das Lied dieses Punkts, kommt die nächste Folie – nach der letzten Folie Schwarz und der nächste Punkt. Sonst: der nächste Punkt.">Weiter ▶<small style="display:block;font-weight:400;font-size:11px;color:#cfe2fb">${esc(s.cue)}</small></button></div>
-        ${s.songbeamer && s.songbeamer.verbunden && s.automatik ? `<div style="text-align:right;margin-top:4px">
-          <button id="b-weiter" class="klein" title="Diesen Punkt sofort beenden, auch mitten im Lied (OBS-Hotkey „Ablauf: Punkt überspringen“). SongBeamer bleibt, wie es ist.">⏭ Punkt überspringen</button></div>` : ""}
         </div>`;
     } else if (P.every(p => p.erledigt)) {
-      h += `<div class="jetzt"><div class="text">Ablauf beendet</div>
+      abl += `<div class="jetzt"><div class="text">Ablauf beendet</div>
         <div class="knoepfe"><button id="b-zurueck">◀ Zurück</button></div></div>`;
     } else {
-      h += `<div class="jetzt"><div class="leise">Noch nicht begonnen</div>
+      abl += `<div class="jetzt"><div class="leise">Noch nicht begonnen</div>
         <div class="knoepfe"><button id="b-weiter" class="weiter">Ersten Punkt starten ▶</button></div></div>`;
     }
 
     // Als Naechstes: offene Punkte nach dem laufenden, dann offene davor
-    const ab = s.aktuell === null ? 0 : s.aktuell + 1;
+    const abIndex = s.aktuell === null ? 0 : s.aktuell + 1;
     const naechste = [], vorher = [], erledigt = [];
     P.forEach((p, i) => {
       if (i === s.aktuell) return;
       if (p.erledigt) erledigt.push(i);
-      else if (i >= ab) naechste.push(i);
+      else if (i >= abIndex) naechste.push(i);
       else vorher.push(i);
     });
-    h += `<h2>Als Nächstes</h2>` + (naechste.length ? naechste.map(i => zeile(P[i], i)).join("")
+    abl += `<h2>Als Nächstes</h2>` + (naechste.length ? naechste.map(i => zeile(P[i], i)).join("")
                                                     : `<div class="leer">nichts mehr offen</div>`);
-    if (vorher.length) h += `<h2>Noch offen von vorher</h2>` + vorher.map(i => zeile(P[i], i)).join("");
+    if (vorher.length) abl += `<h2>Noch offen von vorher</h2>` + vorher.map(i => zeile(P[i], i)).join("");
     if (erledigt.length)
-      h += `<details data-k="erledigt"${offenDetails.has("erledigt") ? " open" : ""}><summary>Erledigt (${erledigt.length})</summary>
+      abl += `<details data-k="erledigt"${offenDetails.has("erledigt") ? " open" : ""}><summary>Erledigt (${erledigt.length})</summary>
             <div style="margin-top:6px">${erledigt.map(i => zeile(P[i], i)).join("")}</div></details>`;
   }
 
   // Standardkameras je Kategorie
   const mitMikros = s.mikros && s.mikros.kanaele.length;
-  h += `<details data-k="kameras"${offenDetails.has("kameras") ? " open" : ""}><summary>Standard je Kategorie (Kamera${mitMikros ? ", Mikros" : ""})</summary>
-    <div class="raster">${s.kategorien.map(k => `<span>${esc(k.label)}</span>
+  const katInhalt = `<div class="raster">${s.kategorien.map(k => `<span>${esc(k.label)}</span>
       <span style="display:flex;gap:4px;flex-wrap:wrap;align-items:center"><select data-aktion="standardkamera" data-kategorie="${k.key}">${kameraOptionen(s.standard_kameras[k.key] || "", "", false)}</select>
       ${mitMikros ? mikroChips(s.mikros.kategorien[k.key] || { an: [], aus: [] }, { kategorie: k.key }, false) : ""}</span>`).join("")}
-    </div>${mitMikros ? `<div class="leise" style="margin-top:6px">🎤 an = für den Punkt einschalten, danach wieder aus · 🔇 aus = für den Punkt ausschalten (z. B. Raum-/Musikmikros bei der Predigt), danach wieder an. Am einzelnen Punkt mit × / + abweichend einstellen.</div>` : ""}</details>`;
-  h += mikroBereich(s);
+    </div>${mitMikros ? `<div class="leise" style="margin-top:6px">🎤 an = für den Punkt einschalten, danach wieder aus · 🔇 aus = für den Punkt ausschalten (z. B. Raum-/Musikmikros bei der Predigt), danach wieder an. Am einzelnen Punkt mit × / + abweichend einstellen.</div>` : ""}`;
+  let mik = mikroBereich(s);
   if (s.ton && s.ton.aktiv)
-    h += `<div class="leise" style="margin-top:8px" title="Hört das Aufnahmegerät der OBS-Audioquelle mit und warnt bei abgeschnittenen Spitzen (Übersteuerung vor dem PC).">Stream-Ton: ${s.ton.fehler
+    mik += `<div class="leise" style="margin-top:8px" title="Hört das Aufnahmegerät der OBS-Audioquelle mit und warnt bei abgeschnittenen Spitzen (Übersteuerung vor dem PC).">Stream-Ton: ${s.ton.fehler
       ? `<span class="marke gelb">${esc(s.ton.fehler)}</span>`
       : s.ton.geraet === null ? "wartet auf OBS …" : `hört mit auf „${esc(s.ton.geraet || "Standardgerät")}“${s.ton.quelle ? " (OBS: " + esc(s.ton.quelle) + ")" : ""}`}</div>`;
   if (s.mikros && s.mikros.meldung)
-    h += `<div class="hinweis ${s.mikros.meldung.fehler ? "rot" : "gelb"}" style="margin-top:6px">${esc(s.mikros.meldung.text)}</div>`;
+    mik += `<div class="hinweis ${s.mikros.meldung.fehler ? "rot" : "gelb"}" style="margin-top:6px">${esc(s.mikros.meldung.text)}</div>`;
 
   // Ablauf laden
   const vorwahl = veraltet && s.dateien.length ? s.dateien[0] : s.datei;  // neueste Datei vorschlagen
@@ -484,8 +538,7 @@ function zeichnen(s) {
   const gemerkt = Object.fromEntries(listen.map(l => [l.datei, l]));
   const wann = l => l.gespeichert ? l.gespeichert.slice(8, 10) + "." + l.gespeichert.slice(5, 7) + ". " + l.gespeichert.slice(11, 16) : "";
   const ohneDatei = listen.filter(l => !l.da);
-  const laden = `<details data-k="laden"${offenDetails.has("laden") || !P.length || veraltet ? " open" : ""}><summary>Ablauf laden</summary>
-    <div style="margin-top:6px">${s.dateien.length || ohneDatei.length
+  const ladenInhalt = `<div style="margin-top:6px">${s.dateien.length || ohneDatei.length
       ? `<select id="datei" style="width:100%">${s.dateien.map(d => `<option value="${esc(d)}"${d === vorwahl ? " selected" : ""}>${esc(dateiName(d))}${gemerkt[d] ? " ✎ bearbeitet " + esc(wann(gemerkt[d])) : ""}</option>`).join("")}
            ${ohneDatei.length ? `<optgroup label="Gespeicherte Listen (Datei nicht mehr da)">${ohneDatei.map(l => `<option value="liste:${esc(l.datei)}">💾 ${esc(l.ueberschrift)} (${esc(wann(l))})</option>`).join("")}</optgroup>` : ""}</select>
          <div style="margin-top:6px;display:flex;gap:6px;align-items:center"><button id="b-laden" data-key="laden" title="Lädt den Ablauf – mit den gespeicherten Änderungen (✎), falls es welche gibt">Laden</button></div>`
@@ -494,10 +547,29 @@ function zeichnen(s) {
         <button id="b-ordner" class="klein" ${s.dialog_offen ? "disabled" : ""}
           title="Ordner wählen, in dem die Abläufe liegen (z. B. im OneDrive der Kirche)">
           ${s.dialog_offen ? "Auswahlfenster offen …" : "📁 Ordner wählen …"}</button>
-        <span class="leise" style="word-break:break-all">${esc(s.ordner)}</span></div></div></details>`;
+        <span class="leise" style="word-break:break-all">${esc(s.ordner)}</span></div></div>`;
 
-  // veralteter Ablauf: Laden-Bereich oben statt unten
-  h = veraltet ? h.replace("%%LADEN%%", laden) : h + laden;
+  const mkWarn = s.mikros && s.mikros.warnungen.length ? " ⚠" : "";
+  const teile = {
+    kategorien: { titel: `Standard je Kategorie (Szene${mitMikros ? ", Mikros" : ""})`, reiter: "Kategorien", inhalt: katInhalt },
+    mikros: s.mikros || (s.ton && s.ton.aktiv) ? { titel: (s.mikros ? "Mikrofone (Pult)" : "Ton") + mkWarn,
+      reiter: (s.mikros ? "Mikros" : "Ton") + mkWarn, inhalt: mik } : null,
+    laden: { titel: "Ablauf laden", reiter: "Laden", inhalt: ladenInhalt },
+    handy: s.handy ? { titel: "Handy-Bedienung" + (s.handy.aktiv ? " (an)" : ""), reiter: "Handy", inhalt: handyBereich(s) } : null,
+  };
+  if (ANSICHT === "einstellungen") {
+    h = h.replace("%%REITER%%", "");
+    for (const k of ["laden", "kategorien", "mikros", "handy"])
+      if (teile[k]) h += abschnitt(k, teile[k].titel, teile[k].inhalt, offenDetails.has(k));
+  } else {
+    if (reiter !== "ablauf" && !teile[reiter]) reiter = "ablauf";
+    const knopf = (k, name) => `<button data-reiter="${k}" class="${reiter === k ? "an" : ""}">${name}</button>`;
+    h = h.replace("%%REITER%%", `<div class="reiter">${knopf("ablauf", "Ablauf")}${["kategorien", "mikros", "laden", "handy"]
+      .filter(k => teile[k]).map(k => knopf(k, teile[k].reiter)).join("")}</div>`);
+    // kein Ablauf oder einer von gestern: Laden gleich im Reiter „Ablauf“ offen
+    h += reiter === "ablauf" ? abl.replace("%%LADEN%%", abschnitt("laden", "Ablauf laden", ladenInhalt, true))
+                             : `<div class="reiter-inhalt">${teile[reiter].inhalt}</div>`;
+  }
   $("inhalt").innerHTML = h;
 }
 
@@ -525,12 +597,33 @@ document.addEventListener("change", ev => {
 document.addEventListener("click", ev => {
   const el = ev.target.closest("button");
   if (!el) return;
+  if (el.dataset.reiter) {
+    reiter = el.dataset.reiter;
+    try { localStorage.setItem("ablauf-reiter", reiter); } catch {}
+    gerueckt = null;
+    if (stand) { zeichnen(stand); nachOben(stand); }
+    return;
+  }
   if (el.id === "b-weiter") befehl({ aktion: "ablauf_weiter" });
   else if (el.id === "b-zurueck") befehl({ aktion: "ablauf_zurueck" });
   else if (el.id === "b-automatik") befehl({ aktion: "ablauf_automatik", wert: !stand.automatik });
   else if (el.id === "b-kameras") befehl({ aktion: "ablauf_kameras_auto", wert: !stand.kameras_auto });
   else if (el.id === "b-cue") befehl({ aktion: "ablauf_cue" });
   else if (el.id === "b-mikros") befehl({ aktion: "mikro_auto", wert: !stand.mikros.automatisch });
+  else if (el.id === "b-handy") befehl({ aktion: "fern_an", wert: !stand.handy.aktiv });
+  else if (el.id === "b-handy-pin") zweifach(el, "Alle abmelden?", () => befehl({ aktion: "fern_pin", neu: true }));
+  else if (el.id === "b-handy-pin-setzen") {
+    if (!/^\d{4,8}$/.test(handyPin.trim())) { $("handy-pin").focus(); return; }
+    befehl({ aktion: "fern_pin", pin: handyPin.trim() });
+    handyPin = "";
+  }
+  else if (el.id === "b-handy-ab") zweifach(el, "Wirklich alle?", () => befehl({ aktion: "fern_abmelden" }));
+  else if (el.id === "b-handy-wlan") {
+    const d = { aktion: "fern_wlan", name: handyWlan ?? stand.handy.wlan_name };
+    if (handyPw) d.passwort = handyPw;
+    befehl(d);
+    handyWlan = null; handyPw = "";
+  }
   else if (el.id === "b-mk-neu") {
     const n = $("mk-neu-name").value.trim();
     if (!n) { $("mk-neu-name").focus(); return; }
@@ -551,7 +644,7 @@ document.addEventListener("click", ev => {
   else if (el.dataset.aktion === "mk_taste_vergessen") befehl({ aktion: "mikro_taste_vergessen", wert: el.dataset.wert });
   else if (el.dataset.aktion === "mk_schalten") befehl({ aktion: "mikro_schalten", name: el.dataset.name, wert: !!el.dataset.wert });
   else if (el.dataset.aktion === "mk_loeschen")
-    zweifach(el, "Wirklich entfernen?", () => befehl({ aktion: "mikro_kanal_loeschen", name: el.dataset.name }));
+    zweifach(el, "Entfernen?", () => befehl({ aktion: "mikro_kanal_loeschen", name: el.dataset.name }));
   else if (el.id === "b-ordner") befehl({ aktion: "ablauf_ordner_waehlen" });
   else if (el.id === "b-anfang") zweifach(el, "Wirklich auf Anfang? Nochmal klicken", () => befehl({ aktion: "ablauf_auf_anfang" }));
   else if (el.id === "b-laden") {
@@ -566,7 +659,7 @@ document.addEventListener("click", ev => {
   else if (el.dataset.aktion === "hinweis_weg") befehl({ aktion: "ablauf_hinweis_weg", text: el.dataset.w });
   else if (el.id === "b-speichern") befehl({ aktion: "ablauf_liste_speichern" });
   else if (el.dataset.aktion === "loeschen")
-    zweifach(el, "Wirklich entfernen?", () => befehl({ aktion: "ablauf_punkt_loeschen", index: +el.dataset.i }));
+    zweifach(el, "Entfernen?", () => befehl({ aktion: "ablauf_punkt_loeschen", index: +el.dataset.i }));
   else if (el.dataset.aktion === "auswahl") {
     const i = +el.dataset.i;
     auswahlFuer = auswahlFuer === i ? null : i;
@@ -583,6 +676,9 @@ document.addEventListener("click", ev => {
 });
 document.addEventListener("input", ev => {
   if (ev.target.id === "mk-neu-name") { mkNeuName = ev.target.value; return; }
+  if (ev.target.id === "handy-pin") { handyPin = ev.target.value; return; }
+  if (ev.target.id === "handy-wlan") { handyWlan = ev.target.value; return; }
+  if (ev.target.id === "handy-wlan-pw") { handyPw = ev.target.value; return; }
   if (ev.target.id === "mk-neu-kanal") { mkNeuKanal = ev.target.value; return; }
   if (ev.target.id !== "auswahl-suche") return;
   auswahlSuche = ev.target.value;
@@ -594,21 +690,39 @@ document.addEventListener("toggle", ev => {
   if (k) ev.target.open ? offenDetails.add(k) : offenDetails.delete(k);
 }, true);
 
+// Läuft der Ablauf und ist das Dock „Ablauf-Einstellungen“ offen: den Jetzt-Punkt ganz nach oben
+// rücken, sobald ein neuer Punkt dran ist. Kopf und Reiter bleiben darüber (hochscrollen).
+function nachOben(s) {
+  const punkt = ANSICHT === "ablauf" && reiter === "ablauf" && s.einstellungen_dock && s.aktuell !== null ? s.aktuell : null;
+  const karte = document.querySelector(".jetzt");
+  const platz = $("platz");
+  if (punkt === null || !karte) { platz.style.height = "0px"; gerueckt = null; return; }
+  // genug Platz darunter, damit die Karte überhaupt ganz oben stehen kann (ohne den Platz selbst
+  // erst auf 0 zu setzen - sonst springt die Seite bei jedem Neuzeichnen zurück)
+  const ohne = document.documentElement.scrollHeight - platz.offsetHeight;
+  platz.style.height = Math.max(0, karte.offsetTop + window.innerHeight - ohne) + "px";
+  if (punkt !== gerueckt) { karte.scrollIntoView({ block: "start" }); gerueckt = punkt; }
+}
+
 async function holen() {
   try {
-    const r = await fetch("/ablauf/status", { cache: "no-store" });
+    // Das Einstellungs-Dock meldet sich, solange es zu sehen ist (dann rückt das Ablauf-Dock den Jetzt-Punkt nach oben)
+    const r = await fetch("/ablauf/status" + (ANSICHT === "einstellungen"
+      ? "?sichtbar=" + (document.visibilityState === "hidden" ? 0 : 1) : ""), { cache: "no-store" });
+    if (r.status === 401) { location.href = "/login"; return; }  // Handy: abgemeldet
     const s = await r.json();
     // Liedfilter war weg und ist wieder da (z. B. neu gestartet): Seite neu laden, damit
     // auch eine geaenderte Fassung dieses Docks gilt.
     if (warWeg) { location.reload(); return; }
     // Nicht neu zeichnen, solange eine Auswahl offen ist oder getippt wird
     const fokus = document.activeElement;
-    if (fokus && (fokus.tagName === "SELECT" || fokus.tagName === "INPUT" && ["time", "search", "text", "number"].includes(fokus.type))) return;
+    if (fokus && (fokus.tagName === "SELECT" || fokus.tagName === "INPUT" && ["time", "search", "text", "number", "password"].includes(fokus.type))) return;
     const minute = new Date().getMinutes();
     if (s.verbunden || s.laedt) getrenntSeit = 0; else getrenntSeit = getrenntSeit || Date.now();
     s.lange_getrennt = !!getrenntSeit && Date.now() - getrenntSeit > 15000;
-    const kennung = s.laedt ? "laedt" : `${s.version}|${minute}|${s.begonnen}|${!!s.meldung}|${JSON.stringify(s.songbeamer)}|${s.cue}|${s.verbunden}|${s.lange_getrennt}|${s.stream_ende_in}|${JSON.stringify(s.sendung)}|${JSON.stringify(s.mikros)}`;
+    const kennung = s.laedt ? "laedt" : `${s.version}|${minute}|${s.begonnen}|${!!s.meldung}|${JSON.stringify(s.songbeamer)}|${s.cue}|${s.verbunden}|${s.lange_getrennt}|${s.stream_ende_in}|${JSON.stringify(s.sendung)}|${JSON.stringify(s.mikros)}|${s.einstellungen_dock}|${JSON.stringify(s.handy)}`;
     if (kennung !== gezeichnet) { gezeichnet = kennung; zeichnen(s); }
+    nachOben(s);
   } catch {
     $("inhalt").innerHTML = `<div class="hinweis rot">Liedfilter läuft nicht – das Ablauf-Dock braucht ihn.</div>`;
     gezeichnet = "";

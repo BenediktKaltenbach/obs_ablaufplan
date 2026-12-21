@@ -141,6 +141,18 @@ Der Nutzer startet `einrichten.cmd`, oder du führst die Schritte selbst aus. De
     - Laden-Menü: Abläufe mit gespeicherter Liste (✎) und Listen ohne Datei (`test_listen.py`).
       „Original ohne Änderungen laden“ will der Nutzer nicht.
     - Prüfen in der Kirche: `KIRCHENRECHNER_TODO.md` Abschnitt 5b und 5c.
+    - Dock (21.12.2026): Kopf bleibt immer oben, darunter Reiter (Ablauf/Kategorien/Mikros/Laden).
+      Freiwilliges Dock „Ablauf-Einstellungen“ (`ablauf?ansicht=einstellungen`, einmal eingetragen,
+      `test_docks.py`); ist es sichtbar, rückt der Jetzt-Punkt nach oben. „Punkt überspringen“ nur
+      noch Hotkey/Stream Deck. „Kamera wählen“ heißt „Szene wählen“, Entfernen ist ein ×.
+      Fix: `mikro_`-Befehle kamen nie beim Dock an (`panel.py`).
+    - Handy-Bedienung (`fernbedienung.py`, `test_handy.py`): zweiter Server auf Port 8766 (alle
+      Netzwerkkarten) nur wenn im Dock eingeschaltet; PIN (4–8 Ziffern) → Cookie, Sperre nach 5
+      Fehlversuchen; Beenden und `fern_`-Befehle nur lokal. QR-Codes (Adresse, WLAN) mit `segno`.
+      Gespeichert in `fernbedienung.json` (ignoriert, enthält das WLAN-Passwort – nie protokollieren).
+      Mobile Daten ohne VPN bewusst nicht gebaut (4-stellige PIN wäre im Internet zu schwach).
+    - Stream-Deck-Plugin 1.1: Schalter-Tasten Automatik SongBeamer/Kameras/Mikros mit Zustand
+      (grün an, grau aus). Nur im Browser gegen Testdaten geprüft – Laptop hat kein Stream Deck/Node.
   - **Offen:** eingerückte Unterpunkte im Ablauf (`gliederung.py`, `test_gliederung.py`, LLM
     entscheidet Punkt/Unterpunkte, Abendmahl immer alle). Ein Subagent hat angefangen; Dateien
     sind ungeprüft und nicht im Repo, noch nicht in `ablauf.py` eingebunden.

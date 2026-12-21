@@ -1,4 +1,4 @@
-"""Bedienfeld und Ablauf automatisch als Docks in OBS eintragen.
+"""Bedienfeld, Ablauf und Ablauf-Einstellungen automatisch als Docks in OBS eintragen.
 
 OBS speichert seine benutzerdefinierten Browser-Docks in der Benutzer-
 konfiguration (%APPDATA%\\obs-studio\\user.ini, aeltere Versionen global.ini),
@@ -11,6 +11,9 @@ Die Adresse zeigt auf dock.html in DIESEM Ordner - auf jedem Rechner
 automatisch richtig. Liegt der Ordner spaeter woanders, wird sie angepasst.
 Ein vorhandenes Liedfilter-Dock (auch ein von Hand angelegtes mit
 http://localhost:8765) wird uebernommen, damit seine Position erhalten bleibt.
+
+Das Dock „Ablauf-Einstellungen“ ist freiwillig: Es wird nur einmal eingetragen (gemerkt in
+EINSTELLUNGEN_MERKER). Entfernt der Nutzer es in OBS, kommt es nicht wieder.
 """
 
 from __future__ import annotations
@@ -31,6 +34,9 @@ TITEL = "Liedfilter"
 ADRESSE = Path(__file__).with_name("dock.html").as_uri()
 ABLAUF_TITEL = "Ablauf"
 ABLAUF_ADRESSE = ADRESSE + "?seite=ablauf"
+EINSTELLUNGEN_TITEL = "Ablauf-Einstellungen"
+EINSTELLUNGEN_ADRESSE = ADRESSE + "?seite=einstellungen"
+EINSTELLUNGEN_MERKER = Path(__file__).with_name("dock_einstellungen.eingetragen")
 
 
 def obs_laeuft() -> bool:
@@ -54,28 +60,56 @@ def konfig_datei() -> Path | None:
     return None
 
 
+def _ist_einstellungen(d: dict) -> bool:
+    url = d.get("url", "").lower()
+    return "seite=einstellungen" in url or "ansicht=einstellungen" in url
+
+
 def _ist_ablauf(d: dict) -> bool:
     url = d.get("url", "").lower()
+    if _ist_einstellungen(d):
+        return False
     return "seite=ablauf" in url or re.search(r"(localhost|127\.0\.0\.1):8765/ablauf", url) is not None
 
 
 def _ist_unseres(d: dict) -> bool:
     url = d.get("url", "")
-    if _ist_ablauf(d):
+    if _ist_ablauf(d) or _ist_einstellungen(d):
         return False
     return (d.get("title") == TITEL or re.search(r"(localhost|127\.0\.0\.1):8765", url) is not None
             or url.lower().endswith("/liedfilter/dock.html") or url == ADRESSE)
 
 
-def dock_eintragen(datei: Path | None = None) -> str | None:
-    """Traegt beide Docks (Liedfilter, Ablauf) ein bzw. korrigiert sie.
+def dock_eintragen(datei: Path | None = None, merker: Path | None = None) -> str | None:
+    """Traegt die Docks (Liedfilter, Ablauf, einmalig Ablauf-Einstellungen) ein bzw. korrigiert sie.
     Rueckgabe: was geaendert wurde (None = nichts)."""
-    was = [w for w in (_ein_dock_eintragen(TITEL, ADRESSE, _ist_unseres, datei),
-                       _ein_dock_eintragen(ABLAUF_TITEL, ABLAUF_ADRESSE, _ist_ablauf, datei)) if w]
+    merker = merker or EINSTELLUNGEN_MERKER
+    erstmals = not merker.exists()
+    was = [_ein_dock_eintragen(TITEL, ADRESSE, _ist_unseres, datei),
+           _ein_dock_eintragen(ABLAUF_TITEL, ABLAUF_ADRESSE, _ist_ablauf, datei)]
+    einst = _ein_dock_eintragen(EINSTELLUNGEN_TITEL, EINSTELLUNGEN_ADRESSE, _ist_einstellungen, datei,
+                                neu_anlegen=erstmals)
+    if erstmals and (einst or _schon_da(_ist_einstellungen, datei)):  # auch von Hand angelegt
+        merker.write_text("Das Dock Ablauf-Einstellungen wurde einmal in OBS eingetragen.\n", encoding="utf-8")
+    was = [w for w in was + [einst] if w]
     return ", ".join(was) or None
 
 
-def _ein_dock_eintragen(titel: str, adresse: str, ist_es, datei: Path | None) -> str | None:
+def _schon_da(ist_es, datei: Path | None) -> bool:
+    datei = datei or konfig_datei()
+    if datei is None:
+        return False
+    for z in datei.read_text(encoding="utf-8-sig", errors="replace").splitlines():
+        if z.startswith("ExtraBrowserDocks="):
+            try:
+                return any(ist_es(d) for d in json.loads(z.split("=", 1)[1]))
+            except ValueError:
+                return False
+    return False
+
+
+def _ein_dock_eintragen(titel: str, adresse: str, ist_es, datei: Path | None,
+                        neu_anlegen: bool = True) -> str | None:
     datei = datei or konfig_datei()
     if datei is None:
         return None
@@ -108,6 +142,8 @@ def _ein_dock_eintragen(titel: str, adresse: str, ist_es, datei: Path | None) ->
         erstes.update(title=titel, url=adresse)  # uuid bleibt: OBS merkt sich daran die Position
         docks = [d for d in docks if d is erstes or not ist_es(d)]
         was = f"{titel}-Dock angepasst"
+    elif not neu_anlegen:
+        return None  # vom Nutzer entfernt - nicht wieder eintragen
     else:
         docks.append({"title": titel, "url": adresse, "uuid": uuid.uuid4().hex})
         was = f"{titel}-Dock eingetragen"

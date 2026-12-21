@@ -10,6 +10,10 @@ Server es per CORS erlaubt (tut er nicht). So kann keine Webseite, die zufaellig
 auf dem Kirchenrechner offen ist, den Filter umschalten.
 
 Der Port dient zugleich als Sperre: Ist er belegt, laeuft schon ein Liedfilter.
+
+Handy-Bedienung (fernbedienung.py): Derselbe Handler laeuft dann zusaetzlich auf Port 8766 im
+Netz. Dort gilt er erst nach der PIN (Cookie), und Beenden sowie die Einstellungen der
+Handy-Bedienung sind gesperrt.
 """
 
 from __future__ import annotations
@@ -46,23 +50,73 @@ class Panel:
         self.ablauf = None                    # Ablauf-Dock (ablauf.Ablauf)
         self.ende = threading.Event()         # Befehl "beenden" (z. B. vom OBS-Skript)
         self.server: ThreadingHTTPServer | None = None
+        self.einstellungen_gesehen = 0.0       # letzte Abfrage des sichtbaren Docks „Ablauf-Einstellungen“
+        self.fern = None                       # Handy-Bedienung (fernbedienung.Fernbedienung)
 
 
-def starte_panel(port: int, warten_s: float = 10) -> Panel | None:
-    """None, wenn der Port belegt bleibt - dann laeuft schon ein Liedfilter."""
+COOKIE = "lf_handy"
+GESCHUETZT_JSON = ("/status", "/ablauf/status", "/ablauf/medien")  # ohne Anmeldung: 401 statt Login-Seite
+
+
+def starte_panel(port: int, warten_s: float = 10, fern=None) -> Panel | None:
+    """None, wenn der Port belegt bleibt - dann laeuft schon ein Liedfilter.
+    fern: Handy-Bedienung (fernbedienung.Fernbedienung) oder None."""
     panel = Panel()
+    panel.fern = fern
 
     class Handler(BaseHTTPRequestHandler):
-        def _antwort(self, code: int, daten: bytes = b"", art: str = "application/json") -> None:
+        def _antwort(self, code: int, daten: bytes = b"", art: str = "application/json",
+                     kopf: dict | None = None) -> None:
             self.send_response(code)
             self.send_header("Content-Type", art)
             self.send_header("Cache-Control", "no-store")
             self.send_header("Content-Length", str(len(daten)))
+            for k, v in (kopf or {}).items():
+                self.send_header(k, v)
             self.end_headers()
             self.wfile.write(daten)
 
+        # --- Handy-Bedienung ---------------------------------------------------------------
+        def _handy(self):
+            """Die Handy-Bedienung, wenn diese Anfrage ueber den Netz-Server kommt, sonst None."""
+            return getattr(self.server, "fern", None)
+
+        def _angemeldet(self) -> bool:
+            from http.cookies import SimpleCookie
+            try:
+                c = SimpleCookie(self.headers.get("Cookie", ""))
+            except Exception:
+                return False
+            return self._handy().angemeldet(c[COOKIE].value if COOKIE in c else None)
+
+        def _login_seite(self, meldung: str = "") -> None:
+            from fernbedienung import LOGIN_SEITE
+            from html import escape
+            self._antwort(200, LOGIN_SEITE.replace("%MELDUNG%", escape(meldung)).encode("utf-8"), "text/html; charset=utf-8")
+
+        def _login(self) -> None:
+            from urllib.parse import parse_qs
+            laenge = min(int(self.headers.get("Content-Length", 0) or 0), 1000)
+            pin = parse_qs(self.rfile.read(laenge).decode("utf-8", "replace")).get("pin", [""])[0]
+            token, meldung = self._handy().anmelden(self.client_address[0], pin)
+            if not token:
+                self._login_seite(meldung)
+                return
+            self._antwort(303, kopf={"Location": "/ablauf",
+                                     "Set-Cookie": f"{COOKIE}={token}; Path=/; Max-Age=31536000; HttpOnly; SameSite=Lax"})
+
         def do_GET(self):
             pfad = self.path.split("?", 1)[0]
+            if self._handy():
+                if pfad == "/login":
+                    self._login_seite()
+                    return
+                if not self._angemeldet():
+                    if pfad in GESCHUETZT_JSON:
+                        self._antwort(401)
+                    else:
+                        self._antwort(303, kopf={"Location": "/login"})
+                    return
             if pfad in ("/", "/index.html"):
                 self._antwort(200, SEITE.read_bytes(), "text/html; charset=utf-8")
             elif pfad == "/status":
@@ -76,14 +130,26 @@ def starte_panel(port: int, warten_s: float = 10) -> Panel | None:
                 liste = panel.ablauf.medien_auswahl(q) if panel.ablauf else {"eintraege": [], "gesamt": 0}
                 self._antwort(200, json.dumps(liste, ensure_ascii=False).encode())
             elif pfad == "/ablauf/status":
+                if "sichtbar=1" in self.path:  # vom Dock „Ablauf-Einstellungen“, solange es zu sehen ist
+                    panel.einstellungen_gesehen = time.monotonic()
                 stand = panel.ablauf.schnappschuss() if panel.ablauf else {"laedt": True}
+                if panel.ablauf:
+                    stand = dict(stand, einstellungen_dock=time.monotonic() - panel.einstellungen_gesehen < 5)
+                    if panel.fern is not None and not self._handy():  # Einstellungen nur am Rechner selbst
+                        stand["handy"] = panel.fern.schnappschuss()
                 self._antwort(200, json.dumps(stand, ensure_ascii=False).encode())
             else:
                 self._antwort(404)
 
         def do_POST(self):
+            if self._handy() and self.path == "/login":
+                self._login()
+                return
             if self.path != "/befehl" or self.headers.get("X-Liedfilter") != "1":
                 self._antwort(403)
+                return
+            if self._handy() and not self._angemeldet():
+                self._antwort(401)
                 return
             try:
                 laenge = int(self.headers.get("Content-Length", 0))
@@ -94,9 +160,16 @@ def starte_panel(port: int, warten_s: float = 10) -> Panel | None:
             if not isinstance(befehl, dict):
                 self._antwort(400)
                 return
-            if befehl.get("aktion") == "beenden":
+            aktion = str(befehl.get("aktion", ""))
+            if self._handy() and (aktion == "beenden" or aktion.startswith("fern_")):
+                self._antwort(403)  # nur am Rechner selbst
+                return
+            if aktion == "beenden":
                 log.info("Beenden angefordert (Bedienfeld/OBS-Skript)")
                 panel.ende.set()
+            elif aktion.startswith("fern_"):
+                if panel.fern is not None:
+                    panel.fern.befehl(befehl)
             elif str(befehl.get("aktion", "")).startswith(("ablauf_", "mikro_")):  # Ablauf-Dock (mit Mikros)
                 if panel.ablauf is not None:
                     panel.ablauf.befehl(befehl)  # aendert nur Zustand; OBS schaltet der Hauptfaden
@@ -120,4 +193,9 @@ def starte_panel(port: int, warten_s: float = 10) -> Panel | None:
     panel.server.daemon_threads = True
     threading.Thread(target=panel.server.serve_forever, name="panel", daemon=True).start()
     log.info("Bedienfeld: http://localhost:%d", port)
+    if fern is not None:
+        try:
+            fern.anwenden(Handler)
+        except Exception as fehler:  # nie das Bedienfeld verhindern
+            log.warning("HANDY: nicht gestartet: %s", fehler)
     return panel

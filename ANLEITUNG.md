@@ -160,7 +160,22 @@ nur auf diesem Rechner erreichbar.
 Ein zweites Dock **„Ablauf“** zeigt den Gottesdienst-Ablauf. Oben steht der Punkt, der
 gerade dran ist, darunter die nächsten.
 
-- **Ablauf laden:** unten im Dock unter „Ablauf laden“. Angeboten werden:
+- **Kopf und Reiter:** Ganz oben bleiben immer Überschrift, Beginn und die Schalter
+  (SongBeamer, Kameras, Mikros). Darunter die Reiter **Ablauf · Kategorien · Mikros · Laden**.
+- **Dock „Ablauf-Einstellungen“** (freiwillig): zeigt Laden, Standard je Kategorie und Mikros
+  untereinander, alles gleichzeitig. Es wird einmal von selbst in OBS eingetragen; wer es nicht
+  will, schließt es (Docks-Menü) oder entfernt es – dann kommt es nicht wieder. Wieder anlegen:
+  Docks → Benutzerdefinierte Browser-Docks, Adresse `http://localhost:8765/ablauf?ansicht=einstellungen`.
+- **Handy-Bedienung** (Reiter „Handy“): einschalten, dann zeigt das Dock zwei QR-Codes – das
+  WLAN (nachdem das WLAN-Passwort einmal gespeichert ist) und die Adresse des Ablaufs – und
+  die PIN. Handy ins selbe WLAN, Code mit der Kamera scannen, PIN eingeben. Das Handy bleibt
+  angemeldet, bis jemand eine neue PIN vergibt oder „Alle abmelden“ drückt. Nach 5 falschen PINs
+  ist das Gerät eine Minute gesperrt, danach jeweils doppelt so lange. Beenden und die
+  Handy-Einstellungen gehen nur am Rechner. Ohne gleiches WLAN (z. B. mobile Daten) geht es nicht.
+- Ist das Einstellungs-Dock zu sehen und läuft der Ablauf, rückt das Ablauf-Dock bei jedem neuen
+  Punkt den Jetzt-Punkt ganz nach oben. Kopf und Reiter erreicht man durch Hochscrollen.
+
+- **Ablauf laden:** im Reiter „Laden“. Angeboten werden:
   - die `.docx`- und `.txt`-Dateien aus dem Ordner bei `[ablauf] ordner` (auf dem Kirchenrechner
     `OneDrive …\Abläufe als doxc`, eingetragen in `einstellungen.lokal.toml`),
   - dazu aus dem SongBeamer-Ordner (dort liegen die `.col`) Dateien wie `261220.docx` oder
@@ -194,7 +209,8 @@ gerade dran ist, darunter die nächsten.
   - In allen anderen Fällen kommt der nächste Punkt.
   - Unter dem Knopf steht, was der nächste Druck tut. Vor dem ersten Liedtext steht dort
     „1. Folie“.
-  - **⏭ Punkt überspringen** (auch als Hotkey) beendet den Punkt sofort, auch mitten im Lied.
+  - **Punkt überspringen** (nur Hotkey und Stream Deck; im Dock der ▶ am nächsten Punkt)
+    beendet den Punkt sofort, auch mitten im Lied.
   - **◀ Zurück** gibt es auch als Hotkey.
   - Hotkeys belegen: OBS → Einstellungen → Hotkeys → „Ablauf: Weiter“ / „Ablauf: Zurück“ /
     „Ablauf: Punkt überspringen“.
@@ -204,7 +220,11 @@ gerade dran ist, darunter die nächsten.
   - Nicht Strg+Alt + Zahl/Buchstabe: Das ist auf deutschen Tastaturen Alt Gr, z. B. Alt Gr+8 = „[“.
 - **Stream Deck:** Das eigene Plugin „Liedfilter“ (`streamdeck\de.liedfilter.streamDeckPlugin`,
   Doppelklick installiert es) bringt drei Tasten mit: **Weiter**, **Zurück** und
-  **Punkt überspringen**.
+  **Punkt überspringen**. Dazu drei Schalter: **Automatik: SongBeamer**, **Automatik: Kameras**
+  und **Automatik: Mikros**. Sie sind grün, wenn an/automatisch, und grau, wenn aus/von Hand,
+  und schalten beim Druck um, wie die Schalter oben im Dock. „Pult?“ heißt: Pult nicht verbunden.
+  Nach einem Update das Paket neu bauen (`streamdeck\paket_bauen.py`) und per Doppelklick
+  installieren.
   - Die Weiter-Taste zeigt laufend, was der nächste Druck tut, z. B. „Folie ▶ 3“,
     „Text weg (H)“, „Schwarz + weiter“ oder den nächsten Punkt.
   - Läuft der Liedfilter nicht, steht „Liedfilter aus“ darauf.
@@ -266,7 +286,7 @@ gerade dran ist, darunter die nächsten.
   - **Kameras automatisch:** Beim Weiterschalten geht die Kamera des Punkts live und die des
     nächsten Punkts in die Vorschau.
   - **Kameras von Hand:** Der Ablauf schaltet keine Kamera.
-- **Entfernen** an einem Punkt (zweimal klicken) nimmt ihn aus der Liste. Die Ablauf-Datei
+- **×** ganz rechts an einem Punkt (zweimal klicken) nimmt ihn aus der Liste. Die Ablauf-Datei
   bleibt unverändert. **+ Bild** hängt ein Bild, eine PowerPoint oder ein Video an.
 - **Liste speichern:** Gelöschte Punkte, geänderte Kameras/Kategorien und angehängte Bilder
   merkt sich das Dock je Ablauf-Datei (bei jeder Änderung von selbst, oder mit

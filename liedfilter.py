@@ -58,7 +58,13 @@ def _lauf(e, mit_obs: bool) -> None:
     # Bedienfeld zuerst: es zeigt "laedt ..." und verhindert einen zweiten Liedfilter
     panel = None
     if e.panel_port:
-        panel = starte_panel(e.panel_port)
+        try:  # Handy-Bedienung (an/aus im Ablauf-Dock); nie den Liedfilter verhindern
+            from fernbedienung import Fernbedienung
+            fern = Fernbedienung()
+        except Exception as fehler:
+            log.warning("HANDY: nicht geladen: %s", fehler)
+            fern = None
+        panel = starte_panel(e.panel_port, fern=fern)
         if panel is None:
             log.warning("Port %d ist belegt - es laeuft wohl schon ein Liedfilter. Beende.", e.panel_port)
             return
@@ -171,6 +177,8 @@ def _lauf(e, mit_obs: bool) -> None:
     if panel is not None:
         panel.server.shutdown()
         panel.server.server_close()  # Port frei fuer einen neu gestarteten Liedfilter
+        if panel.fern is not None:
+            panel.fern.stoppen()
     if mit_obs:
         nach_obs_ende_eintragen()
 

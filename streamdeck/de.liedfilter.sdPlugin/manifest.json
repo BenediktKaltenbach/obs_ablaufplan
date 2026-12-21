@@ -1,41 +1,149 @@
 {
   "Name": "Liedfilter",
   "UUID": "de.liedfilter",
-  "Version": "1.0.0.0",
+  "Version": "1.1.0.0",
   "Author": "Liedfilter",
-  "Description": "Ablauf-Dock des Liedfilters: eine Taste für alles (nächste Folie, Liedende, nächster Punkt) – zeigt an, was der nächste Druck tut.",
+  "Description": "Ablauf-Dock des Liedfilters: eine Taste für alles (nächste Folie, Liedende, nächster Punkt) und Schalter für die Automatik von SongBeamer, Kameras und Mikros – mit Anzeige, ob an oder aus.",
   "Category": "Liedfilter",
   "CategoryIcon": "imgs/kategorie",
   "Icon": "imgs/plugin",
   "CodePath": "plugin.js",
   "SDKVersion": 2,
-  "Software": { "MinimumVersion": "6.5" },
-  "OS": [{ "Platform": "windows", "MinimumVersion": "10" }],
-  "Nodejs": { "Version": "24" },
+  "Software": {
+    "MinimumVersion": "6.5"
+  },
+  "OS": [
+    {
+      "Platform": "windows",
+      "MinimumVersion": "10"
+    }
+  ],
+  "Nodejs": {
+    "Version": "24"
+  },
   "Actions": [
     {
       "UUID": "de.liedfilter.weiter",
       "Name": "Weiter",
       "Tooltip": "Wie „Weiter ▶“ im Ablauf-Dock: nächste Folie, am Liedende erst Text weg (H), dann Schwarz (B) und nächster Punkt. Die Taste zeigt, was der nächste Druck tut.",
       "Icon": "imgs/aktion_weiter",
-      "Controllers": ["Keypad"],
-      "States": [{ "Image": "imgs/taste_weiter", "TitleAlignment": "middle", "FontSize": "12", "ShowTitle": true }]
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "imgs/taste_weiter",
+          "TitleAlignment": "middle",
+          "FontSize": "12",
+          "ShowTitle": true
+        }
+      ]
     },
     {
       "UUID": "de.liedfilter.zurueck",
       "Name": "Zurück",
       "Tooltip": "Einen Punkt im Ablauf zurück.",
       "Icon": "imgs/aktion_zurueck",
-      "Controllers": ["Keypad"],
-      "States": [{ "Image": "imgs/taste_grau", "TitleAlignment": "middle", "FontSize": "12", "ShowTitle": true }]
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "imgs/taste_grau",
+          "TitleAlignment": "middle",
+          "FontSize": "12",
+          "ShowTitle": true
+        }
+      ]
     },
     {
       "UUID": "de.liedfilter.punkt",
       "Name": "Punkt überspringen",
       "Tooltip": "Den laufenden Punkt sofort beenden, auch mitten im Lied. SongBeamer bleibt, wie es ist.",
       "Icon": "imgs/aktion_punkt",
-      "Controllers": ["Keypad"],
-      "States": [{ "Image": "imgs/taste_grau", "TitleAlignment": "middle", "FontSize": "12", "ShowTitle": true }]
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "imgs/taste_grau",
+          "TitleAlignment": "middle",
+          "FontSize": "12",
+          "ShowTitle": true
+        }
+      ]
+    },
+    {
+      "UUID": "de.liedfilter.schalter.songbeamer",
+      "Name": "Automatik: SongBeamer",
+      "Tooltip": "Wie der Schalter „SongBeamer“ im Ablauf-Dock: an = Ablauf und SongBeamer arbeiten zusammen. Die Taste zeigt, ob an oder aus.",
+      "Icon": "imgs/aktion_schalter",
+      "Controllers": [
+        "Keypad"
+      ],
+      "DisableAutomaticStates": true,
+      "States": [
+        {
+          "Image": "imgs/taste_aus",
+          "TitleAlignment": "middle",
+          "FontSize": "12",
+          "ShowTitle": true
+        },
+        {
+          "Image": "imgs/taste_an",
+          "TitleAlignment": "middle",
+          "FontSize": "12",
+          "ShowTitle": true
+        }
+      ]
+    },
+    {
+      "UUID": "de.liedfilter.schalter.kameras",
+      "Name": "Automatik: Kameras",
+      "Tooltip": "Wie der Schalter „Kameras“ im Ablauf-Dock: automatisch = die Szene des Punkts geht live. Die Taste zeigt, ob automatisch oder von Hand.",
+      "Icon": "imgs/aktion_schalter",
+      "Controllers": [
+        "Keypad"
+      ],
+      "DisableAutomaticStates": true,
+      "States": [
+        {
+          "Image": "imgs/taste_aus",
+          "TitleAlignment": "middle",
+          "FontSize": "12",
+          "ShowTitle": true
+        },
+        {
+          "Image": "imgs/taste_an",
+          "TitleAlignment": "middle",
+          "FontSize": "12",
+          "ShowTitle": true
+        }
+      ]
+    },
+    {
+      "UUID": "de.liedfilter.schalter.mikros",
+      "Name": "Automatik: Mikros",
+      "Tooltip": "Wie der Schalter „Mikros“ im Ablauf-Dock: automatisch = der Liedfilter schaltet die Mikros am Pult. Die Taste zeigt, ob automatisch oder von Hand.",
+      "Icon": "imgs/aktion_schalter",
+      "Controllers": [
+        "Keypad"
+      ],
+      "DisableAutomaticStates": true,
+      "States": [
+        {
+          "Image": "imgs/taste_aus",
+          "TitleAlignment": "middle",
+          "FontSize": "12",
+          "ShowTitle": true
+        },
+        {
+          "Image": "imgs/taste_an",
+          "TitleAlignment": "middle",
+          "FontSize": "12",
+          "ShowTitle": true
+        }
+      ]
     }
   ]
 }
