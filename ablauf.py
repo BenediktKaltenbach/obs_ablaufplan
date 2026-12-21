@@ -205,6 +205,9 @@ class Ablauf:
         self.anfang_szene: str = e.get("anfang_szene", self.startzeit_szene)
         self.anfang_vorlauf_min: float = float(e.get("anfang_vorlauf_min", 5))
         self.schluss_szene: str = e.get("schluss_szene", "Schluss")
+        # Video zeigen: SongBeamer spielt es ab, OBS geht auf diese Szene; Stop schaltet zurueck
+        self.film_szene: str = e.get("film_szene", "Film")
+        self._video_laeuft = False
         self._anfang_fuer = ""  # fuer welchen Ablauf (Datei/Datum/Zeit) die Anfangsszene schon kam
         # So viele Sekunden nach der Schluss-Szene Stream (und Aufnahme) beenden; 0 = nie.
         # Die YouTube-Uebertragung endet mit, wenn sie mit "Automatisches Beenden" angelegt ist.
@@ -1105,6 +1108,7 @@ class Ablauf:
         else:  # zurueck: was zwischen hier und dem bisherigen Punkt liegt, kommt noch
             for p in self.punkte[i:self.aktuell + 1]:
                 p["erledigt"] = False
+        self._video_stoppen(zurueck=False)  # Punktwechsel mitten im Video: Video aus, Kamera des neuen Punkts
         self.aktuell = i
         p = self.punkte[i]
         p["erledigt"] = False
@@ -1117,6 +1121,38 @@ class Ablauf:
         if not self._medium_oeffnen(p) and not self._lied_oeffnen(p) and grund != "zurueck":
             self._naechstes_vorbereiten(i + 1)
 
+    def _video_typ(self) -> bool:
+        """Ist das Medium des laufenden Punkts ein Video? (unter Sperre)"""
+        if self._medium is None or self.aktuell is None:
+            return False
+        med = self._bestaetigte(self.punkte[self.aktuell])
+        return self._medium < len(med) and typ_von(med[self._medium]) == "video"
+
+    def _video_starten(self) -> None:
+        """Video in SongBeamer zeigen und abspielen, OBS auf die Film-Szene (unter Sperre)."""
+        sb = self.songbeamer
+        sb.senden("Presenter_VideoPlay")
+        self._video_laeuft = True
+        if self.film_szene and self.kameras_schalten():
+            self._kamera_offen = (self.film_szene, time.monotonic())
+        log.info("ABLAUF: Video gestartet%s", f", Szene '{self.film_szene}' live" if self.film_szene else "")
+
+    def _video_stoppen(self, zurueck: bool = True, senden: bool = True) -> None:
+        """Laufendes Video beenden (unter Sperre): SongBeamer Stop + Schwarz, OBS zurueck auf die
+        Kamera des Punkts (zurueck=False: der Aufrufer schaltet selbst, z. B. beim Punktwechsel)."""
+        if not self._video_laeuft:
+            return
+        self._video_laeuft = False
+        self._medium = None
+        if senden and self.songbeamer is not None:
+            self.songbeamer.senden("Presenter_VideoStop")
+            self.songbeamer.senden("Presenter_Black")
+        if zurueck and self.aktuell is not None and self.kameras_schalten():
+            kamera = self.kamera_von(self.punkte[self.aktuell])
+            if kamera:
+                self._kamera_offen = (kamera, time.monotonic())
+        log.info("ABLAUF: Video beendet, zurueck zur Kamera des Punkts")
+
     def _naechster_offener(self, ab: int) -> int | None:
         return next((j for j in range(ab, len(self.punkte)) if not self.punkte[j]["erledigt"]), None)
 
@@ -1128,6 +1164,7 @@ class Ablauf:
             j = self._naechster_offener(0)
         if j is None:
             war_dran = self.aktuell is not None
+            self._video_stoppen(zurueck=False)
             self.aktuell = None
             self._medium = None
             log.info("ABLAUF: alle Punkte erledigt")
@@ -1229,7 +1266,9 @@ class Ablauf:
                     and z["datei"].lower() == Path(med[self._medium]).name.lower():
                 name = Path(med[self._medium]).name
                 if not self._medium_gezeigt:
-                    return "medium_zeigen", f"{name} zeigen"
+                    return "medium_zeigen", f"{name} " + ("abspielen (Szene Film)" if self._video_typ() else "zeigen")
+                if self._video_laeuft:
+                    return "video_stop", f"Video stoppen ({name}) – zurück zur Kamera"
                 if z["typ"] == "praesentation" and z["seite"] != self._seite_beim_druck:
                     return "medium_seite", f"nächste Seite ({name})"
                 if self._medium + 1 < len(med):
@@ -1301,9 +1340,11 @@ class Ablauf:
             p = self.punkte[self.aktuell]
             med = self._bestaetigte(p)
             k = self._medium + (1 if art == "medium_naechstes" else 0)
-            return f"{woerter.get(typ_von(med[k]), 'Datei')}\nzeigen"
+            return "Video\nstart ▶" if typ_von(med[k]) == "video" else f"{woerter.get(typ_von(med[k]), 'Datei')}\nzeigen"
         if art == "medium_seite":
             return "Seite ▶"
+        if art == "video_stop":
+            return "Video\nStop ■"
         j = self.naechster_index()
         if j is None:
             return "Ende"
@@ -1342,12 +1383,19 @@ class Ablauf:
             self._seite_beim_druck = sb.zustand()["seite"]
             self._medium_gezeigt = True
             sb.senden("Presenter_NextPage")
+            if art == "medium_zeigen" and self._video_typ():
+                self._video_starten()
+        elif art == "video_stop":
+            self._video_stoppen()
+            self._naechstes_vorbereiten(self.aktuell + 1)
         elif art == "medium_naechstes":
             self._medium += 1
             self._seite_beim_druck = None
             self._medium_gezeigt = True
             sb.senden("LoadItem", self._bestaetigte(self.punkte[self.aktuell])[self._medium])
             sb.senden("Presenter_NextPage")
+            if self._video_typ():
+                self._video_starten()
         elif art == "medium_aus":
             self._medium = None  # vor dem Senden: SongBeamers Rueckmeldung "Schwarz" aendert nichts mehr
             sb.senden("Presenter_Black")
@@ -1390,6 +1438,9 @@ class Ablauf:
             datei = self.songbeamer.zustand()["datei"].lower() if self.songbeamer is not None else ""
             if aktion == "Presenter_BGOnly" and self._ist_lied_des_punkts(p, datei):
                 self._abgeblendet = datei
+                self._geaendert(speichern=False)
+            elif self._video_laeuft and aktion in ("Presenter_VideoStop", "Remote_VideoStop", "Video_Stop", "Presenter_Black"):
+                self._video_stoppen(senden=False)  # in SongBeamer gestoppt/Schwarz: Kamera zurueck
                 self._geaendert(speichern=False)
             elif aktion == "Presenter_Black" and self._medium is not None and self._medium_gezeigt:
                 self._medium = None  # Bild in SongBeamer von Hand ausgeblendet: Punkt laeuft weiter
@@ -1496,6 +1547,7 @@ class Ablauf:
                 self.aktuell = None
                 self._kamera_offen = None
                 self._medium = None
+                self._video_laeuft = False
                 log.info("ABLAUF: auf Anfang gesetzt")
             else:
                 i = b.get("index")

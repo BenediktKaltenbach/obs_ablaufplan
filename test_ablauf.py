@@ -623,6 +623,36 @@ def main() -> None:
         pruefe(a.aktuell == b_i + 1, "Weiter geht zum naechsten Punkt")
         a.befehl({"aktion": "ablauf_medium_weg", "index": b_i, "j": 0, "nr": a.nr})
         pruefe(P[b_i]["medien"] == [], "Bild entfernt")
+
+        print("8e2) Video: abspielen, Szene Film, Stop zurueck zur Kamera")
+        (medien / "Bilder" / "Krippenspiel.mp4").write_bytes(b"x")
+        a.befehl({"aktion": "ablauf_jetzt", "index": b_i, "nr": a.nr})
+        with a.lock:
+            a.kameras_auto, a.film_szene = True, "Film"
+            P[b_i]["kamera"] = "Kamera 2"
+            a._kamera_offen = None
+            a.medium_setzen(b_i, str(medien / "Bilder" / "Krippenspiel.mp4"))
+        pruefe(sb.z["datei"] == "Krippenspiel.mp4" and a.cue_taste_text() == "Video\nstart ▶", "Video geoeffnet, Taste 'Video start'")
+        a.befehl({"aktion": "ablauf_cue", "nr": a.nr})
+        pruefe(sb.gesendet[-2:] == ["Presenter_NextPage", "Presenter_VideoPlay"] and a._kamera_offen[0] == "Film",
+               f"Weiter: Video zeigen und abspielen, Szene Film ({sb.gesendet[-2:]})")
+        pruefe(a.cue_plan()[0] == "video_stop" and a.cue_taste_text() == "Video\nStop ■", "danach: 'Video Stop'")
+        a.befehl({"aktion": "ablauf_cue", "nr": a.nr})
+        pruefe("Presenter_VideoStop" in sb.gesendet[-3:] and a._kamera_offen[0] == "Kamera 2" and a.aktuell == b_i,
+               "Stop: Video aus, Schwarz, zurueck zur Kamera des Punkts, Punkt laeuft weiter")
+        # Video in SongBeamer von Hand gestoppt
+        with a.lock:
+            a._medium_oeffnen(P[b_i])
+            sb.z = dict(sb.z, schwarz=False)
+        a.befehl({"aktion": "ablauf_cue", "nr": a.nr})
+        pruefe(a._video_laeuft, "Video laeuft wieder")
+        with a.lock:
+            a._kamera_offen = None
+        a.sb_meldung("Presenter_VideoStop", "")
+        pruefe(not a._video_laeuft and a._kamera_offen and a._kamera_offen[0] == "Kamera 2",
+               "in SongBeamer gestoppt: Kamera zurueck")
+        with a.lock:
+            P[b_i]["medien"], P[b_i]["kamera"], a.kameras_auto = [], "", False
         a.songbeamer = None
 
         print("9) Auf Anfang")

@@ -325,6 +325,11 @@ gerade dran ist, darunter die nächsten.
       oder die Strophenfolge nennt eine Strophe, die es nicht gibt,
     - Strophen ohne Marker in der Liedatei,
     - Lieder im SongBeamer-Plan, die im Ablauf fehlen.
+  - **Video** an einem Punkt: Weiter zeigt es und startet die Wiedergabe in SongBeamer
+    (wie „Präsentation starten“), OBS geht auf die Szene **Film** (`[ablauf] film_szene`).
+    Der nächste Druck (**Video Stop ■**) stoppt es, macht Schwarz und schaltet zurück zur Kamera
+    des Punkts; der Punkt läuft weiter. Wird das Video in SongBeamer gestoppt, geht OBS ebenfalls
+    zurück. Ein Punktwechsel mitten im Video stoppt es auch.
   - **OK, ausblenden** neben einer Warnung klickt sie weg, z. B. bei einem Instrumentalstück,
     das bewusst nicht in SongBeamer steht. Das wird für diese Ablauf-Datei gemerkt.
     **„… ausgeblendete wieder zeigen“** holt alle zurück.
