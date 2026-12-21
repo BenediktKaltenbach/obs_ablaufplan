@@ -251,3 +251,16 @@ Kirchenrechner 21.12.2026: Pull, Pakete (segno) und Plugin 1.1 erledigt, alle Te
   ohne Hängen, nächster Start ohne Frage nach dem abgesicherten Modus.
 - Beim ersten Gottesdienst prüfen: Startet der Stream 20 min vorher, startet die Aufnahme mit,
   und kommt kein YouTube-Dialog „Übertragung verwalten“ dazwischen?
+
+## 9. Gebaut am 21.12.2026 nachmittags am Kirchenrechner (Tests grün, live noch nicht)
+- **Video, Mikros „von Hand“:** Film-Mikros (PC) schalten trotzdem; Fader ≤ 5 % → 24 %.
+  Prüfen: Bewegt sich der PC-Fader am Pult per MIDI? (Stellung kennt das Plugin erst, wenn der
+  Fader seit dem Start einmal bewegt wurde.)
+- **Strophen:** Folien ohne Überschrift = Vers 1; nur ein Refrain → nach jeder Strophe, steht er
+  vorn, beginnt das Lied mit ihm. Springt mit `Presenter_SetPage` (siehe 6c, ungetestet).
+- **Ablauf ordnen** (`ordnen.py`): Fließtext/Eingerücktes → Text am Punkt, nach
+  `%nachspiel%`/`ausgang%` Anhang. Ablauf offen in Word lässt sich laden.
+- **KI-Nachprüfung** (`ki_modell = "qwen3:8b"`): nur Punkte ohne Kategorie, ca. 30 s im
+  Hintergrund. Beobachten: stört das Laden kurz vor dem Gottesdienst OBS (CPU)?
+- **Scan:** Uhrzeit-Spalte weg, OCR-Fehler korrigiert; die letzten 10 Fotos in `scans\`.
+  Nochmal einen echten Plan scannen und das Foto ansehen.
