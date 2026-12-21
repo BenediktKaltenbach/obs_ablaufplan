@@ -97,7 +97,7 @@ def starte_panel(port: int, warten_s: float = 10) -> Panel | None:
             if befehl.get("aktion") == "beenden":
                 log.info("Beenden angefordert (Bedienfeld/OBS-Skript)")
                 panel.ende.set()
-            elif str(befehl.get("aktion", "")).startswith("ablauf_"):
+            elif str(befehl.get("aktion", "")).startswith(("ablauf_", "mikro_")):  # Ablauf-Dock (mit Mikros)
                 if panel.ablauf is not None:
                     panel.ablauf.befehl(befehl)  # aendert nur Zustand; OBS schaltet der Hauptfaden
             elif panel.sitzung is not None:

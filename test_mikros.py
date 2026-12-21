@@ -458,6 +458,30 @@ def main() -> None:
         pruefe(m._kanal("Kanzel")["fader_normal"] == 12, "„normal“-Knopf merkt den jetzigen Stand")
         m.schliessen()
 
+        print("17) Dock-Befehle kommen über das Bedienfeld (HTTP) an")
+        import socket
+        import urllib.request
+        import panel as pn
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            port = s.getsockname()[1]
+        p = pn.starte_panel(port)
+        m4 = Mikros(Path(tmp) / "pult4.json", FalschesPult(), KATEGORIEN)
+        a4 = ab.Ablauf(Path(tmp), Path(tmp) / "stand4.json", {})
+        a4.mikros = m4
+        p.ablauf = a4
+
+        def senden(b):
+            r = urllib.request.Request(f"http://127.0.0.1:{port}/befehl", data=json.dumps(b).encode(),
+                                       headers={"X-Liedfilter": "1", "Content-Type": "application/json"})
+            urllib.request.urlopen(r, timeout=3).read()
+
+        senden({"aktion": "mikro_kanal_neu", "name": "Kanzel", "kanal": "17"})
+        pruefe([k["name"] for k in m4.kanaele] == ["Kanzel"], "„+ Hinzufügen“ im Dock legt das Mikro an (ohne Pult)")
+        senden({"aktion": "mikro_zuordnung", "kategorie": "predigt", "name": "Kanzel", "wert": "an"})
+        pruefe(m4.kategorien.get("predigt", {}).get("an") == ["Kanzel"], "Zuordnung je Kategorie über das Dock")
+        p.server.shutdown()
+
     print()
     print("Alles in Ordnung" if not fehler else f"{fehler} FEHLER")
     sys.exit(1 if fehler else 0)
