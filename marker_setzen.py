@@ -35,7 +35,7 @@ from pathlib import Path
 
 HIER = Path(__file__).resolve().parent
 NUMMER_RE = re.compile(r"^(\d{1,2})\s*\.\s*(.*)$")  # "1. Text" / "1." / "1.Text"
-REFRAIN_RE = re.compile(r"^(refrain|ref\.?|refr\.?|kehrvers|kv|chorus)\s*[:.]\s*(.*)$", re.IGNORECASE)
+REFRAIN_RE = re.compile(r"^(refrain|ref\.?|refr\.?|kehrvers|kv|chorus)\s*[:.]+\s*(.*)$", re.IGNORECASE)
 MARKER_DOPPELPUNKT_RE = re.compile(r"^((?:vers|strophe|refrain|chorus|bridge|br[üu]cke)(?:\s*\d+[a-z]?)?)\s*:\s*$", re.IGNORECASE)
 AUSLASSEN = ("sicherung", "backup", "papierkorb", "recycle")
 
@@ -85,7 +85,8 @@ def umbauen(text: str) -> tuple[str | None, list[str], str]:
         if (v := _vers_nr(s)) is not None:  # schon eine Ueberschrift
             nummern.append(v)
             if s.endswith(":"):
-                neu.append(s.rstrip(": ").strip())
+                name = s.rstrip(": ").strip()
+                neu.append(name[:1].upper() + name[1:].lower())  # "VERSE 1:" -> "Verse 1"
                 aenderungen.append(f"„{s}“ → „{neu[-1]}“")
             else:
                 neu.append(z)
