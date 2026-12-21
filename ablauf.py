@@ -297,6 +297,11 @@ class Ablauf:
         self.lernen = Lernen(stand_datei.with_name("gelernt.json"), self.listen_ordner,
                              lambda text: kategorie_erkennen(text, self.stichworte))
         self._listen_cache: dict[str, tuple[float, dict]] = {}
+        # KI-Nachpruefung (ki.py, lokales Ollama): nach dem Laden im Hintergrund, nur fuer Punkte
+        # ohne Kategorie. Leer = aus. Ergebnisse je Zeile gemerkt (beim naechsten Laden sofort da).
+        self.ki_modell: str = str(e.get("ki_modell", ""))
+        self.ki_cache_datei = Path(stand_datei).with_name("ki_cache.json")
+        self.ki_laeuft = False
         self._startzeit_von_hand = False  # Startzeit im Dock geaendert (gilt dann auch beim naechsten Laden)
         # Abgleich mit dem SongBeamer-Ablaufplan (Autosave.col): genaue Lieddateien, Strophen,
         # Warnungen. Laeuft im Hintergrund, blockiert nie den Weiter-Knopf.
@@ -661,6 +666,8 @@ class Ablauf:
             self._geaendert()
             nr = self.nr
         threading.Thread(target=self._medien_vorschlagen, args=(nr,), name="medien", daemon=True).start()
+        if self.ki_modell:
+            threading.Thread(target=self._ki_nachpruefen, args=(nr,), name="ki", daemon=True).start()
         if self.bibliothek_laden is not None:  # neue/geaenderte Lieder finden (dauert ~2 s)
             threading.Thread(target=self._bibliothek_neu, name="bibliothek", daemon=True).start()
         else:
@@ -705,6 +712,92 @@ class Ablauf:
             return []
         worte = re.findall(r"[a-zäöüß0-9]+", MEDIEN_WORT_RE.sub(" ", text.lower()))
         return [w for w in worte if len(w) >= 4 and w not in MEDIEN_FUELLWOERTER]
+
+    # --- KI-Nachpruefung der offenen Punkte ---------------------------------------
+    def _ki_offene(self) -> list[dict]:
+        """Punkte aus der Datei, fuer die keine Regel eine Kategorie fand und die kein Mensch
+        eingestellt hat (unter Sperre)."""
+        return [p for p in self.punkte if not p["kategorie"] and not p.get("anfang") and not p.get("eigen")
+                and not p.get("kategorie_hand") and not p.get("kategorie_gelernt") and not p["titel"]]
+
+    def _ki_cache(self) -> dict:
+        try:
+            d = json.loads(self.ki_cache_datei.read_text(encoding="utf-8"))
+            return d if isinstance(d, dict) else {}
+        except (OSError, ValueError):
+            return {}
+
+    def _ki_nachpruefen(self, nr: int) -> None:
+        """Eigener Faden nach dem Laden: offene Punkte der KI vorlegen und einordnen. Ist eine
+        Zeile kein Programmpunkt (ausformulierter Text), wird sie Text zum Punkt davor."""
+        import ki
+        with self.lock:
+            if nr != self.nr:
+                return
+            texte = list(dict.fromkeys(p["text"] for p in self._ki_offene()))
+            ueberschrift = self.ueberschrift
+        if not texte:
+            return
+        cache = self._ki_cache()
+        fehlt = [t for t in texte if normalisiere(t) not in cache]
+        if fehlt:
+            vorhanden = ki.modelle()
+            if vorhanden is None or not any(m == self.ki_modell or m.split(":")[0] == self.ki_modell for m in vorhanden):
+                log.info("ABLAUF: KI-Nachpruefung uebersprungen (%s)", "Ollama laeuft nicht" if vorhanden is None
+                         else f"Modell {self.ki_modell} fehlt")
+                if all(normalisiere(t) not in cache for t in texte):
+                    return
+            else:
+                with self.lock:
+                    self.ki_laeuft = True
+                    self._geaendert(speichern=False)
+                t0 = time.monotonic()
+                try:
+                    with self.lock:
+                        kats = [(k["key"], k["label"], list(self.stichworte.get(k["key"], []))) for k in self.kategorien]
+                    erg = ki.ablauf_einordnen(ueberschrift, fehlt, self.ki_modell, timeout=300, kategorien=kats)
+                    for t, x in zip(fehlt, erg):
+                        cache[normalisiere(t)] = x
+                    neu = self.ki_cache_datei.with_suffix(".tmp")
+                    neu.write_text(json.dumps(cache, ensure_ascii=False, indent=1), encoding="utf-8")
+                    neu.replace(self.ki_cache_datei)
+                    log.info("ABLAUF: KI hat %d offene Punkte geprueft (%.0f s)", len(fehlt), time.monotonic() - t0)
+                except Exception as fehler:
+                    log.warning("ABLAUF: KI-Nachpruefung fehlgeschlagen: %s", fehler)
+                finally:
+                    with self.lock:
+                        self.ki_laeuft = False
+                        self._geaendert(speichern=False)
+        self._ki_anwenden(nr, cache)
+
+    def _ki_anwenden(self, nr: int, cache: dict) -> None:
+        with self.lock:
+            if nr != self.nr:
+                return
+            gestartet = self.aktuell is not None and not self.punkte[self.aktuell].get("anfang")
+            kats = self.kategorie_namen()
+            eingeordnet, zu_text = 0, 0
+            for p in list(self._ki_offene()):
+                x = cache.get(normalisiere(p["text"]))
+                if not isinstance(x, dict):
+                    continue
+                i = next(j for j, q in enumerate(self.punkte) if q is p)
+                if x.get("ablaufpunkt") is False and not gestartet and i > 0 and not self.punkte[i - 1].get("anfang"):
+                    davor = self.punkte[i - 1]
+                    davor["notiz"] = list(davor.get("notiz") or []) + [p["text"]] + list(p.get("notiz") or [])
+                    del self.punkte[i]
+                    if self.aktuell is not None and self.aktuell > i:
+                        self.aktuell -= 1
+                    zu_text += 1
+                elif x.get("kategorie") in kats:
+                    p["kategorie"], p["kategorie_ki"] = x["kategorie"], True
+                    eingeordnet += 1
+            if eingeordnet or zu_text:
+                teile = ([f"{eingeordnet} Punkt{'e' if eingeordnet != 1 else ''} eingeordnet"] if eingeordnet else []) \
+                    + ([f"{zu_text} Zeile{'n' if zu_text != 1 else ''} als Text zum Punkt davor"] if zu_text else [])
+                self._melden("KI: " + ", ".join(teile) + " – bitte kurz prüfen")
+                log.info("ABLAUF: KI: %s", ", ".join(teile))
+                self._geaendert()
 
     def _medien_vorschlagen(self, nr: int) -> None:
         """Nach dem Laden (eigener Faden): Erwaehnt ein Punkt ein Bild/eine PowerPoint/ein
@@ -2144,7 +2237,7 @@ class Ablauf:
                                   if self.mikros is not None else None),
                        "mikros_eigen": p.get("mikros") is not None,
                        "anfang": bool(p.get("anfang")), "erledigt": p["erledigt"], "eigen": bool(p.get("eigen")),
-                       "notiz": p.get("notiz") or [],
+                       "notiz": p.get("notiz") or [], "kategorie_ki": bool(p.get("kategorie_ki")) and not p.get("kategorie_hand"),
                        "lied": bool(p["titel"]) or bool(p.get("sb")),
                        "warnungen": self._offene_warnungen(p),
                        "warnungen_quittiert": len(p.get("warnungen") or []) - len(self._offene_warnungen(p)),
@@ -2162,7 +2255,7 @@ class Ablauf:
                 "anfang_szene": self.anfang_szene, "schluss_szene": self.schluss_szene,
                 "anfang_ab": self.anfang_ab().strftime("%H:%M") if self.anfang_ab() else None,
                 "heute": datetime.date.today().isoformat(), "begonnen": self.begonnen(),
-                "automatik": self.automatik, "aktuell": self.aktuell, "punkte": punkte,
+                "automatik": self.automatik, "aktuell": self.aktuell, "punkte": punkte, "ki_laeuft": self.ki_laeuft,
                 "kategorien": [dict(k, stichworte=self.stichworte.get(k["key"], []),
                                     fest=k["key"] in KATEGORIEN_FEST) for k in self.kategorien],
                 "gelernt": self.lernen.schnappschuss(),

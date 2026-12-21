@@ -85,6 +85,46 @@ def main() -> None:
         sn = a.schnappschuss()["punkte"]
         segen = next(p for p in sn if p["text"] == "Segen")
         pruefe(len(segen["notiz"]) == 1, "Segenstext im Dock beim Segen")
+
+    print("6) KI prüft offene Punkte nach (gespielte KI)")
+    import ki
+    import time
+    gefragt = []
+    ki.modelle = lambda *a, **k: ["qwen3:8b"]
+
+    def einordnen(ueberschrift, zeilen, modell, **k):
+        gefragt.append(list(zeilen))
+        return [{"ablaufpunkt": z != "Danke an alle Helfer im Hintergrund", "kategorie": "sonstiges" if "Sandbild" in z else ""}
+                for z in zeilen]
+    ki.ablauf_einordnen = einordnen
+    with tempfile.TemporaryDirectory() as tmp_:
+        tmp = Path(tmp_)
+        (tmp / "b.txt").write_text("GD 22.12.2026 9:30 Uhr\nBegrüßung\nSandbildgeschichte\n"
+                                    "Danke an alle Helfer im Hintergrund\nSegen\n", encoding="utf-8")
+        a = ab.Ablauf(tmp, tmp / "stand.json", {"kameras_auto": False, "ki_modell": "qwen3:8b"})
+        a.listen_ordner = tmp / "listen"
+        a.laden("b.txt")
+        sofort = [p["text"] for p in a.punkte if not p.get("anfang")]
+        pruefe(len(sofort) == 4, f"sofort alles da: {sofort}")
+        for _ in range(50):
+            if a.meldung and a.meldung["text"].startswith("KI:"):
+                break
+            time.sleep(0.1)
+        texte = [p["text"] for p in a.punkte if not p.get("anfang")]
+        pruefe(gefragt == [["Sandbildgeschichte", "Danke an alle Helfer im Hintergrund"]], f"nur offene Punkte gefragt {gefragt}")
+        pruefe(texte == ["Begrüßung", "Sandbildgeschichte", "Segen"], f"Text-Zeile weg: {texte}")
+        sand = next(p for p in a.punkte if p["text"] == "Sandbildgeschichte")
+        pruefe(sand["kategorie"] == "sonstiges" and sand["notiz"] == ["Danke an alle Helfer im Hintergrund"],
+               "Kategorie von der KI, Text zum Punkt davor")
+        pruefe(a.schnappschuss()["punkte"][2]["kategorie_ki"], "im Dock als KI markiert")
+        gefragt.clear()
+        a.laden("b.txt")
+        time.sleep(0.5)
+        pruefe(gefragt == [] and [p["text"] for p in a.punkte if not p.get("anfang")] == texte,
+               "zweites Laden: aus dem Gemerkten, ohne neue Anfrage")
+        a.befehl({"aktion": "ablauf_kategorie", "index": 2, "wert": "pult", "nr": a.nr})
+        pruefe(not a.schnappschuss()["punkte"][2]["kategorie_ki"], "von Hand geändert: keine KI-Marke mehr")
+
     print()
     print("Alles in Ordnung" if not fehler else f"{fehler} FEHLER")
     sys.exit(1 if fehler else 0)

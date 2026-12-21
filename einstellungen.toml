@@ -86,6 +86,9 @@ film_szene = "Film"
 # Nach dem ersten Punkt, der hierauf passt, ist der Gottesdienst zu Ende - alles danach wird
 # Text zu einem Punkt (z. B. ausformulierte Gebete), kein eigener Punkt. % = beliebiger Text.
 ende_stichworte = ["%nachspiel%", "ausgang%"]
+# Nach dem Laden ordnet die lokale KI (Ollama, nur dieser Rechner) Punkte ein, fuer die keine
+# Regel passte - im Hintergrund, die Liste ist sofort nutzbar. Leer = aus.
+ki_modell = "qwen3:8b"
 # Szenen, die mit diesen Worten anfangen, stehen nicht in der Kamera-Auswahl (Hilfsszenen)
 kamera_ausblenden = ["Szene für"]
 # Kamera des naechsten Punkts schon in die OBS-Vorschau legen (nur im Studiomodus)

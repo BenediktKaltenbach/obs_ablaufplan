@@ -59,3 +59,5 @@ gelernt.json
 
 # Gescannte Ablauf-Fotos (die letzten 10, zum Nachvollziehen; enthalten Namen)
 scans/
+# KI-Nachpruefung: Ergebnisse je Ablaufzeile
+ki_cache.json

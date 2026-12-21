@@ -174,6 +174,13 @@ gerade dran ist, darunter die nächsten.
     das ist Anhang. Steht dort eine Überschrift wie „Eingangsgebet“, kommt der Text danach zum
     Punkt „Eingangsgebet“, sonst zum Nachspiel.
   Ein Ablauf, der gerade in Word offen ist, lässt sich trotzdem laden.
+- **KI-Nachprüfung:** Die Liste ist sofort da. Für Punkte, zu denen keine Regel eine Kategorie
+  fand, fragt das Regie-Plugin danach im Hintergrund die lokale KI (Ollama, `[ablauf] ki_modell`,
+  nur auf diesem Rechner; „⏳ KI prüft offene Punkte …“, etwa 30 s). Sie kennt die Kategorien
+  samt Stichworten aus dem Reiter Kategorien. Ihre Vorschläge tragen ein kleines **KI** neben
+  der Kategorie; hält sie eine Zeile für bloßen Text, kommt die zum Punkt davor (nur, solange
+  der Gottesdienst noch nicht läuft). Was von Hand eingestellt ist, ändert sie nie. Die
+  Antworten werden gemerkt (`ki_cache.json`), beim nächsten Laden sind sie sofort da.
 - **Kopf und Reiter:** Ganz oben bleiben immer Überschrift, Beginn und die Schalter
   (SongBeamer, Kameras, Mikros). Darunter die Reiter **Ablauf · Kategorien · Mikros · Laden**.
 - **Dock „Ablauf-Einstellungen“** (freiwillig): zeigt Laden, Standard je Kategorie und Mikros

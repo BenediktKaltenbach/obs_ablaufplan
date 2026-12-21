@@ -81,15 +81,35 @@ def modelle(adresse: str = ADRESSE) -> list[str] | None:
         return None
 
 
+def _anweisung(kategorien: list[tuple[str, str, list[str]]] | None) -> tuple[str, dict, list[str]]:
+    """Anweisung und Schema - mit den Kategorien des Docks (Schluessel, Name, Stichworte), wenn
+    angegeben: dann kennt die KI auch eigene Kategorien wie "Instrumental"."""
+    if not kategorien:
+        return ANWEISUNG, SCHEMA, KATEGORIEN
+    vorn, _, rest = ANWEISUNG.partition('2. "kategorie", eine von:')
+    hinten = rest[rest.index("Antworte nur"):]
+    zeilen = [f"   {k:<12} = {name}" + (f" (z. B. {', '.join(w.lstrip('=') for w in worte[:8])})" if worte else "")
+              for k, name, worte in kategorien]
+    text = (vorn + '2. "kategorie": die passendste von (Schluessel = Bedeutung):\n' + "\n".join(zeilen)
+            + "\n   Musikstuecke von Gruppen (Chor, Floeten, Band, Kinder singen) sind Musik, nicht Liturgie.\n\n" + hinten)
+    schluessel = [k for k, _, _ in kategorien]
+    schema = json.loads(json.dumps(SCHEMA))
+    schema["properties"]["zeilen"]["items"]["properties"]["kategorie"]["enum"] = schluessel
+    return text, schema, schluessel
+
+
 def ablauf_einordnen(ueberschrift: str, zeilen: list[str], modell: str,
-                     adresse: str = ADRESSE, timeout: float = 300) -> list[dict]:
+                     adresse: str = ADRESSE, timeout: float = 300,
+                     kategorien: list[tuple[str, str, list[str]]] | None = None) -> list[dict]:
     """-> je Zeile {"ablaufpunkt": bool, "kategorie": str} (gleiche Reihenfolge).
+    kategorien: [(Schluessel, Name, Stichworte)] aus dem Dock, sonst die festen.
     Wirft eine Ausnahme, wenn Ollama nicht antwortet oder Unsinn liefert."""
+    anweisung, schema, erlaubt = _anweisung(kategorien)
     text = f"Ueberschrift: {ueberschrift}\n\n" + "\n".join(f"{i + 1}. {z}" for i, z in enumerate(zeilen))
     antwort = _anfrage("/api/chat", {
         "model": modell,
-        "messages": [{"role": "system", "content": ANWEISUNG}, {"role": "user", "content": text}],
-        "format": SCHEMA,
+        "messages": [{"role": "system", "content": anweisung}, {"role": "user", "content": text}],
+        "format": schema,
         "stream": False,
         "think": False,
         "keep_alive": 0,                      # danach sofort entladen (Speicher fuer OBS)
@@ -102,5 +122,5 @@ def ablauf_einordnen(ueberschrift: str, zeilen: list[str], modell: str,
         e = nach_nr.get(i + 1, {})
         kat = e.get("kategorie", "")
         erg.append({"ablaufpunkt": bool(e.get("ablaufpunkt", True)),
-                    "kategorie": kat if kat in KATEGORIEN else ""})
+                    "kategorie": kat if kat in erlaubt else ""})
     return erg

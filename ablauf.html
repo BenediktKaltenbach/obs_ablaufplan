@@ -190,7 +190,7 @@ function katAuswahl(p, i) {
   return `<select data-aktion="kategorie" data-i="${i}" title="Kategorie">
     ${p.kategorie ? "" : `<option value="" selected>Kategorie?</option>`}
     ${stand.kategorien.map(k => `<option value="${k.key}"${k.key === p.kategorie ? " selected" : ""}>${esc(k.label)}</option>`).join("")}
-  </select>`;
+  </select>${p.kategorie_ki ? `<span class="leise" title="Kategorie von der KI vorgeschlagen (keine Regel passte) – bitte prüfen"> KI</span>` : ""}`;
 }
 
 function kameraOptionen(wert, standard, mitStandard) {
@@ -459,12 +459,14 @@ function mikroJetzt(m) {
   const soll = m.kanaele.filter(k => k.soll !== null && k.soll !== undefined);
   if (!soll.length) return "";
   const offen = Object.fromEntries(m.ausstehend.map(a => [a.name, a.in_s]));
-  const teile = soll.map(k => {
-    const falsch = k.an !== null && k.gelernt && k.an !== k.soll && !(k.name in offen);
-    const zus = k.name in offen ? ` (aus in ${offen[k.name]} s)` : falsch ? " ⚠" : "";
+  // Welche Mikros an/aus sollen, zeigen schon die Chips am Punkt: hier nur, was davon abweicht
+  // (steht am Pult anders) oder gleich passiert (aus in x s)
+  const teile = soll.filter(k => k.name in offen || (k.an !== null && k.gelernt && k.an !== k.soll)).map(k => {
+    const falsch = !(k.name in offen);
+    const zus = falsch ? ` – am Pult ${k.an ? "an" : "aus"} ⚠` : ` (aus in ${offen[k.name]} s)`;
     return `<span class="marke ${falsch ? "gelb" : k.soll ? "gruen" : "rot"}">${esc(k.name)} ${k.soll ? "an" : "aus"}${zus}</span>`;
   }).join(" ");
-  return `<div class="leise" style="margin-top:4px">Mikros${m.automatisch ? "" : " (von Hand)"}: ${teile}</div>`
+  return (teile ? `<div class="leise" style="margin-top:4px">Mikros${m.automatisch ? "" : " (von Hand)"}: ${teile}</div>` : "")
     + m.warnungen.map(w => `<div class="warnung">⚠ ${esc(w)}</div>`).join("");
 }
 
@@ -615,6 +617,7 @@ function zeichnen(s) {
       ${(s.punkte || []).filter(p => (p.warnungen || []).length).map(p => `<div><b>${esc(p.text)}</b>: ${esc(p.warnungen.join("; "))}</div>`).join("")}
       <div class="leise">Weiter funktioniert trotzdem – das sind nur Hinweise. Wird alle 20 s neu geprüft. ${wiederZeigen}</div></details>`;
   else if (weggeklickt) abl += `<div class="leise" style="margin-top:6px">SongBeamer-Plan geprüft – ${wiederZeigen}</div>`;
+  if (s.ki_laeuft) abl += `<div class="leise" style="margin-top:6px" title="Die lokale KI ordnet Punkte ein, für die keine Regel passte. Die Liste ist schon nutzbar.">⏳ KI prüft offene Punkte …</div>`;
   if (s.stream_start_um)
     h += `<div class="hinweis" title="Startet OBS den Stream, startet auch die Aufnahme. Früher von Hand starten geht immer.">${s.stream_start_faellig
         ? `Stream sollte seit <b>${esc(s.stream_start_um)}</b> laufen – startet, sobald OBS verbunden ist`
