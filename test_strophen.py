@@ -125,6 +125,13 @@ def main() -> int:
         pruefe(sn1["quelle"] == "refrain" and sn1["teile"] == ["1", "R", "2", "R", "3", "R", "4", "R"],
                f"nur ein Refrain im Lied: nach jeder Strophe {sn1['teile']}")
 
+        print("3b) Lied ganz ohne Überschriften: keine einzelne „1“")
+        nackt = tmp / "Ohne Marker.sng"
+        nackt.write_text("#Title=Ohne Marker\n---\nZeile eins\nZeile zwei\n---\nZeile drei\n", encoding="utf-8")
+        pruefe(a._strophen({"text": "Lied", "titel": [], "sb": {"datei": str(nackt), "vers_order": None,
+                                                                  "vers_stop": False, "caption": ""}}) is None,
+               "keine Strophenfolge, Weiter blättert einfach")
+
         print("4) Folge eintippen")
         a.befehl({"aktion": "ablauf_folge", "index": 1, "wert": "4 R", "nr": a.nr})
         pruefe(a.punkte[1]["folge"] == ["Vers 4", "Refrain"], "eigene Folge gespeichert")

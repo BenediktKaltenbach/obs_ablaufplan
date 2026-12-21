@@ -1103,6 +1103,8 @@ class Ablauf:
         except Exception as fehler:
             log.debug("Strophen von %s nicht gelesen: %s", pfad, fehler)
             return None
+        if not any(n for n, z in info["teile"] if z):
+            return None  # gar keine Ueberschriften (Vers/Refrain): keine Folge, einfach blaettern
         sb_namen = [n for n, k in sb_folge if k == 1]  # Teile, wie SongBeamer sie zeigt
         namen, quelle, fehlt = None, "songbeamer", []
         if p.get("folge"):

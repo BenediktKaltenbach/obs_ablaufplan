@@ -61,3 +61,6 @@ gelernt.json
 scans/
 # KI-Nachpruefung: Ergebnisse je Ablaufzeile
 ki_cache.json
+
+# marker_setzen.py: Sicherung der Original-Lieder und Protokoll
+sng_sicherung/
