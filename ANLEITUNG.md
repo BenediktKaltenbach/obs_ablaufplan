@@ -244,6 +244,17 @@ gerade dran ist, darunter die nächsten.
     schwarz, ist das erste Lied dann schon geöffnet.
   - Seine Kamera lässt sich am Punkt ändern wie bei jedem anderen.
   - Nach dem letzten Punkt, meist Nachspiel oder Schlusslied, kommt die Szene „Schluss“.
+  - **Stream-Start:** Spätestens **20 min vor Beginn** startet der Liedfilter in OBS den Stream,
+    wenn er noch nicht läuft (`[ablauf] stream_start_vor_min`, 0 = nie). Nur am Tag des Ablaufs
+    und einmal pro Ablauf: Wer den Stream danach von Hand beendet, dem startet er nicht wieder.
+    - Im Dock steht vorher „Stream startet automatisch um …“ mit **Heute nicht**.
+    - Mit YouTube-Konto muss in OBS unter „Übertragung verwalten“ eine Übertragung vorbereitet
+      sein. Läuft der Stream 30 s nach dem Start nicht, kommt ein roter Hinweis.
+    - Gezeigt wird, was gerade live ist. Die Szene „Anfang“ kommt erst 5 min vor Beginn
+      (`anfang_vorlauf_min`).
+  - **Aufnahme folgt dem Stream** (`aufnahme_mit_stream`): Startet der Stream, startet die
+    Aufnahme; endet er, endet sie. Eine von Hand gestartete Aufnahme (z. B. Probe) startet keinen
+    Stream. Das ersetzt die Makros des Advanced Scene Switchers.
   - **Stream-Ende:** 20 s nach der Schluss-Szene beendet der Liedfilter in OBS den Stream und
     die Aufnahme (`[ablauf] stream_beenden_nach_s`, 0 = nie; `aufnahme_beenden`).
     - Im Dock läuft ein Countdown mit **Abbrechen – weiter senden** und **Jetzt beenden**.

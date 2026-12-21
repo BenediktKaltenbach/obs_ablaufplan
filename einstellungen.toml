@@ -95,6 +95,10 @@ medien_ordner = ["../../Bilder"]
 # So viele Sekunden nach der Schluss-Szene Stream (und Aufnahme) in OBS beenden; 0 = nie.
 # Die YouTube-Uebertragung endet mit, wenn sie mit "Automatisches Beenden" angelegt ist.
 stream_beenden_nach_s = 20
+# Stream spaetestens so viele Minuten vor Beginn von selbst starten (0 = nie)
+stream_start_vor_min = 20
+# Aufnahme folgt dem Stream (Stream an -> Aufnahme an, Stream aus -> Aufnahme aus)
+aufnahme_mit_stream = true
 aufnahme_beenden = true
 # Szenennamen (startzeit_szene, anfang_szene, schluss_szene, kamera_ausblenden, die Kameras
 # unten) gelten fuer die OBS-Szenensammlung der Gemeinde. Weicht ein Rechner ab: in

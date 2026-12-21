@@ -252,6 +252,23 @@ class Obs:
         return {"stream": bool(self._anfrage("GetStreamStatus").get("outputActive")),
                 "aufnahme": bool(self._anfrage("GetRecordStatus").get("outputActive"))}
 
+    def stream_starten(self) -> bool:
+        """Stream starten (wie der Knopf in OBS). Mit YouTube-Konto muss in "Uebertragung
+        verwalten" eine Uebertragung vorbereitet sein, sonst startet OBS nicht. True = Befehl ging raus."""
+        if self._anfrage("GetStreamStatus").get("outputActive"):
+            return False
+        self._anfrage("StartStream")
+        log.info("OBS: Stream gestartet")
+        return True
+
+    def aufnahme_schalten(self, an: bool) -> bool:
+        """Aufnahme starten/beenden, falls sie nicht schon so steht. True = geschaltet."""
+        if bool(self._anfrage("GetRecordStatus").get("outputActive")) == an:
+            return False
+        self._anfrage("StartRecord" if an else "StopRecord")
+        log.info("OBS: Aufnahme %s", "gestartet" if an else "beendet")
+        return True
+
     def sendung_beenden(self, aufnahme: bool = True) -> list[str]:
         """Stream (und auf Wunsch die Aufnahme) beenden, soweit sie laufen. Mit Stream-Verzoegerung
         sendet OBS den Rest noch aus. Die YouTube-Uebertragung beendet YouTube selbst etwa 1 min

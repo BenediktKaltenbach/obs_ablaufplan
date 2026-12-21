@@ -198,6 +198,13 @@ class Ablauf:
         self.stream_beenden_nach_s: float = float(e.get("stream_beenden_nach_s", 20))
         self.aufnahme_beenden: bool = bool(e.get("aufnahme_beenden", True))
         self._stream_ende_um: float | None = None  # time.monotonic(), wann beendet wird
+        # Stream spaetestens x min vor Beginn von selbst starten (0 = nie); Aufnahme folgt dem Stream
+        self.stream_start_vor_min: float = float(e.get("stream_start_vor_min", 20))
+        self.aufnahme_mit_stream: bool = bool(e.get("aufnahme_mit_stream", True))
+        self._stream_start_fuer = ""  # fuer welchen Ablauf (Datei|Datum|Startzeit) schon erledigt
+        self._stream_start_aus_fuer = ""  # im Dock "heute nicht"
+        self._stream_start_offen = False
+        self._stream_start_versucht: float | None = None
         self.sendung = {"stream": None, "aufnahme": None}  # laeuft gerade? (None = unbekannt)
         self.stichworte = {k: list(e.get("stichworte", {}).get(k, v)) for k, v in STICHWORTE.items()}
         self.standard_kameras: dict[str, str] = {k: "" for k, _ in KATEGORIEN}
@@ -683,6 +690,39 @@ class Ablauf:
         tag = datetime.date.fromisoformat(self.datum) if self.datum else datetime.date.today()
         h, m = map(int, self.startzeit.split(":"))
         return datetime.datetime.combine(tag, datetime.time(h, m)) - datetime.timedelta(minutes=self.anfang_vorlauf_min)
+
+    def stream_start_ab(self) -> datetime.datetime | None:
+        """Ab wann der Stream von selbst startet (Startzeit minus Vorlauf), am Tag des Ablaufs."""
+        if not self.startzeit or self.stream_start_vor_min <= 0:
+            return None
+        tag = datetime.date.fromisoformat(self.datum) if self.datum else datetime.date.today()
+        h, m = map(int, self.startzeit.split(":"))
+        return datetime.datetime.combine(tag, datetime.time(h, m)) - datetime.timedelta(minutes=self.stream_start_vor_min)
+
+    def _stream_schluessel(self) -> str:
+        return f"{self.datei}|{self.datum}|{self.startzeit}"
+
+    def stream_start_geplant(self) -> str | None:
+        """Uhrzeit "HH:MM", zu der der Stream von selbst startet - nur wenn das heute noch ansteht."""
+        ab = self.stream_start_ab()
+        s = self._stream_schluessel()
+        if (ab is None or ab.date() != datetime.date.today() or s in (self._stream_start_fuer, self._stream_start_aus_fuer)
+                or self.sendung.get("stream") or datetime.datetime.now() >= ab + datetime.timedelta(minutes=self.stream_start_vor_min + 30)
+                or (self.punkte and all(p["erledigt"] for p in self.punkte))):
+            return None
+        return ab.strftime("%H:%M")
+
+    def _stream_start_pruefen(self) -> None:
+        """Spaetestens x min vor Beginn: Stream starten, wenn er nicht laeuft (einmal je Ablauf -
+        wer ihn danach von Hand beendet, dem startet er nicht wieder). Unter Sperre."""
+        ab = self.stream_start_ab()
+        if ab is None or self.sendung.get("stream") is not False or self.stream_start_geplant() is None:
+            return
+        if datetime.datetime.now() < ab:
+            return
+        self._stream_start_fuer = self._stream_schluessel()
+        self._stream_start_offen = True
+        self._geaendert()  # gemerkt, auch ueber einen Neustart des Liedfilters
 
     def _anfang_pruefen(self) -> None:
         """Erster Punkt "Vor Beginn" (Anfangsszene): x Minuten vor der Startzeit kommt er von
@@ -1285,6 +1325,9 @@ class Ablauf:
             elif aktion == "ablauf_liste_speichern":
                 self._liste_speichern()
                 self._melden(f"Liste gespeichert – gilt wieder, wenn „{self.datei}“ geladen wird")
+            elif aktion == "ablauf_stream_start":  # "heute nicht" / doch wieder
+                self._stream_start_aus_fuer = self._stream_schluessel() if b.get("wert") == "aus" else ""
+                log.info("ABLAUF: automatischer Stream-Start %s", "fuer heute aus" if self._stream_start_aus_fuer else "wieder an")
             elif aktion == "ablauf_stream_ende":  # Countdown nach der Schluss-Szene
                 if b.get("wert") == "jetzt":
                     self._stream_ende_um = time.monotonic()
@@ -1445,6 +1488,8 @@ class Ablauf:
                 self._szenen_geholt = 0.0
                 self.vorschau = ""
             self._anfang_pruefen()
+            self._stream_start_pruefen()
+            stream_start, self._stream_start_offen = self._stream_start_offen, False
             self._mikros_melden()
             if self.automatik:
                 self.pruefung_anstossen(sofort=False)
@@ -1456,6 +1501,8 @@ class Ablauf:
                 self._stream_ende_um = None
         if sendung_ende:
             self._sendung_beenden(obs)
+        if stream_start:
+            self._stream_starten(obs)
         if kamera and jetzt - kamera[1] < KAMERA_FRIST_S:
             try:
                 obs.schalte_szene(kamera[0])
@@ -1477,19 +1524,56 @@ class Ablauf:
                 log.warning("ABLAUF: Startzeit nicht in '%s' eingetragen: %s", self.startzeit_szene, fehler)
                 self._melden(f"Startzeit nicht in Szene „{self.startzeit_szene}“ eingetragen: {fehler}",
                              fehler=True)
-        if jetzt - self._szenen_geholt > 5:
+        if jetzt - self._szenen_geholt > 2:
             self._szenen_geholt = jetzt
             try:
                 sendung = obs.sendung_status()
             except Exception as fehler:
                 log.debug("Stream-Status nicht abgefragt: %s", fehler)
                 sendung = {"stream": None, "aufnahme": None}
+            self._aufnahme_folgen(obs, self.sendung.get("stream"), sendung)
             szenen, live = obs.szenen()
             kameras = [s for s in szenen if not s.startswith(tuple(self.kamera_ausblenden))]
             with self.lock:
                 if kameras != self.kameras or live != self.live or sendung != self.sendung:
                     self.kameras, self.live, self.sendung = kameras, live, sendung
                     self._geaendert(speichern=False)
+
+    def _stream_starten(self, obs) -> None:
+        """Stream x min vor Beginn starten - Hauptfaden."""
+        try:
+            obs.stream_starten()
+        except Exception as fehler:
+            log.warning("ABLAUF: Stream nicht gestartet: %s", fehler)
+            self._melden(f"Stream nicht gestartet: {fehler}", fehler=True)
+            return
+        log.info("ABLAUF: Stream gestartet (%g min vor Beginn)", self.stream_start_vor_min)
+        self._melden(f"Stream gestartet ({self.stream_start_vor_min:g} min vor Beginn)")
+        self._stream_start_versucht = time.monotonic()
+        with self.lock:
+            self._szenen_geholt = 0.0
+
+    def _aufnahme_folgen(self, obs, vorher: bool | None, jetzt: dict) -> None:
+        """Aufnahme folgt dem Stream: Stream an -> Aufnahme an, Stream aus -> Aufnahme aus.
+        Nur bei einem beobachteten Wechsel (nicht beim Start des Liedfilters)."""
+        stream = jetzt.get("stream")
+        if self._stream_start_versucht is not None:
+            if stream:
+                self._stream_start_versucht = None
+            elif time.monotonic() - self._stream_start_versucht > 30:
+                self._stream_start_versucht = None
+                log.warning("ABLAUF: Stream laeuft 30 s nach dem Start noch nicht")
+                self._melden("Stream läuft nicht – in OBS „Übertragung verwalten“ prüfen "
+                             "(ist eine YouTube-Übertragung vorbereitet?)", fehler=True)
+        if not self.aufnahme_mit_stream or vorher is None or stream is None or stream == vorher:
+            return
+        try:
+            if obs.aufnahme_schalten(bool(stream)):
+                jetzt["aufnahme"] = bool(stream)
+                log.info("ABLAUF: Aufnahme %s (folgt dem Stream)", "gestartet" if stream else "beendet")
+        except Exception as fehler:
+            log.warning("ABLAUF: Aufnahme nicht geschaltet: %s", fehler)
+            self._melden(f"Aufnahme nicht {'gestartet' if stream else 'beendet'}: {fehler}", fehler=True)
 
     def _sendung_beenden(self, obs) -> None:
         """Stream (und Aufnahme) in OBS beenden - Hauptfaden."""
@@ -1629,6 +1713,9 @@ class Ablauf:
                              "global_quittiert": sum(1 for g in self.pruefung.get("global", [])
                                                      if g in self._quittiert_global)},
                 "stream_ende_in": self.stream_ende_in(), "sendung": dict(self.sendung),
+                "stream_start_um": self.stream_start_geplant(),
+                "stream_start_aus": bool(self._stream_start_aus_fuer) and self._stream_start_aus_fuer == self._stream_schluessel(),
+                "stream_start_vor_min": self.stream_start_vor_min,
                 "aufnahme_beenden": self.aufnahme_beenden,
                 "medium": None if self._medium is None else {"nr": self._medium, "gezeigt": self._medium_gezeigt},
                 "cue":self.cue_plan()[1] if self.punkte else "",
@@ -1642,6 +1729,7 @@ class Ablauf:
                  "datum": self.datum, "automatik": self.automatik, "aktuell": self.aktuell,
                  "kameras_auto": self.kameras_auto,
                  "standard_kameras": self.standard_kameras,
+                 "stream_start_fuer": self._stream_start_fuer, "stream_start_aus_fuer": self._stream_start_aus_fuer,
                  "ordner": str(self.ordner) if self.ordner_aus_dock else "",
                  "punkte": [{k: v for k, v in p.items() if k not in ("titel", "sb", "warnungen")}
                             for p in self.punkte]}
@@ -1740,6 +1828,9 @@ class Ablauf:
         self.datum = d.get("datum")
         self.automatik = d.get("automatik", True)
         self.kameras_auto = d.get("kameras_auto", self.kameras_auto)
+        # nach einem Neustart den Stream nicht nochmal starten, wenn er heute schon gestartet wurde
+        self._stream_start_fuer = d.get("stream_start_fuer", "")
+        self._stream_start_aus_fuer = d.get("stream_start_aus_fuer", "")
         if d.get("ordner"):  # im Dock gewaehlter Ordner geht vor einstellungen.toml
             self.ordner = Path(d["ordner"])
             self.ordner_aus_dock = True

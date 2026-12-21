@@ -249,6 +249,29 @@ def main() -> None:
                 self.beendet = ["Stream"] + (["Aufnahme"] if aufnahme else [])
                 return self.beendet
 
+            def aufnahme_schalten(self, an):
+                return False
+
+        class SendeObs(FalschesObs):  # Stream und Aufnahme mit Zustand
+            def __init__(self):
+                super().__init__()
+                self.stream, self.aufnahme, self.befehle = False, False, []
+
+            def sendung_status(self):
+                return {"stream": self.stream, "aufnahme": self.aufnahme}
+
+            def stream_starten(self):
+                self.befehle.append("StartStream")
+                self.stream = True
+                return True
+
+            def aufnahme_schalten(self, an):
+                if self.aufnahme == an:
+                    return False
+                self.befehle.append("StartRecord" if an else "StopRecord")
+                self.aufnahme = an
+                return True
+
         o = FalschesObs()
         a.befehl({"aktion": "ablauf_jetzt", "index": idx["Predigt"], "nr": a.nr})
         a.obs_ausfuehren(o)
@@ -351,6 +374,49 @@ def main() -> None:
         a.befehl({"aktion": "ablauf_weiter", "nr": a.nr})
         a.befehl({"aktion": "ablauf_zurueck", "nr": a.nr})
         pruefe(a.stream_ende_in() is None, "Zurueck nach dem Ende bricht das Stream-Ende ab")
+
+        print("8c3) Stream spaetestens 20 min vor Beginn, Aufnahme folgt dem Stream")
+        vorher_zeit = (a.startzeit, a.datum)
+        a.befehl({"aktion": "ablauf_auf_anfang", "nr": a.nr})
+        a._stream_start_fuer = a._stream_start_aus_fuer = ""
+        a.sendung = {"stream": None, "aufnahme": None}
+        a.startzeit = (datetime.datetime.now() + datetime.timedelta(minutes=30)).strftime("%H:%M")
+        so = SendeObs()
+        a._szenen_geholt = 0
+        a.obs_ausfuehren(so)
+        sn = a.schnappschuss()
+        pruefe(so.befehle == [] and sn["stream_start_um"] is not None, f"30 min vor Beginn: noch nicht, Dock zeigt {sn['stream_start_um']}")
+        a.startzeit = (datetime.datetime.now() + datetime.timedelta(minutes=19)).strftime("%H:%M")
+        a.obs_ausfuehren(so)
+        pruefe(so.befehle[:1] == ["StartStream"], "19 min vor Beginn: Stream gestartet")
+        a._szenen_geholt = 0
+        a.obs_ausfuehren(so)
+        pruefe(so.befehle == ["StartStream", "StartRecord"], f"Aufnahme folgt dem Stream ({so.befehle})")
+        pruefe(a.schnappschuss()["stream_start_um"] is None, "Dock: kein Hinweis mehr")
+        so.stream = False  # jemand beendet den Stream von Hand
+        a._szenen_geholt = 0
+        a.obs_ausfuehren(so)
+        a._szenen_geholt = 0
+        a.obs_ausfuehren(so)
+        pruefe(so.befehle == ["StartStream", "StartRecord", "StopRecord"],
+               f"Stream von Hand beendet: Aufnahme endet, Stream startet nicht neu ({so.befehle})")
+        so.aufnahme = True  # Probeaufnahme von Hand
+        a._szenen_geholt = 0
+        a.obs_ausfuehren(so)
+        pruefe(so.befehle[-1] == "StopRecord" and len(so.befehle) == 3, "Aufnahme von Hand startet keinen Stream")
+        neu = ab.Ablauf(a.ordner, a.stand_datei, {})
+        pruefe(neu._stream_start_fuer == a._stream_schluessel(), "nach Neustart: heute schon gestartet (gemerkt)")
+        a._stream_start_fuer = ""
+        a.befehl({"aktion": "ablauf_stream_start", "wert": "aus", "nr": a.nr})
+        so2 = SendeObs()
+        a.sendung = {"stream": None, "aufnahme": None}
+        a._szenen_geholt = 0
+        a.obs_ausfuehren(so2)
+        a.obs_ausfuehren(so2)
+        pruefe(so2.befehle == [] and a.schnappschuss()["stream_start_aus"], "'Heute nicht': kein Start")
+        a.befehl({"aktion": "ablauf_stream_start", "wert": "an", "nr": a.nr})
+        a._stream_start_fuer = "x"
+        a.startzeit, a.datum = vorher_zeit
         a.befehl({"aktion": "ablauf_auf_anfang", "nr": a.nr})
         a._anfang_fuer = ""
         a.befehl({"aktion": "ablauf_kameras_auto", "wert": False, "nr": a.nr})

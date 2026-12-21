@@ -224,5 +224,12 @@ Kirchenrechner 21.12.2026: Pull, Pakete (segno) und Plugin 1.1 erledigt, alle Te
 - Betrifft nicht den Liedfilter (sein Skript ist zu dem Zeitpunkt schon entladen).
 - Der Szenen-Umschalter wird genutzt (Sammlung „Sonntag“, Makros Start, startstream,
   aufnahmestarten, aufnahmestoppen; VideoEnde pausiert).
-- Abhilfe, nach Wahl des Nutzers: Advanced Scene Switcher aktualisieren (Download nur nach Ja),
-  oder die Makros in den Liedfilter übernehmen und das Plugin entfernen.
+- **Entschieden 21.12.2026: Makros in den Liedfilter übernommen** (`ablauf.py`): Stream startet
+  spätestens 20 min vor Beginn, Aufnahme folgt dem Stream (an/aus), Probeaufnahme startet keinen
+  Stream. Getestet mit `test_ablauf.py`, mit echtem OBS noch nicht.
+- **Noch zu tun (Nutzer, mit Adminrechten, OBS geschlossen):** Advanced Scene Switcher aus
+  `C:\Program Files\obs-studio` nach `C:\OBS-Plugin-Sicherung` verschieben (Befehl in der
+  Sitzung vom 21.12.2026; Zurücklegen = zurückverschieben). Danach prüfen: OBS beendet sich
+  ohne Hängen, nächster Start ohne Frage nach dem abgesicherten Modus.
+- Beim ersten Gottesdienst prüfen: Startet der Stream 20 min vorher, startet die Aufnahme mit,
+  und kommt kein YouTube-Dialog „Übertragung verwalten“ dazwischen?

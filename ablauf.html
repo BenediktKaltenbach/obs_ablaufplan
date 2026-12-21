@@ -463,6 +463,11 @@ function zeichnen(s) {
       ${(s.punkte || []).filter(p => (p.warnungen || []).length).map(p => `<div><b>${esc(p.text)}</b>: ${esc(p.warnungen.join("; "))}</div>`).join("")}
       <div class="leise">Weiter funktioniert trotzdem – das sind nur Hinweise. Wird alle 20 s neu geprüft. ${wiederZeigen}</div></details>`;
   else if (weggeklickt) abl += `<div class="leise" style="margin-top:6px">SongBeamer-Plan geprüft – ${wiederZeigen}</div>`;
+  if (s.stream_start_um)
+    h += `<div class="hinweis" title="Startet OBS den Stream, startet auch die Aufnahme. Früher von Hand starten geht immer.">Stream startet automatisch um <b>${esc(s.stream_start_um)}</b> (${s.stream_start_vor_min} min vor Beginn)
+      <button class="klein" id="b-stream-start-aus">Heute nicht</button></div>`;
+  else if (s.stream_start_aus)
+    h += `<div class="leise" style="margin:4px 0">Automatischer Stream-Start heute aus <button class="klein" id="b-stream-start-an">Wieder an</button></div>`;
   if (s.stream_ende_in !== null && s.stream_ende_in !== undefined) {
     const was = s.sendung && s.sendung.aufnahme && s.aufnahme_beenden ? "Stream und Aufnahme enden" : "Stream endet";
     h += `<div class="hinweis rot"><b>${was} in ${s.stream_ende_in} s</b> (Schluss-Szene ist live)
@@ -652,6 +657,8 @@ document.addEventListener("click", ev => {
     if (stand.punkte.some(p => p.erledigt)) zweifach(el, "Fortschritt geht verloren – nochmal klicken", laden);
     else laden();
   } else if (el.dataset.aktion === "jetzt") befehl({ aktion: "ablauf_jetzt", index: +el.dataset.i });
+  else if (el.id === "b-stream-start-aus") befehl({ aktion: "ablauf_stream_start", wert: "aus" });
+  else if (el.id === "b-stream-start-an") befehl({ aktion: "ablauf_stream_start", wert: "an" });
   else if (el.id === "b-stream-abbrechen") befehl({ aktion: "ablauf_stream_ende", wert: "abbrechen" });
   else if (el.id === "b-stream-jetzt") zweifach(el, "Wirklich jetzt?", () => befehl({ aktion: "ablauf_stream_ende", wert: "jetzt" }));
   else if (el.id === "b-hinweise-zeigen") befehl({ aktion: "ablauf_hinweise_zeigen" });
@@ -720,7 +727,7 @@ async function holen() {
     const minute = new Date().getMinutes();
     if (s.verbunden || s.laedt) getrenntSeit = 0; else getrenntSeit = getrenntSeit || Date.now();
     s.lange_getrennt = !!getrenntSeit && Date.now() - getrenntSeit > 15000;
-    const kennung = s.laedt ? "laedt" : `${s.version}|${minute}|${s.begonnen}|${!!s.meldung}|${JSON.stringify(s.songbeamer)}|${s.cue}|${s.verbunden}|${s.lange_getrennt}|${s.stream_ende_in}|${JSON.stringify(s.sendung)}|${JSON.stringify(s.mikros)}|${s.einstellungen_dock}|${JSON.stringify(s.handy)}`;
+    const kennung = s.laedt ? "laedt" : `${s.version}|${minute}|${s.begonnen}|${!!s.meldung}|${JSON.stringify(s.songbeamer)}|${s.cue}|${s.verbunden}|${s.lange_getrennt}|${s.stream_ende_in}|${s.stream_start_um}|${s.stream_start_aus}|${JSON.stringify(s.sendung)}|${JSON.stringify(s.mikros)}|${s.einstellungen_dock}|${JSON.stringify(s.handy)}`;
     if (kennung !== gezeichnet) { gezeichnet = kennung; zeichnen(s); }
     nachOben(s);
   } catch {
