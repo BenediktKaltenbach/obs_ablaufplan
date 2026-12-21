@@ -66,3 +66,4 @@ ki_cache.json
 sng_sicherung/
 
 # rechtschreibung.py: Sicherungen liegen ebenfalls unter sng_sicherung/
+duplikate_bericht.txt
