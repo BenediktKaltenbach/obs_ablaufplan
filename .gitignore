@@ -56,3 +56,6 @@ desktop.ini
 
 # Lernmodus: abgeschaltete Regeln (die Regeln selbst kommen aus ablauf_listen/)
 gelernt.json
+
+# Gescannte Ablauf-Fotos (die letzten 10, zum Nachvollziehen; enthalten Namen)
+scans/

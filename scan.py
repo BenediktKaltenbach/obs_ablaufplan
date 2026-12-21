@@ -13,6 +13,8 @@ import logging
 import re
 import statistics
 import threading
+import time
+from pathlib import Path
 
 from PIL import Image, ImageOps
 
@@ -85,21 +87,56 @@ def zeilen_aus_woertern(woerter: list[tuple[float, float, float, float, str]]) -
     return zeilen
 
 
+ZEIT_VORN_RE = re.compile(r"^(?:ca\.?\s*)?\d{1,2}\s*[:.]\s*\d{2}\s*(?:uhr)?\s*(?:[–\-|]\s*)?", re.I)
+
+
+def _ocr_fehler(z: str) -> str:
+    """Typische Lesefehler der OCR auf Fotos."""
+    z = re.sub(r"(\b\d{1,2})\s*[•·]\s*[.:]?\s*(\d{2}\b)", r"\1:\2", z)    # "17•.00" -> "17:00"
+    z = re.sub(r"(\b\d{1,2})\s*[•·]\s*\.?\s*([O0o]{2}\b)", r"\1:00", z)    # "17•.OO" -> "17:00"
+    z = re.sub(r"(^|\s)0(?= [a-zäöüß])", r"\1O", z)                        # "0 du fröhliche" -> "O du"
+    return z
+
+
 def aufraeumen(zeilen: list[str]) -> list[str]:
-    """Leere Zeilen, Seitenzahlen und Kruemel weg, Spaltentrenner am Rand weg."""
+    """Leere Zeilen, Seitenzahlen und Kruemel weg, Spaltentrenner am Rand weg. Ab der zweiten
+    Zeile (die erste ist die Ueberschrift mit Datum/Uhrzeit) faellt eine Uhrzeit vorn weg:
+    Tabellen "17:05 | Lied 46 | Orgel" sollen "Lied 46 – Orgel" werden."""
     erg = []
     for z in zeilen:
-        z = re.sub(r"\s+", " ", z).strip(" –-|·")
+        z = _ocr_fehler(re.sub(r"\s+", " ", z)).strip(" –-|·•")
+        if erg:
+            z = ZEIT_VORN_RE.sub("", z).strip(" –-|·•")
         if len(re.sub(r"[^A-Za-zÄÖÜäöüß0-9]", "", z)) < 2 or re.fullmatch(r"(seite\s*)?\d{1,2}(\s*/\s*\d{1,2})?", z, re.I):
+            continue
+        if erg and not re.search(r"[A-Za-zÄÖÜäöüß]{2}", z):  # nur Zahlen/Zeichen (Uhrzeit-Spalte allein)
             continue
         erg.append(z)
     return erg
+
+
+SCAN_ORDNER = Path(__file__).with_name("scans")
+SCANS_BEHALTEN = 10
+
+
+def merken(daten: bytes) -> None:
+    """Die letzten Fotos aufheben (nur auf diesem Rechner, nicht im Git), damit sich ein
+    schlechter Scan hinterher nachvollziehen laesst."""
+    try:
+        SCAN_ORDNER.mkdir(exist_ok=True)
+        endung = ".png" if daten[:4] == b"\x89PNG" else ".jpg"
+        (SCAN_ORDNER / (time.strftime("scan_%Y%m%d_%H%M%S") + endung)).write_bytes(daten)
+        for alt in sorted(SCAN_ORDNER.glob("scan_*"))[:-SCANS_BEHALTEN]:
+            alt.unlink()
+    except OSError as fehler:
+        log.debug("Scan nicht gemerkt: %s", fehler)
 
 
 def erkennen(daten: bytes) -> list[str]:
     """Foto (JPEG/PNG, auch gedreht) -> Zeilen. Wirft ValueError bei unlesbarem Bild."""
     if len(daten) > MAX_BYTES:
         raise ValueError("Bild zu groß")
+    merken(daten)
     with _SPERRE:
         o = _engine()
         try:

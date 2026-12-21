@@ -21,6 +21,8 @@ import ablauf as ab  # noqa: E402
 import panel as pn  # noqa: E402
 import scan  # noqa: E402
 
+scan.SCAN_ORDNER = Path(tempfile.mkdtemp())  # Test-Fotos nicht in scans\ ablegen
+
 FEHLER = 0
 
 
@@ -73,6 +75,10 @@ def main() -> int:
     pruefe(scan.zeilen_aus_woertern(w) == ["10:00 – Glocken – Küster", "10:02 – Orgelvorspiel"],
            "Spalten einer Zeile zusammen, grosse Luecke als –")
     pruefe(scan.aufraeumen(["  ", "Seite 2", "- 3 -", "Predigt –"]) == ["Predigt"], "Seitenzahl und Kruemel weg")
+    z = scan.aufraeumen(["GD 24.12. 17:00 Uhr", "17•.00 – Orgelvorspiel", "17:02 – Begrüßung – Orgel", "17:30",
+                         "Lied 44, 1-3 0 du fröhliche", "ca. 17.45 Uhr Segen"])
+    pruefe(z == ["GD 24.12. 17:00 Uhr", "Orgelvorspiel", "Begrüßung – Orgel", "Lied 44, 1-3 O du fröhliche", "Segen"],
+           f"Tabelle: Uhrzeit vorn weg, Überschrift behält sie, '0 du' -> 'O du' {z}")
 
     print("2) Foto mit echter Windows-OCR")
     zeilen = scan.erkennen(foto())
@@ -81,7 +87,7 @@ def main() -> int:
     for wort in ("4. Advent", "Glocken", "Orgelvorspiel", "Begrüßung", "Eingangslied EG 1", "Predigt", "Segen"):
         pruefe(wort in text, f"erkannt: {wort}")
     glocken = next((z for z in zeilen if "Glocken" in z), "")
-    pruefe("10:00" in glocken and "Küster" in glocken, f"Tabellenzeile bleibt zusammen: {glocken!r}")
+    pruefe(glocken == "Glocken – Küster", f"Tabellenzeile bleibt zusammen, Uhrzeit vorn weg: {glocken!r}")
     pruefe(len(zeilen) == len(ZEILEN), f"{len(zeilen)} Zeilen (erwartet {len(ZEILEN)})")
     try:
         scan.erkennen(b"kein Bild")

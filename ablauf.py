@@ -1707,7 +1707,9 @@ class Ablauf:
                     self._melden("Zu wenig Text – erste Zeile Überschrift, darunter die Punkte", fehler=True)
                     return
                 name = "Scan " + datetime.datetime.now().strftime("%Y-%m-%d %H-%M") + ".txt"
-                self._aus_zeilen(name, [z[:200] for z in zeilen])
+                import ordnen  # Fliesstext/Anhang nach dem Nachspiel wie bei einer Datei
+                zeilen, texte = ordnen.ordnen([{"text": z[:200], "ebene": 0} for z in zeilen], self.ende_muster)
+                self._aus_zeilen(name, zeilen, texte=texte)
                 self._liste_speichern()  # steht danach unter „Gespeicherte Listen“ im Laden-Menü
                 log.info("ABLAUF: gescannter Ablauf geladen (%d Zeilen)", len(zeilen))
                 return
