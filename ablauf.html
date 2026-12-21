@@ -445,6 +445,7 @@ function beginnText(s) {
 
 // --- Punkte: neu anlegen, verschieben ---
 let neuPunkt = "", neuKat = "", ziehtVon = null;
+let tauschA = null, tauschB = null;  // Auswahl "Kameras tauschen"
 function neueKategorie() {
   const t = ($("neu-kat").value || "").trim();
   if (!t) { $("neu-kat").focus(); return; }
@@ -745,6 +746,11 @@ function zeichnen(s) {
     ${mitMikros ? `<div class="kat"><div class="kopf"><b title="Gilt, solange ein Video läuft (Weiter am Video-Punkt), auch wenn die Mikros auf „von Hand“ stehen. Steht der Fader eines An-Mikros bei 5 % oder darunter, geht er auf 24 %. Danach wieder wie vorher.">🎬 Film (Video läuft)</b></div>
       <div style="display:flex;gap:4px;flex-wrap:wrap;align-items:center;margin-top:4px"><span class="leise">Szene: Film</span>
       ${mikroChips(s.mikros.kategorien.film || { an: [], aus: [] }, { kategorie: "film" }, false)}</div></div>` : ""}
+    ${s.kameras.length >= 2 ? `<div class="zeile" style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:8px 0"
+      title="Zwei Szenen überall tauschen: in allen Kategorien, bei Stichwort-Szenen und an den Punkten des geladenen Ablaufs (z. B. wenn die Kameras anders stehen). Nochmal tauschen stellt es wieder her.">
+      <b>Kameras tauschen:</b> <select id="tausch-a">${s.kameras.map(n => `<option${n === (tauschA || s.kameras[0]) ? " selected" : ""}>${esc(n)}</option>`).join("")}</select> ⇄
+      <select id="tausch-b">${s.kameras.map(n => `<option${n === (tauschB || s.kameras[1]) ? " selected" : ""}>${esc(n)}</option>`).join("")}</select>
+      <button class="klein" id="b-tauschen">tauschen</button></div>` : ""}
     <div class="neu-punkt"><input type="text" id="neu-kat" placeholder="Neue Kategorie, z. B. „Taufe“" value="${esc(neuKat)}">
       <button class="klein" id="b-neu-kat" title="Neue Kategorie anlegen. Danach Stichworte, Szene und Mikros eintragen.">+ Kategorie</button></div>${mitMikros ? `<div class="leise" style="margin-top:6px">🎤 an = für den Punkt einschalten, danach wieder aus · 🔇 aus = für den Punkt ausschalten (z. B. Raum-/Musikmikros bei der Predigt), danach wieder an. Am einzelnen Punkt mit × / + abweichend einstellen.</div>` : ""}`;
   // Lernmodus: nur hier sichtbar, nicht im Ablauf selbst
@@ -822,6 +828,8 @@ document.addEventListener("change", ev => {
     zeichnen(stand);
     return;
   }
+  if (el.id === "tausch-a") { tauschA = el.value; return; }
+  if (el.id === "tausch-b") { tauschB = el.value; return; }
   if (el.id === "lernen-an") { befehl({ aktion: "ablauf_lernen_an", wert: el.checked }); return; }
   if (el.id === "mk-verz") { befehl({ aktion: "mikro_verzoegerung", wert: +el.value }); return; }
   if (el.id === "mk-szene") { befehl({ aktion: "mikro_szene_soll", wert: +el.value }); return; }
@@ -866,6 +874,10 @@ document.addEventListener("click", ev => {
   else if (el.id === "b-cue") befehl({ aktion: "ablauf_cue" });
   else if (el.id === "b-neu-punkt") neuenPunktAnlegen();
   else if (el.id === "b-neu-kat") neueKategorie();
+  else if (el.id === "b-tauschen") {
+    const x = $("tausch-a").value, y = $("tausch-b").value;
+    if (x && y && x !== y) befehl({ aktion: "ablauf_szenen_tauschen", a: x, b: y });
+  }
   else if (el.dataset.aktion === "kat_loeschen")
     zweifach(el, "Löschen?", () => befehl({ aktion: "ablauf_kat_loeschen", key: el.dataset.kat }));
   else if (el.id === "b-mikros") befehl({ aktion: "mikro_auto", wert: !stand.mikros.automatisch });

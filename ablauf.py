@@ -2184,6 +2184,8 @@ class Ablauf:
                 self._melden("Lied-Statistik wird neu aufgebaut …")
             elif aktion == "ablauf_fragen_offen":
                 self.fragen_offen = bool(b.get("wert"))
+            elif aktion == "ablauf_szenen_tauschen":
+                self._szenen_tauschen(str(b.get("a", "")), str(b.get("b", "")))
             elif aktion == "ablauf_standardkamera":
                 if b.get("kategorie") in self.standard_kameras:
                     self.standard_kameras[b["kategorie"]] = str(b.get("wert", ""))
@@ -2575,6 +2577,31 @@ class Ablauf:
         if fuer != self._mikros_fuer:
             self._mikros_fuer = fuer
             self.mikros.punkt(kategorie, text, naechste, eigen=eigen, naechste_eigen=naechste_eigen)
+
+    def _szenen_tauschen(self, a: str, b: str) -> None:
+        """Zwei Szenen ueberall tauschen (unter Sperre): Standard je Kategorie, Stichwort-Szenen und
+        die Punkte des geladenen Ablaufs - z. B. wenn die Kameras anders aufgestellt sind.
+        Nochmal tauschen stellt es wieder her."""
+        if not a or not b or a == b or KAMERA_KEINE in (a, b):
+            self._melden("Zwei verschiedene Szenen wählen", fehler=True)
+            return
+        tausch = {a: b, b: a}
+        n_kat = n_punkte = 0
+        for k, v in list(self.standard_kameras.items()):
+            if v in tausch:
+                self.standard_kameras[k] = tausch[v]
+                n_kat += 1
+        for k, v in list(self.stichwort_kameras.items()):
+            if v in tausch:
+                self.stichwort_kameras[k] = tausch[v]
+                n_kat += 1
+        for p in self.punkte:
+            if p.get("kamera") in tausch:
+                p["kamera"] = tausch[p["kamera"]]
+                n_punkte += 1
+        log.info("ABLAUF: Szenen getauscht: %s <-> %s (%d Standards, %d Punkte)", a, b, n_kat, n_punkte)
+        self._melden(f"„{a}“ ⇄ „{b}“ getauscht: {n_kat} Kategorie(n)/Stichwort(e), {n_punkte} Punkt(e)")
+        self._liste_speichern()
 
     def _ohne_headset(self, kategorie: str | None, eigen: dict | None) -> dict | None:
         """Mikro-Listen eines Punkts, wenn der Gottesdienst ohne Headset ist: Headset-Mikros

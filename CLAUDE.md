@@ -175,6 +175,7 @@ Der Nutzer startet `einrichten.cmd`, oder du führst die Schritte selbst aus. De
     - Assistent `assistent.html` (`/assistent`): dieselben Fragen klassisch, eine pro Seite, mit Zurück
       (`ablauf_frage` mit `zurueck`). Nutzer: die meisten Fragen (v. a. Lieder) beantwortet der Pfarrer
       dort Stück für Stück, ohne Dock drumherum; im Dock nur noch, was offen bleibt.
+    - Kameras tauschen (Reiter Kategorien, `ablauf_szenen_tauschen`): zwei Szenen überall tauschen.
     - **Nächste Schritte (Nutzer, 21.12.2026):** (3) `.col` aus dem Plan schreiben, (4) Starter für den
       Pfarrer im OneDrive (Kurzansicht der Hauptpunkte, an Stellen Bilder/Videos/Lieder hinzufügen mit
       Suche in der SongBeamer-Bibliothek, Fragen beantworten, am Ende in den Ordner mit der .col

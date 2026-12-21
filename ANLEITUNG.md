@@ -347,6 +347,9 @@ gerade dran ist, darunter die nächsten.
   Texterkennung → Text prüfen und korrigieren → **Als Ablauf laden**. Erste Zeile = Überschrift mit
   Datum und Uhrzeit. Tabellen (Uhrzeit – Punkt – Person) bleiben je Zeile zusammen. Handschrift
   wird kaum erkannt. Der Scan steht danach unter „Gespeicherte Listen“.
+- **Kameras tauschen** (Reiter Kategorien, unter den Kategorien): zwei Szenen wählen, „tauschen“ –
+  sie werden überall getauscht (Standard je Kategorie, Stichwort-Szenen, Punkte des geladenen
+  Ablaufs). Nochmal tauschen stellt es wieder her.
 - **Assistent für den Pfarrer:** `http://127.0.0.1:8765/assistent` (am Handy über die Handy-Adresse
   + `/assistent`). Klassisch, eine Frage pro Seite: zuerst den Gottesdienst wählen, dann Lied-Dateien
   (mit Vorschau), Strophen, Headset, Kategorien – mit **Zurück**, **Überspringen**, **Weiter**. Am

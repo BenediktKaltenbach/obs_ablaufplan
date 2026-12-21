@@ -209,6 +209,22 @@ def main() -> int:
         a.laden("261220.docx")
         pruefe("Taufe" in a.kategorie_namen().values(), "der andere Rechner sieht sie beim naechsten Laden")
 
+    print("7b) Kameras tauschen")
+    with tempfile.TemporaryDirectory() as tmp_:
+        tmp = Path(tmp_)
+        a = ab.Ablauf(tmp, tmp / "stand.json", {"anfang_szene": ""})
+        a.standard_kameras.update({"predigt": "Kamera 1", "liturgie": "Kamera 2", "lied": "Totale"})
+        a.stichwort_kameras = {"austeilung": "Kamera 1"}
+        a.punkte = [{"text": "x", "kategorie": "", "kamera": "Kamera 2", "erledigt": False, "titel": [], "medien": []},
+                    {"text": "y", "kategorie": "", "kamera": "-", "erledigt": False, "titel": [], "medien": []}]
+        a.befehl({"aktion": "ablauf_szenen_tauschen", "a": "Kamera 1", "b": "Kamera 2"})
+        pruefe(a.standard_kameras["predigt"] == "Kamera 2" and a.standard_kameras["liturgie"] == "Kamera 1"
+               and a.standard_kameras["lied"] == "Totale" and a.stichwort_kameras["austeilung"] == "Kamera 2"
+               and a.punkte[0]["kamera"] == "Kamera 1" and a.punkte[1]["kamera"] == "-",
+               "Kategorien, Stichwort und Punkte getauscht, Rest unverändert")
+        a.befehl({"aktion": "ablauf_szenen_tauschen", "a": "Kamera 1", "b": "Kamera 2"})
+        pruefe(a.standard_kameras["predigt"] == "Kamera 1" and a.punkte[0]["kamera"] == "Kamera 2", "nochmal: wie vorher")
+
     print("8) Abendmahl: nur die Austeilung, der Rest ist Liturgie")
     pruefe(ab.kategorie_erkennen("Austeilung") == "abendmahl" and ab.kategorie_erkennen("Einsetzungsworte") == "liturgie"
            and ab.kategorie_erkennen("Abendmahl") == "liturgie", "Stichworte")
