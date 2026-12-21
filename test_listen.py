@@ -42,16 +42,10 @@ def main() -> None:
         s = a.schnappschuss()
         pruefe(s["listen"] == listen and datei.name in s["dateien"], "Dock bekommt Dateien und Listen")
 
-        print("2) Wieder laden: mit Änderungen; Original: ohne")
+        print("2) Wieder laden: mit Änderungen")
         a.laden(datei.name)
         pruefe([p["text"] for p in a.punkte] == ["Lied: EG 1", "Predigt", "Segen"]
                and a.punkte[2]["kategorie"] == "liturgie", "normal laden: Änderungen gelten")
-        a.befehl({"aktion": "ablauf_laden", "datei": datei.name, "original": True})
-        pruefe([p["text"] for p in a.punkte] == ["Begrüßung", "Lied: EG 1", "Predigt", "Segen"],
-               "„Original ohne Änderungen laden“: alle Punkte wieder da")
-        pruefe(a.gespeicherte_listen()[0]["datei"] == datei.name, "gemerkte Liste bleibt, bis etwas geändert wird")
-        a.laden(datei.name)
-        pruefe(len(a.punkte) == 3, "danach normal laden: Änderungen wieder da")
 
         print("3) Ablauf-Datei weg: gemerkte Liste trotzdem öffnen")
         datei.unlink()

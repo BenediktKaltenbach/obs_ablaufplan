@@ -1,13 +1,11 @@
-"""Test des Ton-Waechters (ton.py): Erkennung abgeschnittener Spitzen und Rauschunterdrueckung
-in OBS - mit erzeugten Signalen und einem nachgebauten OBS, ohne echtes Geraet.
+"""Test des Ton-Waechters (ton.py): Erkennung abgeschnittener Spitzen und Wahl des Geraets
+aus OBS - mit erzeugten Signalen und einem nachgebauten OBS, ohne echtes Geraet.
 Aufruf: .venv\\Scripts\\python.exe test_ton.py"""
 
 from __future__ import annotations
 
-import json
 import sys
-import tempfile
-from pathlib import Path
+import time
 
 import numpy as np
 
@@ -36,12 +34,6 @@ class FalschesObs:
     def __init__(self):
         self.eingaenge = {"Mikrofon/AUX": ("wasapi_input_capture", False), "Desktop-Audio": ("wasapi_output_capture", True),
                           "NDI via Songbeamer": ("ndi_source", False), "Kamera 1": ("dshow_input", False)}
-        self.filter = {"Mikrofon/AUX": [{"filterName": "Rauschunterdrückung", "filterKind": "noise_suppress_filter_v2",
-                                         "filterEnabled": True},
-                                        {"filterName": "Limiter", "filterKind": "limiter_filter", "filterEnabled": True}],
-                       "Desktop-Audio": [{"filterName": "RNNoise", "filterKind": "noise_suppress_filter_v2",
-                                          "filterEnabled": True}]}
-        self.gesendet = []
 
     def _anfrage(self, typ, daten=None):
         daten = daten or {}
@@ -51,19 +43,11 @@ class FalschesObs:
             if daten["inputName"] == "Kamera 1":
                 raise RuntimeError("keine Audioquelle")
             return {"inputMuted": self.eingaenge[daten["inputName"]][1]}
-        if typ == "GetSourceFilterList":
-            return {"filters": self.filter.get(daten["sourceName"], [])}
         if typ == "GetInputSettings":
             return {"inputSettings": {"device_id": "{0.0.1.00000000}.{abc}"}}
         if typ == "GetInputPropertiesListPropertyItems":
             return {"propertyItems": [{"itemName": "Standard", "itemValue": "default"},
                                       {"itemName": "Line (USB Audio CODEC )", "itemValue": "{0.0.1.00000000}.{abc}"}]}
-        if typ == "SetSourceFilterEnabled":
-            self.gesendet.append(daten)
-            for f in self.filter.get(daten["sourceName"], []):
-                if f["filterName"] == daten["filterName"]:
-                    f["filterEnabled"] = daten["filterEnabled"]
-            return {}
         raise RuntimeError(typ)
 
 
@@ -104,39 +88,24 @@ def main() -> None:
     b.block(gut, 1063.0)
     pruefe(b.seit is None, "20 s ohne Stelle: Warnung weg")
 
-    print("3) OBS: Rauschunterdrückung und Gerät der Audioquelle")
-    with tempfile.TemporaryDirectory() as tmp:
-        quitt = Path(tmp) / "ton_quittiert.json"
-        w = ton.TonWaechter({}, quitt)
-        obs = FalschesObs()
-        w.obs_pruefen(obs)
-        pruefe(w.rauschen == [{"quelle": "Mikrofon/AUX", "filter": "Rauschunterdrückung"}],
-               f"aktive Rauschunterdrückung gefunden, stumme Quelle übergangen ({w.rauschen})")
-        pruefe(w.quelle == "Mikrofon/AUX" and w.geraet_name == "Line (USB Audio CODEC )",
-               f"Gerät der OBS-Quelle: {w.geraet_name}")
-        h = w.hinweise()
-        pruefe(len(h) == 1 and not h[0]["rot"] and "blechern" in h[0]["text"], "gelber Hinweis im Dock")
-        w.befehl({"aktion": "ton_rauschen_aus", "quelle": "Mikrofon/AUX", "filter": "Rauschunterdrückung"})
-        w.obs_pruefen(obs)
-        pruefe(obs.gesendet == [{"sourceName": "Mikrofon/AUX", "filterName": "Rauschunterdrückung", "filterEnabled": False}]
-               and w.rauschen == [], "„In OBS ausschalten“ schaltet den Filter aus und prüft neu")
-        w.befehl({"aktion": "ton_rauschen_aus", "quelle": "Erfunden", "filter": "x"})
-        w.obs_pruefen(obs)
-        pruefe(len(obs.gesendet) == 1, "nur Filter, die gemeldet wurden, werden geschaltet")
-        obs.filter["Mikrofon/AUX"][0]["filterEnabled"] = True
-        w._obs_um = 0
-        w.obs_pruefen(obs)
-        w.befehl({"aktion": "ton_rauschen_ok", "quelle": "Mikrofon/AUX", "filter": "Rauschunterdrückung"})
-        pruefe(w.hinweise() == [] and json.loads(quitt.read_text(encoding="utf-8")) == ["Mikrofon/AUX|Rauschunterdrückung"],
-               "„So lassen“: Hinweis weg und gemerkt")
-        pruefe(ton.TonWaechter({}, quitt).quittiert == {"Mikrofon/AUX|Rauschunterdrückung"}, "nach Neustart noch gemerkt")
-        w2 = ton.TonWaechter({"quelle": "Kamera 1"}, Path(tmp) / "x.json")
-        w2.obs_pruefen(obs)
-        pruefe(w2.quelle == "Kamera 1", "feste Quelle aus [ton] quelle")
-        for i in range(4):
-            w.bewertung.block(schlecht, __import__("time").time())
-        h = w.hinweise()
-        pruefe(h and h[0]["rot"] and "übersteuert" in h[0]["text"], f"roter Hinweis bei Übersteuerung: {h[0]['text'][:60]} …")
+    print("3) OBS: welche Audioquelle, welches Gerät")
+    w = ton.TonWaechter({})
+    obs = FalschesObs()
+    w.obs_pruefen(obs)
+    pruefe(w.quelle == "Mikrofon/AUX" and w.geraet_name == "Line (USB Audio CODEC )",
+           f"erste nicht stumme Eingabe-Aufnahme und ihr Gerät: {w.quelle} / {w.geraet_name}")
+    w2 = ton.TonWaechter({"quelle": "Kamera 1"})
+    w2.obs_pruefen(obs)
+    pruefe(w2.quelle == "Kamera 1", "feste Quelle aus [ton] quelle")
+    obs.eingaenge["Mikrofon/AUX"] = ("wasapi_input_capture", True)
+    w3 = ton.TonWaechter({})
+    w3.obs_pruefen(obs)
+    pruefe(w3.quelle == "", "stumme Quelle wird übergangen (dann keine Eingabe-Aufnahme da)")
+    pruefe(w.hinweise() == [], "ohne Übersteuerung: kein Hinweis")
+    for i in range(4):
+        w.bewertung.block(schlecht, time.time())
+    h = w.hinweise()
+    pruefe(h and h[0]["rot"] and "übersteuert" in h[0]["text"], f"roter Hinweis bei Übersteuerung: {h[0]['text'][:60]} …")
 
     print("4) Geräte (dieser Rechner)")
     namen = ton.geraete()

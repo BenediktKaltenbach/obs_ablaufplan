@@ -153,7 +153,9 @@ In der Kirche fertig machen (der Reihe nach):
    Gelernt wird die kleinste CC-Nummer < 32 (grob, 0–127); per Parameter Change (SysEx) 0–1023.
    Warnung, wenn ein Mikro, das jetzt oder beim nächsten Punkt an sein soll, nahe −∞ steht
    (unter 12 % des Wegs, `FADER_UNTEN` in `mikros.py`); leiserer Hinweis, wenn er 30 % des Wegs
-   unter „normal“ steht. Prüfen, ob die Prozentzahl im Dock zur Faderstellung passt.
+   unter „normal“ steht. Die Zahl im Dock ist der Faderweg in Prozent (0 % = ganz unten/−∞,
+   100 % = ganz oben), keine dB. Prüfen, ob sie zur Faderstellung passt; welche Prozentzahl
+   0 dB ist, steht noch aus (vermutlich um 80 %) – dann ggf. dB anzeigen.
 5. Treiber auf Yamaha USB-MIDI **3.1.5** aktualisieren (3.1.4 ist von 2015).
 6. **Mikros je Punkt** (gebaut 21.12.2026 abends): unter „Standard je Kategorie“ je Kategorie
    🎤 An-Mikros (für den Punkt an, danach wieder aus) und 🔇 Aus-Mikros (für den Punkt aus, z. B.
@@ -164,9 +166,8 @@ In der Kirche fertig machen (der Reihe nach):
 
 ### 5c. Stream-Ton (gebaut 21.12.2026 auf dem Laptop, `ton.py`, Test `test_ton.py`)
 - Ursache für „im Raum gut, online scheppert“ (Nutzer, 21.12.2026): die **Rauschunterdrückung
-  in OBS**. Das Dock meldet jetzt jede aktive Rauschunterdrückung auf einer nicht stummen
-  Audioquelle („In OBS ausschalten“ / „So lassen“). Idee für später: nur bei Sprache
-  (Predigt, Lesung) einschalten, bei Liedern aus – je Kategorie wie die Mikros.
+  in OBS** – dort ausschalten. Idee für später: nur bei Sprache (Predigt, Lesung) an, bei
+  Liedern aus – je Kategorie wie die Mikros.
 - Live-Warnung bei Übersteuerung: hört das Gerät der OBS-Audioquelle mit (winmm, kein Paket)
   und erkennt abgeschnittene Spitzen pegelunabhängig. Erkennt nur Abschneiden am PC-Wandler
   (oder digital), nicht Verzerrung schon im Pult-Vorverstärker.

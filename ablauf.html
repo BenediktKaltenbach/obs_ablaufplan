@@ -331,7 +331,7 @@ function mikroBereich(s) {
         ? `<span class="marke gelb">Fader bewegen …</span>`
         : !k.fader_gelernt ? `<button class="klein" data-aktion="mk_fader_lernen" data-name="${esc(k.name)}" title="Klicken, dann den Fader dieses Kanals am Pult bewegen. Danach warnt das Dock, wenn er ganz unten steht, obwohl das Mikro gebraucht wird.">lernen</button>`
         : `${!k.fader ? `<span class="marke" title="Stellung unbekannt – kommt, sobald der Fader einmal bewegt wurde">?</span>`
-            : `<span class="marke ${k.fader.unten ? "rot" : k.fader.tief ? "gelb" : "gruen"}" title="${k.fader.unten ? "nahe −∞ – verdächtig" : k.fader.tief ? "deutlich unter dem normalen Stand" : "offen"}${k.fader.normal !== null ? " · normal " + Math.round(k.fader.normal * 100) + " %" : " · normaler Stand noch nicht gemerkt"}">${Math.round(k.fader.anteil * 100)} %</span>`}
+            : `<span class="marke ${k.fader.unten ? "rot" : k.fader.tief ? "gelb" : "gruen"}" title="Faderstellung in % des Wegs (0 % = ganz unten/−∞, 100 % = ganz oben) – keine dB. ${k.fader.unten ? "Nahe −∞ – verdächtig" : k.fader.tief ? "Deutlich unter dem normalen Stand" : "In Ordnung"}${k.fader.normal !== null ? " · normal " + Math.round(k.fader.normal * 100) + " %" : " · normaler Stand noch nicht gemerkt"}">${Math.round(k.fader.anteil * 100)} %</span>`}
            <button class="klein" data-aktion="mk_fader_normal" data-name="${esc(k.name)}" title="Jetzigen Stand als normal merken (Hinweis, wenn er später deutlich darunter steht)">normal</button>
            <button class="klein" data-aktion="mk_fader_vergessen" data-name="${esc(k.name)}" title="Gelernten Fader löschen">×</button>`}</td>
       <td style="white-space:nowrap">${m.lernen === k.name
@@ -392,12 +392,9 @@ function zeichnen(s) {
   // Mischpult: Verbindung weg (mit Grund), falsche Pult-Szene
   if (s.mikros) for (const w of s.mikros.hinweise || [])
     h += `<div class="hinweis ${w.rot ? "rot" : "gelb"}">${w.rot ? "<b>⚠ </b>" : ""}${esc(w.text)}</div>`;
-  // Stream-Ton: Uebersteuerung, Rauschunterdrueckung in OBS
+  // Stream-Ton: Uebersteuerung
   if (s.ton) for (const w of s.ton.hinweise || [])
-    h += `<div class="hinweis ${w.rot ? "rot" : "gelb"}">${w.rot ? "<b>⚠ </b>" : ""}${esc(w.text)}${w.art === "rauschen" ? `
-      <div style="display:flex;gap:6px;margin-top:6px"><button class="klein" data-aktion="ton_rauschen_aus" data-quelle="${esc(w.quelle)}" data-filter="${esc(w.filter)}" title="Schaltet den Filter „${esc(w.filter)}“ in OBS aus (wieder an: Rechtsklick auf die Quelle → Filter)">In OBS ausschalten</button>
-      <button class="klein" data-aktion="ton_rauschen_ok" data-quelle="${esc(w.quelle)}" data-filter="${esc(w.filter)}" title="Hinweis für diesen Filter nicht mehr zeigen">So lassen</button></div>` : ""}</div>`;
-  if (s.ton && s.ton.meldung) h += `<div class="hinweis${s.ton.meldung.fehler ? " rot" : ""}">${esc(s.ton.meldung.text)}</div>`;
+    h += `<div class="hinweis ${w.rot ? "rot" : "gelb"}">${w.rot ? "<b>⚠ </b>" : ""}${esc(w.text)}</div>`;
   const pr = s.pruefung || {};
   const mitWarnung = (s.punkte || []).filter(p => (p.warnungen || []).length).length;
   const weggeklickt = (pr.global_quittiert || 0) + (s.punkte || []).reduce((n, p) => n + (p.warnungen_quittiert || 0), 0);
@@ -491,8 +488,7 @@ function zeichnen(s) {
     <div style="margin-top:6px">${s.dateien.length || ohneDatei.length
       ? `<select id="datei" style="width:100%">${s.dateien.map(d => `<option value="${esc(d)}"${d === vorwahl ? " selected" : ""}>${esc(dateiName(d))}${gemerkt[d] ? " ✎ bearbeitet " + esc(wann(gemerkt[d])) : ""}</option>`).join("")}
            ${ohneDatei.length ? `<optgroup label="Gespeicherte Listen (Datei nicht mehr da)">${ohneDatei.map(l => `<option value="liste:${esc(l.datei)}">💾 ${esc(l.ueberschrift)} (${esc(wann(l))})</option>`).join("")}</optgroup>` : ""}</select>
-         <div style="margin-top:6px;display:flex;gap:6px;align-items:center"><button id="b-laden" data-key="laden" title="Lädt den Ablauf – mit den gespeicherten Änderungen (✎), falls es welche gibt">Laden</button>
-           <button id="b-original" class="klein" data-key="original" ${gemerkt[vorwahl] ? "" : "hidden"} title="Die Ablauf-Datei ohne die gespeicherten Änderungen laden. Die gespeicherte Liste wird bei der nächsten Änderung überschrieben.">Original ohne Änderungen laden</button></div>`
+         <div style="margin-top:6px;display:flex;gap:6px;align-items:center"><button id="b-laden" data-key="laden" title="Lädt den Ablauf – mit den gespeicherten Änderungen (✎), falls es welche gibt">Laden</button></div>`
       : `<div class="leer">${s.ordner_da ? "Keine .docx- oder .txt-Datei im Ordner" : "Ordner nicht gefunden"}</div>`}
       <div class="zeile" style="display:flex;gap:6px;align-items:center;margin-top:8px">
         <button id="b-ordner" class="klein" ${s.dialog_offen ? "disabled" : ""}
@@ -511,7 +507,6 @@ document.addEventListener("change", ev => {
   if (el.id === "startzeit") { if (el.value) befehl({ aktion: "ablauf_startzeit", wert: el.value }); return; }
   if (el.id === "mk-verz") { befehl({ aktion: "mikro_verzoegerung", wert: +el.value }); return; }
   if (el.id === "mk-szene") { befehl({ aktion: "mikro_szene_soll", wert: +el.value }); return; }
-  if (el.id === "datei") { const b = $("b-original"); if (b) b.hidden = !(stand.listen || []).some(l => l.datei === el.value); return; }
   if (el.dataset.aktion === "mk_plus" && el.value) {
     const [w, ...rest] = el.value.split(":"), name = rest.join(":");
     if (el.dataset.i !== undefined) befehl({ aktion: "ablauf_mikro", index: +el.dataset.i, name, wert: w });
@@ -548,8 +543,6 @@ document.addEventListener("click", ev => {
     if (el.dataset.i !== undefined) befehl({ aktion: "ablauf_mikro", index: +el.dataset.i, name: el.dataset.name, wert: "" });
     else befehl({ aktion: "mikro_zuordnung", kategorie: el.dataset.kategorie, name: el.dataset.name, wert: "" });
   }
-  else if (el.dataset.aktion === "ton_rauschen_aus" || el.dataset.aktion === "ton_rauschen_ok")
-    befehl({ aktion: el.dataset.aktion, quelle: el.dataset.quelle, filter: el.dataset.filter });
   else if (el.dataset.aktion === "mk_std") befehl({ aktion: "ablauf_mikros_standard", index: +el.dataset.i });
   else if (el.dataset.aktion === "mk_fader_normal") befehl({ aktion: "mikro_fader_normal", name: el.dataset.name });
   else if (el.dataset.aktion === "mk_fader_lernen") befehl({ aktion: "mikro_fader_lernen", name: el.dataset.name });
@@ -561,8 +554,6 @@ document.addEventListener("click", ev => {
     zweifach(el, "Wirklich entfernen?", () => befehl({ aktion: "mikro_kanal_loeschen", name: el.dataset.name }));
   else if (el.id === "b-ordner") befehl({ aktion: "ablauf_ordner_waehlen" });
   else if (el.id === "b-anfang") zweifach(el, "Wirklich auf Anfang? Nochmal klicken", () => befehl({ aktion: "ablauf_auf_anfang" }));
-  else if (el.id === "b-original") zweifach(el, "Änderungen verwerfen? Nochmal klicken",
-    () => befehl({ aktion: "ablauf_laden", datei: $("datei").value, original: true }));
   else if (el.id === "b-laden") {
     const laden = () => befehl({ aktion: "ablauf_laden", datei: $("datei").value });
     if (stand.punkte.some(p => p.erledigt)) zweifach(el, "Fortschritt geht verloren – nochmal klicken", laden);

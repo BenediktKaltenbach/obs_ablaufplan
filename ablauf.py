@@ -264,7 +264,7 @@ class Ablauf:
         self._geloescht: set[str] = set()
         self._quittiert_global: set[str] = set()  # weggeklickte allgemeine Hinweise der Pruefung
         self.mikros = None  # mikros.Mikros: Pult-Kanaele je Kategorie (optional)
-        self.ton = None  # ton.TonWaechter: Uebersteuerung, Rauschunterdrueckung (optional)
+        self.ton = None  # ton.TonWaechter: Uebersteuerung im Stream-Ton (optional)
         self._mikros_fuer: tuple | None = None
         # Kamera des naechsten Punkts in die OBS-Vorschau (Studiomodus); live geschaltet wird
         # trotzdem direkt, damit Handgriffe an der Vorschau nichts kaputt machen
@@ -394,8 +394,8 @@ class Ablauf:
                         "da": d["datei"] in dateien})
         return sorted(aus, key=lambda x: x["gespeichert"], reverse=True)
 
-    def laden(self, name: str, ohne_liste: bool = False) -> None:
-        """Ablauf-Datei laden (mit den gemerkten Aenderungen, ausser ohne_liste) oder, mit
+    def laden(self, name: str) -> None:
+        """Ablauf-Datei laden (mit den gemerkten Aenderungen) oder, mit
         name "liste:<datei>", eine gemerkte Liste, deren Datei es nicht mehr gibt."""
         if name.startswith(LISTE_PREFIX):
             self._gespeicherte_laden(name[len(LISTE_PREFIX):])
@@ -415,7 +415,7 @@ class Ablauf:
         if not zeilen:
             self._melden(f"„{name}“ ist leer", fehler=True)
             return
-        self._aus_zeilen(name, zeilen, ohne_liste)
+        self._aus_zeilen(name, zeilen)
 
     def _gespeicherte_laden(self, datei: str) -> None:
         """Gemerkte Liste ohne ihre Ablauf-Datei laden: die Punkte stehen in der Liste."""
@@ -428,10 +428,10 @@ class Ablauf:
             return
         ueberschrift = str(d.get("ueberschrift") or Path(datei).stem)
         log.info("ABLAUF: gespeicherte Liste '%s' (ohne Ablauf-Datei)", datei)
-        self._aus_zeilen(str(d["datei"]), [ueberschrift] + texte, False,
+        self._aus_zeilen(str(d["datei"]), [ueberschrift] + texte,
                          startzeit=d.get("startzeit"), datum=d.get("datum"))
 
-    def _aus_zeilen(self, name: str, zeilen: list[str], ohne_liste: bool,
+    def _aus_zeilen(self, name: str, zeilen: list[str],
                     startzeit: str | None = None, datum: str | None = None) -> None:
         with self.lock:
             self.nr += 1
@@ -454,12 +454,7 @@ class Ablauf:
                                     "erledigt": False, "titel": titel, "medien": []})
             self.aktuell = None
             self._startzeit_offen = self.startzeit is not None
-            if ohne_liste:  # Original: gemerkte Aenderungen verwerfen (werden beim naechsten Aendern ueberschrieben)
-                self._geloescht, self._quittiert_global = set(), set()
-                uebernommen = ""
-                log.info("ABLAUF: '%s' als Original geladen (gemerkte Änderungen gelten nicht)", name)
-            else:
-                uebernommen = self._liste_anwenden()
+            uebernommen = self._liste_anwenden()
             ohne = sum(1 for p in self.punkte if not p["kategorie"])
             log.info("ABLAUF geladen: %s (%d Punkte, Beginn %s%s)", name, len(self.punkte),
                      self.startzeit or "unbekannt", f", {ohne} ohne Kategorie" if ohne else "")
@@ -1248,10 +1243,6 @@ class Ablauf:
     # --- Befehle aus dem Dock (HTTP-Faden) --------------------------------------
     def befehl(self, b: dict) -> None:
         aktion = b.get("aktion", "")
-        if aktion.startswith("ton_"):
-            if self.ton is not None:
-                self.ton.befehl(b)
-            return
         if aktion.startswith("mikro_"):
             if self.mikros is not None:
                 self.mikros.befehl(b)
@@ -1262,7 +1253,7 @@ class Ablauf:
             return
         with self.lock:
             if aktion == "ablauf_laden":
-                self.laden(str(b.get("datei", "")), ohne_liste=bool(b.get("original")))
+                self.laden(str(b.get("datei", "")))
                 return
             if aktion == "ablauf_automatik":
                 self.automatik = bool(b.get("wert"))

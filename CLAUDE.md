@@ -135,9 +135,11 @@ Der Nutzer startet `einrichten.cmd`, oder du führst die Schritte selbst aus. De
     - Mikros je Punkt wie Kameras: je Kategorie Standard (An-/Aus-Mikros), am Punkt × / + / ↺.
       An-Mikro: für den Punkt an, danach wieder aus (wenn vorher aus); Aus-Mikro umgekehrt.
     - Fader: „normal“ wird beim Lernen gemerkt; Warnung nahe −∞, Hinweis deutlich unter normal.
-    - `ton.py`: Live-Warnung bei Übersteuerung, Hinweis bei aktiver Rauschunterdrückung in OBS.
-      **Die Rauschunterdrückung war die Ursache für das Scheppern im Stream** (Nutzer, 21.12.2026).
-    - Laden-Menü: Abläufe mit gespeicherter Liste (✎), Listen ohne Datei, „Original laden“ (`test_listen.py`).
+    - `ton.py`: Live-Warnung bei Übersteuerung im Stream-Ton.
+      **Die Rauschunterdrückung in OBS war die Ursache für das Scheppern im Stream** (Nutzer,
+      21.12.2026). Einen Hinweis darauf im Dock will der Nutzer nicht.
+    - Laden-Menü: Abläufe mit gespeicherter Liste (✎) und Listen ohne Datei (`test_listen.py`).
+      „Original ohne Änderungen laden“ will der Nutzer nicht.
     - Prüfen in der Kirche: `KIRCHENRECHNER_TODO.md` Abschnitt 5b und 5c.
   - **Offen:** eingerückte Unterpunkte im Ablauf (`gliederung.py`, `test_gliederung.py`, LLM
     entscheidet Punkt/Unterpunkte, Abendmahl immer alle). Ein Subagent hat angefangen; Dateien

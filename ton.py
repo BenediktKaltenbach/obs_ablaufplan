@@ -1,6 +1,4 @@
-"""Ton-Waechter: warnt live im Ablauf-Dock, wenn der Stream-Ton uebersteuert, und wenn in OBS
-eine Rauschunterdrueckung aktiv ist (klingt bei Musik blechern/"scheppernd" - Ursache vom
-Dezember 2026: im Raum gut, im Stream scheppernd, Pegel in OBS gar nicht hoch).
+"""Ton-Waechter: warnt live im Ablauf-Dock, wenn der Stream-Ton uebersteuert.
 
 Uebersteuerung:
 - Nimmt dasselbe Windows-Geraet auf wie die Audioquelle in OBS (gemeinsamer Modus, stoert OBS
@@ -13,10 +11,6 @@ Uebersteuerung:
   Ausgang des Pults), kommt durch das Rauschen danach nicht mehr exakt flach an und wird nicht
   sicher erkannt. Dafuer braeuchte man die Pegelanzeigen des Pults.
 
-Rauschunterdrueckung: alle 30 s fragt der Hauptfaden OBS nach Filtern "Rauschunterdrueckung"
-auf nicht stummen Audioquellen. Im Dock: "in OBS ausschalten" oder "so lassen" (gemerkt in
-ton_quittiert.json).
-
 Einstellungen [ton] in einstellungen.toml: aktiv, quelle (OBS-Audioquelle, leer = erste aktive
 Eingabe-Aufnahme), geraet (Windows-Name, leer = das Geraet dieser OBS-Quelle).
 """
@@ -24,13 +18,11 @@ Eingabe-Aufnahme), geraet (Windows-Name, leer = das Geraet dieser OBS-Quelle).
 from __future__ import annotations
 
 import ctypes
-import json
 import logging
 import threading
 import time
 from collections import deque
 from ctypes import wintypes
-from pathlib import Path
 
 import numpy as np
 
@@ -45,7 +37,6 @@ FENSTER_S = 10             # Uebersteuert = mindestens STELLEN_MIN Bloecke mit S
 STELLEN_MIN = 3
 HALTEN_S = 20              # Warnung bleibt so lange nach der letzten Stelle stehen
 OBS_PRUEFEN_S = 30
-RAUSCH_FILTER = ("noise_suppress_filter", "noise_suppress_filter_v2")
 EINGABE_ARTEN = ("wasapi_input_capture", "dshow_input")
 
 
@@ -237,7 +228,7 @@ class Aufnahme:
 
 # --- Waechter ---------------------------------------------------------------------
 class TonWaechter:
-    def __init__(self, e: dict, quittiert_datei: Path):
+    def __init__(self, e: dict):
         self.aktiv = bool(e.get("aktiv", True))
         self.quelle_fest = str(e.get("quelle", "")).strip()   # OBS-Audioquelle
         self.geraet_fest = str(e.get("geraet", "")).strip()   # Windows-Geraet
@@ -247,17 +238,8 @@ class TonWaechter:
         self.geraet_name = ""      # Windows-Name des Geraets (aus OBS oder fest)
         self.offen_name: str | None = None
         self.fehler: str | None = None
-        self.rauschen: list[dict] = []  # {"quelle", "filter"} aktive Rauschunterdrueckungen
-        self.quittiert_datei = Path(quittiert_datei)
-        self.quittiert: set[str] = set()
         self._obs_um = 0.0
-        self._obs_auftraege: list[tuple[str, str]] = []
-        self.meldung: dict | None = None
         self.version = 0
-        try:
-            self.quittiert = set(json.loads(self.quittiert_datei.read_text(encoding="utf-8")))
-        except (OSError, ValueError, TypeError):
-            pass
 
     # Aufnahme-Faden
     def start(self) -> None:
@@ -324,18 +306,9 @@ class TonWaechter:
 
     # OBS (Hauptfaden)
     def obs_pruefen(self, obs) -> None:
+        """Hauptfaden, alle 30 s: welche OBS-Audioquelle, welches Geraet."""
         if not self.aktiv:
             return
-        while self._obs_auftraege:
-            quelle, filter_ = self._obs_auftraege.pop(0)
-            try:
-                obs._anfrage("SetSourceFilterEnabled", {"sourceName": quelle, "filterName": filter_,
-                                                        "filterEnabled": False})
-                log.info("TON: Rauschunterdrückung „%s“ in „%s“ ausgeschaltet", filter_, quelle)
-                self._melden(f"Rauschunterdrückung in „{quelle}“ ausgeschaltet")
-                self._obs_um = 0.0
-            except Exception as fehler:
-                self._melden(f"Nicht ausgeschaltet: {fehler}", fehler=True)
         jetzt = time.monotonic()
         if jetzt - self._obs_um < OBS_PRUEFEN_S:
             return
@@ -347,7 +320,7 @@ class TonWaechter:
 
     def _obs_lesen(self, obs) -> None:
         eingaenge = obs._anfrage("GetInputList").get("inputs", [])
-        rauschen, quelle = [], ""
+        quelle = ""
         for e in eingaenge:
             name, art = e.get("inputName", ""), e.get("unversionedInputKind") or e.get("inputKind", "")
             try:
@@ -356,26 +329,17 @@ class TonWaechter:
                 continue  # keine Audioquelle
             if stumm:
                 continue
-            if not quelle and art in EINGABE_ARTEN and (not self.quelle_fest or name == self.quelle_fest):
+            if art in EINGABE_ARTEN and (not self.quelle_fest or name == self.quelle_fest):
                 quelle = name
-            try:
-                filter_ = obs._anfrage("GetSourceFilterList", {"sourceName": name}).get("filters", [])
-            except Exception:
-                continue
-            for f in filter_:
-                if f.get("filterKind") in RAUSCH_FILTER and f.get("filterEnabled"):
-                    rauschen.append({"quelle": name, "filter": f.get("filterName", "")})
+                break
         if self.quelle_fest and not quelle:
             quelle = self.quelle_fest
         geraet = self.geraet_name
         if quelle and not self.geraet_fest:
             geraet = self._geraet_von(obs, quelle)
         with self.lock:
-            if rauschen != self.rauschen or quelle != self.quelle or geraet != self.geraet_name:
-                if rauschen != self.rauschen and rauschen:
-                    log.warning("TON: Rauschunterdrückung aktiv: %s",
-                                ", ".join(f"{r['quelle']} ({r['filter']})" for r in rauschen))
-                self.rauschen, self.quelle, self.geraet_name = rauschen, quelle, geraet
+            if quelle != self.quelle or geraet != self.geraet_name:
+                self.quelle, self.geraet_name = quelle, geraet
                 self.version += 1
 
     @staticmethod
@@ -393,26 +357,6 @@ class TonWaechter:
         return next((i.get("itemName", "") for i in liste if i.get("itemValue") == kennung), "")
 
     # Dock
-    def _melden(self, text: str, fehler: bool = False) -> None:
-        self.meldung = {"text": text, "fehler": fehler, "zeit": time.time()}
-        self.version += 1
-
-    def befehl(self, b: dict) -> None:
-        a, quelle, filter_ = b.get("aktion"), str(b.get("quelle", "")), str(b.get("filter", ""))
-        with self.lock:
-            if not any(r["quelle"] == quelle and r["filter"] == filter_ for r in self.rauschen):
-                return
-            if a == "ton_rauschen_aus":
-                self._obs_auftraege.append((quelle, filter_))
-            elif a == "ton_rauschen_ok":
-                self.quittiert.add(f"{quelle}|{filter_}")
-                try:
-                    self.quittiert_datei.write_text(json.dumps(sorted(self.quittiert), ensure_ascii=False),
-                                                    encoding="utf-8")
-                except OSError:
-                    pass
-            self.version += 1
-
     def hinweise(self) -> list[dict]:
         """Fuer oben im Dock."""
         aus = []
@@ -423,11 +367,6 @@ class TonWaechter:
                     f"Stream-Ton übersteuert{' (gerade)' if z['gerade'] else ''} – seit {z['seit']}, {z['stellen']} "
                     "Stellen mit abgeschnittenen Spitzen. Meist vor dem PC: Pegel des Pult-Ausgangs/Aux zum "
                     "Stream oder Eingangspegel der Soundkarte zu hoch (Windows-Pegel hilft dann nicht)."})
-            for r in self.rauschen:
-                if f"{r['quelle']}|{r['filter']}" in self.quittiert:
-                    continue
-                aus.append({"rot": False, "art": "rauschen", "quelle": r["quelle"], "filter": r["filter"], "text":
-                    f"Rauschunterdrückung aktiv bei „{r['quelle']}“ – klingt bei Musik blechern/scheppernd."})
         return aus
 
     def schnappschuss(self) -> dict:
@@ -436,8 +375,7 @@ class TonWaechter:
             return {"aktiv": self.aktiv, "quelle": self.quelle,
                     "geraet": self.offen_name if self.offen_name is not None else None,
                     "fehler": self.fehler,  # kein Pegel: aendert sich dauernd, Dock zeichnete staendig neu
-                    "hinweise": h, "version": self.version,
-                    "meldung": self.meldung if self.meldung and time.time() - self.meldung["zeit"] < 8 else None}
+                    "hinweise": h, "version": self.version}
 
 
 if __name__ == "__main__":  # Probe: 10 s auf dem Standardgeraet mithoeren

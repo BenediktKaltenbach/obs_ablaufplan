@@ -119,7 +119,7 @@ netzwerk_einschalten = true
 
 [ton]
 # Stream-Ton live pruefen (ton.py): Warnung im Ablauf-Dock bei abgeschnittenen Spitzen
-# (Uebersteuerung vor dem PC) und wenn in OBS eine Rauschunterdrueckung aktiv ist.
+# (Uebersteuerung vor dem PC).
 aktiv = true
 # OBS-Audioquelle, deren Geraet mitgehoert wird. Leer = die erste nicht stumme Eingabe-Aufnahme.
 quelle = ""

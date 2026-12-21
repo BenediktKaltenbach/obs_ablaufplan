@@ -83,12 +83,12 @@ def _lauf(e, mit_obs: bool) -> None:
         mikros.bei_taste = ablauf.taste  # User-Tasten am Pult = Ablauf Zurueck/Weiter
         mikros.start()
         ablauf.mikros = mikros
-    # Stream-Ton: Uebersteuerung live erkennen, Rauschunterdrueckung in OBS melden
+    # Stream-Ton: Uebersteuerung live erkennen
     ton = None
     if e.ton.get("aktiv", True):
         try:
             from ton import TonWaechter
-            ton = TonWaechter(e.ton, Path(__file__).with_name("ton_quittiert.json"))
+            ton = TonWaechter(e.ton)
             ton.start()
             ablauf.ton = ton
         except Exception as fehler:  # nie den Liedfilter verhindern
@@ -137,7 +137,7 @@ def _lauf(e, mit_obs: bool) -> None:
                     ablauf.hotkeys_pruefen()
                     ablauf.obs_ausfuehren(obs)
                     if ton is not None:
-                        ton.obs_pruefen(obs)  # Rauschunterdrueckung, Geraet der Audioquelle
+                        ton.obs_pruefen(obs)  # Geraet der OBS-Audioquelle
                     obs.nachlauf()
                     ablauf.anzeige_schreiben()
                     time.sleep(max(0.0, e.intervall_ms / 1000 - (time.monotonic() - t)))
