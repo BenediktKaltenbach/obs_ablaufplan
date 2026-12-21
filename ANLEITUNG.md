@@ -343,6 +343,10 @@ gerade dran ist, darunter die nächsten.
   Ausprobieren. Dabei wird keine Kamera geschaltet.
 - **Kategorie:** Lied/Instrumental, Liturgie, Pult, Predigt, Abendmahl oder Sonstiges. Sie wird nach
   Stichworten vorgeschlagen und lässt sich im Dropdown ändern.
+- **Kategorien bearbeiten** (Reiter „Kategorien“): Name, Farbe und Stichworte ändern (Enter),
+  mit „+ Kategorie“ neue anlegen, mit × (zweimal) löschen. Die Punkte einer gelöschten Kategorie
+  werden neu eingeordnet. Lied und Sonstiges lassen sich nur umbenennen. Eigene Kategorien werden
+  nach Lied und vor den anderen erkannt. Gespeichert in `kategorien.json` (gilt für alle Abläufe).
 - **Kamera:** Gemeint ist die OBS-Szene, die **sofort live** geht, wenn der Punkt dran ist.
   Im Studiomodus liegt die Kamera des **nächsten** Punkts schon vorher in der **Vorschau**. Im
   Dock steht dann „Vorschau: …“ an dem Punkt. Live geschaltet wird trotzdem direkt und nicht

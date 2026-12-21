@@ -89,6 +89,7 @@ def _lauf(e, mit_obs: bool) -> None:
         mikros.bei_taste = ablauf.taste  # User-Tasten am Pult = Ablauf Zurueck/Weiter
         mikros.start()
         ablauf.mikros = mikros
+        mikros.kategorie_namen = ablauf.kategorie_namen()  # im Dock bearbeitbar (kategorien.json)
     # Stream-Ton: Uebersteuerung live erkennen
     ton = None
     if e.ton.get("aktiv", True):

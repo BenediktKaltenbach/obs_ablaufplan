@@ -64,6 +64,11 @@ KATEGORIEN = [("lied", "Lied/Instrumental"), ("liturgie", "Liturgie"), ("pult", 
               ("predigt", "Predigt"), ("abendmahl", "Abendmahl"), ("sonstiges", "Sonstiges")]
 # "Sonstiges" hat keine Stichworte: nur von Hand waehlbar (Unerkanntes bleibt "Kategorie?")
 KATEGORIE_NAMEN = dict(KATEGORIEN)
+# Im Dock bearbeitbar (kategorien.json): umbenennen, Stichworte, neue Kategorien, loeschen.
+# Diese beiden haben eigene Logik und lassen sich nicht loeschen (nur umbenennen).
+KATEGORIEN_FEST = ("lied", "sonstiges")
+# Farben fuer neue Kategorien (die festen haben ihre Farbe im Dock)
+KATEGORIE_FARBEN = ["#17a2b8", "#e67e22", "#c0392b", "#16a085", "#8e44ad", "#d35400", "#2980b9", "#7f8c8d"]
 
 # Reihenfolge der Pruefung: zuerst Lied (sonst wird "Predigtlied" zur Predigt),
 # dann die spezielleren Kategorien, Liturgie zuletzt. Teilwort-Treffer, damit auch
@@ -107,9 +112,17 @@ VORSCHAU_NACH_S = 2.0  # Vorschau erst nach der Ueberblendung setzen (OBS tausch
 HOTKEY_FRIST_S = 5     # aeltere Tastendruecke (Liedfilter war nicht verbunden) verfallen
 
 
+def _erkenn_reihenfolge(stichworte: dict[str, list[str]]) -> list[str]:
+    """Lied zuerst (sonst wird "Predigtlied" zur Predigt), dann eigene Kategorien (meist
+    speziell), dann die festen in ihrer bewaehrten Reihenfolge, Liturgie zuletzt."""
+    fest = ["abendmahl", "predigt", "pult", "liturgie"]
+    return (["lied"] + [k for k in stichworte if k != "lied" and k not in fest]
+            + [k for k in fest if k in stichworte])
+
+
 def kategorie_erkennen(text: str, stichworte: dict[str, list[str]] = STICHWORTE) -> str:
     norm = normalisiere(text)
-    for kat in ("lied", "abendmahl", "predigt", "pult", "liturgie"):
+    for kat in _erkenn_reihenfolge(stichworte):
         for wort in stichworte.get(kat, []):
             if wort.startswith("="):
                 if re.search(rf"\b{re.escape(normalisiere(wort[1:]))}\b", norm):
@@ -207,7 +220,11 @@ class Ablauf:
         self._stream_start_versucht: float | None = None
         self.sendung = {"stream": None, "aufnahme": None}  # laeuft gerade? (None = unbekannt)
         self.stichworte = {k: list(e.get("stichworte", {}).get(k, v)) for k, v in STICHWORTE.items()}
-        self.standard_kameras: dict[str, str] = {k: "" for k, _ in KATEGORIEN}
+        # Kategorien (im Dock bearbeitbar, gilt fuers Ganze, nicht je Ablauf): [{key, label, farbe}]
+        self.kategorien: list[dict] = [{"key": k, "label": n, "farbe": ""} for k, n in KATEGORIEN]
+        self.kategorien_datei = Path(stand_datei).with_name("kategorien.json")
+        self._kategorien_laden()
+        self.standard_kameras: dict[str, str] = {k["key"]: "" for k in self.kategorien}
         self.standard_kameras.update({k: v for k, v in e.get("kameras", {}).items() if k in self.standard_kameras})
         # Stichwort im Punkt -> Szene, geht vor der Kategorie: Die Abendmahl-Szene gehoert zur
         # Austeilung ("Musik zur Austeilung" ist sonst Kategorie Lied)
@@ -314,9 +331,118 @@ class Ablauf:
             self._geaendert(speichern=False)
         self.pruefung_anstossen()
 
+    # --- Kategorien bearbeiten ----------------------------------------------------
+    def kategorie_namen(self) -> dict[str, str]:
+        return {k["key"]: k["label"] for k in self.kategorien}
+
+    def _kategorien_laden(self) -> None:
+        try:
+            d = json.loads(self.kategorien_datei.read_text(encoding="utf-8"))
+        except FileNotFoundError:
+            return
+        except (OSError, ValueError) as fehler:
+            log.warning("kategorien.json nicht lesbar (%s) - nehme die Standard-Kategorien", fehler)
+            return
+        liste, worte = [], {}
+        for k in d.get("kategorien", []):
+            if not isinstance(k, dict) or not re.fullmatch(r"[a-z0-9_]{1,30}", str(k.get("key", ""))):
+                continue
+            key = k["key"]
+            if any(x["key"] == key for x in liste):
+                continue
+            liste.append({"key": key, "label": str(k.get("label") or key)[:40], "farbe": str(k.get("farbe", ""))[:9]})
+            if isinstance(k.get("stichworte"), list):
+                worte[key] = [str(w) for w in k["stichworte"] if str(w).strip()]
+            elif key in self.stichworte:
+                worte[key] = self.stichworte[key]
+        for fest in KATEGORIEN_FEST:  # nie verlieren
+            if not any(x["key"] == fest for x in liste):
+                liste.append({"key": fest, "label": KATEGORIE_NAMEN[fest], "farbe": ""})
+        self.kategorien = liste
+        self.stichworte = {k: v for k, v in worte.items() if k != "sonstiges"}
+
+    def _kategorien_speichern(self) -> None:
+        daten = {"kategorien": [dict(k, stichworte=self.stichworte.get(k["key"], [])) for k in self.kategorien]}
+        try:
+            neu = self.kategorien_datei.with_suffix(".tmp")
+            neu.write_text(json.dumps(daten, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+            neu.replace(self.kategorien_datei)
+        except OSError as fehler:
+            log.warning("Kategorien nicht gespeichert: %s", fehler)
+        if self.mikros is not None:
+            self.mikros.kategorie_namen = self.kategorie_namen()
+
+    @staticmethod
+    def _stichworte_aus(text) -> list[str]:
+        teile = text if isinstance(text, list) else re.split(r"[,;\n]", str(text))
+        erg = []
+        for w in teile:
+            w = " ".join(str(w).split()).lower()
+            if w and w not in erg:
+                erg.append(w[:40])
+        return erg[:60]
+
+    def _kategorie_befehl(self, aktion: str, b: dict) -> None:
+        """ablauf_kat_neu / _aendern / _loeschen (unter Sperre)."""
+        key = str(b.get("key", ""))
+        k = next((x for x in self.kategorien if x["key"] == key), None)
+        if aktion == "ablauf_kat_neu":
+            label = " ".join(str(b.get("label", "")).split())[:40]
+            if not label:
+                return
+            if any(x["label"].casefold() == label.casefold() for x in self.kategorien):
+                self._melden(f"Kategorie „{label}“ gibt es schon", fehler=True)
+                return
+            basis = re.sub(r"[^a-z0-9]+", "_", normalisiere(label)).strip("_")[:20] or "kategorie"
+            key, n = "k_" + basis, 2
+            while any(x["key"] == key for x in self.kategorien):
+                key, n = f"k_{basis}_{n}", n + 1
+            eigene = sum(1 for x in self.kategorien if x["key"].startswith("k_"))
+            self.kategorien.insert(len(self.kategorien) - 1 if self.kategorien[-1]["key"] == "sonstiges"
+                                   else len(self.kategorien),
+                                   {"key": key, "label": label, "farbe": KATEGORIE_FARBEN[eigene % len(KATEGORIE_FARBEN)]})
+            self.stichworte[key] = self._stichworte_aus(b.get("stichworte", ""))
+            self.standard_kameras.setdefault(key, "")
+            log.info("ABLAUF: Kategorie angelegt: %s (%s)", label, key)
+            self._melden(f"Kategorie „{label}“ angelegt")
+        elif k is None:
+            return
+        elif aktion == "ablauf_kat_aendern":
+            if "label" in b:
+                label = " ".join(str(b["label"]).split())[:40]
+                if not label or any(x is not k and x["label"].casefold() == label.casefold() for x in self.kategorien):
+                    self._melden("Name leer oder schon vergeben", fehler=True)
+                    return
+                k["label"] = label
+            if "stichworte" in b and key != "sonstiges":
+                self.stichworte[key] = self._stichworte_aus(b["stichworte"])
+            if "farbe" in b and re.fullmatch(r"#[0-9a-fA-F]{6}", str(b["farbe"])):
+                k["farbe"] = str(b["farbe"])
+            log.info("ABLAUF: Kategorie %s geaendert", key)
+        elif aktion == "ablauf_kat_loeschen":
+            if key in KATEGORIEN_FEST:
+                self._melden(f"„{k['label']}“ lässt sich nicht löschen (nur umbenennen)", fehler=True)
+                return
+            self.kategorien.remove(k)
+            self.stichworte.pop(key, None)
+            self.standard_kameras.pop(key, None)
+            neu = 0
+            for p in self.punkte:  # Punkte dieser Kategorie neu einordnen
+                if p.get("kategorie") == key:
+                    p["kategorie"] = kategorie_erkennen(p["text"], self.stichworte) or ("lied" if p.get("titel") else "")
+                    neu += 1
+            if self.mikros is not None:
+                with self.mikros.lock:
+                    self.mikros.kategorien.pop(key, None)
+                self.mikros.speichern()
+            log.info("ABLAUF: Kategorie %s geloescht (%d Punkte neu eingeordnet)", key, neu)
+            self._melden(f"Kategorie „{k['label']}“ gelöscht" + (f" – {neu} Punkt(e) neu eingeordnet" if neu else ""))
+            self._liste_speichern()
+        self._kategorien_speichern()
+
     def _punkt_neu(self, text: str, kategorie: str | None = None) -> dict:
         """Im Dock angelegter Punkt (steht nicht in der Ablauf-Datei, wird je Datei gemerkt)."""
-        kat = kategorie if kategorie in KATEGORIE_NAMEN else kategorie_erkennen(text, self.stichworte)
+        kat = kategorie if kategorie in self.kategorie_namen() else kategorie_erkennen(text, self.stichworte)
         titel = self._lieder_zu(text)
         if not kat and titel:
             kat = "lied"
@@ -1321,6 +1447,8 @@ class Ablauf:
                 self._startzeit_von_hand = True
                 log.info("ABLAUF: Startzeit %s", wert)
                 self._liste_speichern()
+            elif aktion in ("ablauf_kat_neu", "ablauf_kat_aendern", "ablauf_kat_loeschen"):
+                self._kategorie_befehl(aktion, b)
             elif aktion == "ablauf_standardkamera":
                 if b.get("kategorie") in self.standard_kameras:
                     self.standard_kameras[b["kategorie"]] = str(b.get("wert", ""))
@@ -1402,7 +1530,7 @@ class Ablauf:
                         self.weiter()
                     else:
                         p["erledigt"] = bool(b.get("wert"))
-                elif aktion == "ablauf_kategorie" and (b.get("wert") in KATEGORIE_NAMEN or b.get("wert") == ""):
+                elif aktion == "ablauf_kategorie" and (b.get("wert") in self.kategorie_namen() or b.get("wert") == ""):
                     p["kategorie"] = b["wert"]
                     self._liste_speichern()
                 elif aktion == "ablauf_mikro" and self.mikros is not None:
@@ -1724,7 +1852,8 @@ class Ablauf:
                 "anfang_ab": self.anfang_ab().strftime("%H:%M") if self.anfang_ab() else None,
                 "heute": datetime.date.today().isoformat(), "begonnen": self.begonnen(),
                 "automatik": self.automatik, "aktuell": self.aktuell, "punkte": punkte,
-                "kategorien": [{"key": k, "label": n} for k, n in KATEGORIEN],
+                "kategorien": [dict(k, stichworte=self.stichworte.get(k["key"], []),
+                                    fest=k["key"] in KATEGORIEN_FEST) for k in self.kategorien],
                 "standard_kameras": dict(self.standard_kameras),
                 "kameras": list(self.kameras), "live": self.live, "verbunden": self.verbunden,
                 "liedbibliothek": self._abgleich is not None,

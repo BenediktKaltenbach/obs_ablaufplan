@@ -114,6 +114,11 @@
   .hinweis.gelb { background: var(--gelb-bg); border-color: var(--gelb); color: #f3cf7a; }
   details { margin-top: 10px; }
   summary { cursor: pointer; color: var(--leise); font-size: 12px; text-transform: uppercase; letter-spacing: .06em; }
+  .kat { border-left: 4px solid var(--rand); padding: 4px 0 6px 8px; margin-top: 6px; }
+  .kat .kopf { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  .kat .kopf input[type=text] { flex: 1; min-width: 110px; font-weight: 600; }
+  .kat input[type=color] { width: 26px; height: 22px; padding: 0; border: none; background: none; }
+  .kat .worte { width: 100%; margin-top: 4px; font-size: 12px; }
   .raster { display: grid; grid-template-columns: auto 1fr; gap: 4px 8px; align-items: center; margin-top: 6px; }
   .leer { color: var(--leise); font-style: italic; padding: 6px 2px; }
   .reiter { display: flex; gap: 2px; margin-top: 8px; border-bottom: 1px solid var(--rand); flex-wrap: wrap; }
@@ -316,7 +321,13 @@ function beginnText(s) {
 }
 
 // --- Punkte: neu anlegen, verschieben ---
-let neuPunkt = "", ziehtVon = null;
+let neuPunkt = "", neuKat = "", ziehtVon = null;
+function neueKategorie() {
+  const t = ($("neu-kat").value || "").trim();
+  if (!t) { $("neu-kat").focus(); return; }
+  befehl({ aktion: "ablauf_kat_neu", label: t });
+  neuKat = ""; $("neu-kat").value = "";
+}
 function neuenPunktAnlegen() {
   const t = ($("neu-punkt").value || "").trim();
   if (!t) { $("neu-punkt").focus(); return; }
@@ -459,7 +470,16 @@ function mikroBereich(s) {
     <div class="leise" style="margin-top:4px">Schalter „Mikros“ oben: automatisch = beim Punktwechsel schalten; von Hand = nur warnen.</div>`;
 }
 
+function katFarben(s) {
+  let el = $("kat-farben");
+  if (!el) { el = document.createElement("style"); el.id = "kat-farben"; document.head.appendChild(el); }
+  const css = (s.kategorien || []).filter(k => k.farbe).map(k =>
+    `.k-${k.key} { border-left-color: ${k.farbe} !important; } .jetzt.k-${k.key} { border-left-width: 5px; }`).join("\n");
+  if (el.textContent !== css) el.textContent = css;
+}
+
 function zeichnen(s) {
+  katFarben(s);
   if (s.laedt) { $("inhalt").innerHTML = `<div class="leer">Regie-Plugin startet …</div>`; return; }
   stand = s;
   let h = "";
@@ -583,10 +603,19 @@ function zeichnen(s) {
 
   // Standardkameras je Kategorie
   const mitMikros = s.mikros && s.mikros.kanaele.length;
-  const katInhalt = `<div class="raster">${s.kategorien.map(k => `<span>${esc(k.label)}</span>
-      <span style="display:flex;gap:4px;flex-wrap:wrap;align-items:center"><select data-aktion="standardkamera" data-kategorie="${k.key}">${kameraOptionen(s.standard_kameras[k.key] || "", "", false)}</select>
-      ${mitMikros ? mikroChips(s.mikros.kategorien[k.key] || { an: [], aus: [] }, { kategorie: k.key }, false) : ""}</span>`).join("")}
-    </div>${mitMikros ? `<div class="leise" style="margin-top:6px">🎤 an = für den Punkt einschalten, danach wieder aus · 🔇 aus = für den Punkt ausschalten (z. B. Raum-/Musikmikros bei der Predigt), danach wieder an. Am einzelnen Punkt mit × / + abweichend einstellen.</div>` : ""}`;
+  const katInhalt = `${s.kategorien.map(k => `<div class="kat k-${k.key}">
+      <div class="kopf"><input type="text" value="${esc(k.label)}" data-aktion="kat_label" data-key="${k.key}" data-alt="${esc(k.label)}" title="Name der Kategorie (ändern, dann Enter)">
+        <input type="color" value="${k.farbe || getComputedStyle(document.documentElement).getPropertyValue("--k-" + k.key).trim() || "#8a8f9c"}" data-aktion="kat_farbe" data-key="${k.key}" title="Farbe am Rand der Punkte">
+        ${k.fest ? "" : `<button class="weg entfernen${bestaetigen["kat-" + k.key] ? " scharf" : ""}" data-aktion="kat_loeschen" data-key="kat-${k.key}" data-kat="${k.key}"
+          title="Kategorie löschen (zweimal klicken). Ihre Punkte werden neu eingeordnet.">${bestaetigen["kat-" + k.key] ? "Löschen?" : "×"}</button>`}</div>
+      <div style="display:flex;gap:4px;flex-wrap:wrap;align-items:center;margin-top:4px"><select data-aktion="standardkamera" data-kategorie="${k.key}">${kameraOptionen(s.standard_kameras[k.key] || "", "", false)}</select>
+      ${mitMikros ? mikroChips(s.mikros.kategorien[k.key] || { an: [], aus: [] }, { kategorie: k.key }, false) : ""}</div>
+      ${k.key === "sonstiges" ? `<div class="leise" style="margin-top:4px">nur von Hand wählbar</div>`
+        : `<input type="text" class="worte" value="${esc((k.stichworte || []).join(", "))}" data-aktion="kat_worte" data-key="${k.key}"
+          placeholder="Stichworte, mit Komma getrennt" title="Stichworte, an denen ein Punkt beim Laden erkannt wird (Teil des Worts genügt; „=amen“ = nur ganzes Wort). Ändern, dann Enter.">`}
+    </div>`).join("")}
+    <div class="neu-punkt"><input type="text" id="neu-kat" placeholder="Neue Kategorie, z. B. „Taufe“" value="${esc(neuKat)}">
+      <button class="klein" id="b-neu-kat" title="Neue Kategorie anlegen. Danach Stichworte, Szene und Mikros eintragen.">+ Kategorie</button></div>${mitMikros ? `<div class="leise" style="margin-top:6px">🎤 an = für den Punkt einschalten, danach wieder aus · 🔇 aus = für den Punkt ausschalten (z. B. Raum-/Musikmikros bei der Predigt), danach wieder an. Am einzelnen Punkt mit × / + abweichend einstellen.</div>` : ""}`;
   let mik = mikroBereich(s);
   if (s.ton && s.ton.aktiv)
     mik += `<div class="leise" style="margin-top:8px" title="Hört das Aufnahmegerät der OBS-Audioquelle mit und warnt bei abgeschnittenen Spitzen (Übersteuerung vor dem PC).">Stream-Ton: ${s.ton.fehler
@@ -614,7 +643,7 @@ function zeichnen(s) {
 
   const mkWarn = s.mikros && s.mikros.warnungen.length ? " ⚠" : "";
   const teile = {
-    kategorien: { titel: `Standard je Kategorie (Szene${mitMikros ? ", Mikros" : ""})`, reiter: "Kategorien", inhalt: katInhalt },
+    kategorien: { titel: `Kategorien (Name, Stichworte, Szene${mitMikros ? ", Mikros" : ""})`, reiter: "Kategorien", inhalt: katInhalt },
     mikros: s.mikros || (s.ton && s.ton.aktiv) ? { titel: (s.mikros ? "Mikrofone (Pult)" : "Ton") + mkWarn,
       reiter: (s.mikros ? "Mikros" : "Ton") + mkWarn, inhalt: mik } : null,
     laden: { titel: "Ablauf laden", reiter: "Laden", inhalt: ladenInhalt },
@@ -653,6 +682,9 @@ document.addEventListener("change", ev => {
   if (el.dataset.aktion === "mk_kanal") { befehl({ aktion: "mikro_kanal_aendern", alt: el.dataset.alt, kanal: el.value }); return; }
   const a = el.dataset.aktion;
   if (!a) return;
+  if (a === "kat_label") { if (el.value.trim() && el.value.trim() !== el.dataset.alt) befehl({ aktion: "ablauf_kat_aendern", key: el.dataset.key, label: el.value.trim() }); return; }
+  if (a === "kat_worte") { befehl({ aktion: "ablauf_kat_aendern", key: el.dataset.key, stichworte: el.value }); return; }
+  if (a === "kat_farbe") { befehl({ aktion: "ablauf_kat_aendern", key: el.dataset.key, farbe: el.value }); return; }
   if (a === "kategorie") befehl({ aktion: "ablauf_kategorie", index: +el.dataset.i, wert: el.value });
   else if (a === "kamera") befehl({ aktion: "ablauf_kamera", index: +el.dataset.i, wert: el.value });
   else if (a === "standardkamera") befehl({ aktion: "ablauf_standardkamera", kategorie: el.dataset.kategorie, wert: el.value });
@@ -679,6 +711,9 @@ document.addEventListener("click", ev => {
   else if (el.id === "b-kameras") befehl({ aktion: "ablauf_kameras_auto", wert: !stand.kameras_auto });
   else if (el.id === "b-cue") befehl({ aktion: "ablauf_cue" });
   else if (el.id === "b-neu-punkt") neuenPunktAnlegen();
+  else if (el.id === "b-neu-kat") neueKategorie();
+  else if (el.dataset.aktion === "kat_loeschen")
+    zweifach(el, "Löschen?", () => befehl({ aktion: "ablauf_kat_loeschen", key: el.dataset.kat }));
   else if (el.id === "b-mikros") befehl({ aktion: "mikro_auto", wert: !stand.mikros.automatisch });
   else if (el.id === "b-handy") befehl({ aktion: "fern_an", wert: !stand.handy.aktiv });
   else if (el.id === "b-handy-pin") zweifach(el, "Alle abmelden?", () => befehl({ aktion: "fern_pin", neu: true }));
@@ -748,9 +783,12 @@ document.addEventListener("click", ev => {
 });
 document.addEventListener("keydown", ev => {
   if (ev.target.id === "neu-punkt" && ev.key === "Enter") { ev.preventDefault(); neuenPunktAnlegen(); }
+  if (ev.target.id === "neu-kat" && ev.key === "Enter") { ev.preventDefault(); neueKategorie(); }
+  if (ev.key === "Enter" && ["kat_label", "kat_worte"].includes(ev.target.dataset.aktion)) ev.target.blur();
 });
 document.addEventListener("input", ev => {
   if (ev.target.id === "neu-punkt") { neuPunkt = ev.target.value; return; }
+  if (ev.target.id === "neu-kat") { neuKat = ev.target.value; return; }
   if (ev.target.id === "mk-neu-name") { mkNeuName = ev.target.value; return; }
   if (ev.target.id === "handy-pin") { handyPin = ev.target.value; return; }
   if (ev.target.id === "handy-wlan") { handyWlan = ev.target.value; return; }
@@ -794,15 +832,15 @@ async function holen() {
     if (ziehtVon !== null) return;  // nicht neu zeichnen, solange ein Punkt gezogen wird
     const fokus = document.activeElement;
     // leeres Feld „Neuer Punkt“ (z. B. gerade angelegt): trotzdem neu zeichnen, Feld bleibt im Fokus
-    const neuFokus = !!fokus && fokus.id === "neu-punkt" && !fokus.value;
+    const neuFokus = !!fokus && ["neu-punkt", "neu-kat"].includes(fokus.id) && !fokus.value;
     if (fokus && !neuFokus && (fokus.tagName === "SELECT" || fokus.tagName === "INPUT" && ["time", "search", "text", "number", "password"].includes(fokus.type))) return;
     const minute = new Date().getMinutes();
     if (s.verbunden || s.laedt) getrenntSeit = 0; else getrenntSeit = getrenntSeit || Date.now();
     s.lange_getrennt = !!getrenntSeit && Date.now() - getrenntSeit > 15000;
-    const kennung = s.laedt ? "laedt" : `${s.version}|${minute}|${s.begonnen}|${!!s.meldung}|${JSON.stringify(s.songbeamer)}|${s.cue}|${s.verbunden}|${s.lange_getrennt}|${s.stream_ende_in}|${s.stream_start_um}|${s.stream_start_aus}|${JSON.stringify(s.sendung)}|${JSON.stringify(s.mikros)}|${s.einstellungen_dock}|${JSON.stringify(s.handy)}`;
+    const kennung = s.laedt ? "laedt" : `${s.version}|${minute}|${s.begonnen}|${!!s.meldung}|${JSON.stringify(s.songbeamer)}|${s.cue}|${s.verbunden}|${s.lange_getrennt}|${s.stream_ende_in}|${s.stream_start_um}|${s.stream_start_aus}|${JSON.stringify(s.sendung)}|${JSON.stringify(s.mikros)}|${s.einstellungen_dock}|${JSON.stringify(s.handy)}|${JSON.stringify(s.kategorien)}`;
     if (kennung !== gezeichnet) {
       gezeichnet = kennung; zeichnen(s);
-      if (neuFokus && $("neu-punkt")) $("neu-punkt").focus({ preventScroll: true });
+      if (neuFokus && $(fokus.id)) $(fokus.id).focus({ preventScroll: true });
     }
     nachOben(s);
   } catch {

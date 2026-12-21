@@ -726,6 +726,34 @@ def main() -> None:
         c = ab.Ablauf(tmp / "gibtsnicht", tmp / "ablauf_stand.json")
         pruefe(c.ordner == anderer and c.dateien() == ["x.docx"], "gewaehlter Ordner bleibt nach Neustart")
 
+        print("10b) Kategorien bearbeiten: neu, umbenennen, Stichworte, loeschen")
+        a.befehl({"aktion": "ablauf_kat_neu", "label": "Taufe", "stichworte": "Taufe, Tauf"})
+        neu = next((k for k in a.kategorien if k["label"] == "Taufe"), None)
+        pruefe(neu is not None and neu["key"] == "k_taufe" and a.stichworte["k_taufe"] == ["taufe", "tauf"]
+               and neu["farbe"] and "k_taufe" in a.standard_kameras, "neue Kategorie mit Stichworten und Farbe")
+        a.befehl({"aktion": "ablauf_kat_neu", "label": "taufe"})
+        pruefe(sum(1 for k in a.kategorien if k["label"].lower() == "taufe") == 1, "doppelter Name wird abgelehnt")
+        a.befehl({"aktion": "ablauf_punkt_neu", "text": "Taufe von Max", "nr": a.nr})
+        pruefe(a.punkte[-1]["kategorie"] == "k_taufe", "eigene Kategorie wird erkannt (vor Liturgie)")
+        a.befehl({"aktion": "ablauf_kategorie", "index": 0, "wert": "k_taufe", "nr": a.nr})
+        pruefe(a.punkte[0]["kategorie"] == "k_taufe", "eigene Kategorie am Punkt waehlbar")
+        a.befehl({"aktion": "ablauf_kat_aendern", "key": "liturgie", "label": "Altar", "stichworte": "votum; segen"})
+        pruefe(a.kategorie_namen()["liturgie"] == "Altar" and a.stichworte["liturgie"] == ["votum", "segen"],
+               "feste Kategorie umbenannt, Stichworte geaendert")
+        a.befehl({"aktion": "ablauf_kat_loeschen", "key": "lied"})
+        pruefe("lied" in a.kategorie_namen(), "Lied laesst sich nicht loeschen")
+        pult = [q for q in a.punkte if q["kategorie"] == "pult"]
+        a.befehl({"aktion": "ablauf_kat_loeschen", "key": "pult"})
+        pruefe("pult" not in a.kategorie_namen() and not any(q["kategorie"] == "pult" for q in a.punkte)
+               and "pult" not in a.standard_kameras, f"Pult geloescht, {len(pult)} Punkt(e) neu eingeordnet")
+        sn = a.schnappschuss()
+        pruefe(any(k["key"] == "k_taufe" and k["stichworte"] == ["taufe", "tauf"] and not k["fest"] for k in sn["kategorien"])
+               and any(k["key"] == "lied" and k["fest"] for k in sn["kategorien"]), "Schnappschuss mit Stichworten und fest")
+        d = ab.Ablauf(tmp, tmp / "ablauf_stand.json")
+        pruefe(d.kategorie_namen() == a.kategorie_namen() and d.stichworte.get("k_taufe") == ["taufe", "tauf"]
+               and "k_taufe" in d.standard_kameras and d.kategorien[-1]["key"] == "sonstiges",
+               "Kategorien bleiben nach Neustart (kategorien.json)")
+
     print(f"\n{'Alles in Ordnung' if not fehler else f'{fehler} FEHLER'}")
     sys.exit(1 if fehler else 0)
 
