@@ -253,6 +253,7 @@ Kirchenrechner 21.12.2026: Pull, Pakete (segno) und Plugin 1.1 erledigt, alle Te
   und kommt kein YouTube-Dialog „Übertragung verwalten“ dazwischen?
 
 ## 9. Gebaut am 21.12.2026 nachmittags am Kirchenrechner (Tests grün, live noch nicht)
+- **Nutzer 21.12.2026: Video (Film-Mikros/Fader) und Strophen-Sprünge „sehen gut aus“.**
 - **Video, Mikros „von Hand“:** Film-Mikros (PC) schalten trotzdem; Fader ≤ 5 % → 24 %.
   Prüfen: Bewegt sich der PC-Fader am Pult per MIDI? (Stellung kennt das Plugin erst, wenn der
   Fader seit dem Start einmal bewegt wurde.)
