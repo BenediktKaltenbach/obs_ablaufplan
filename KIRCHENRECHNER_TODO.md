@@ -133,7 +133,7 @@ Gebaut und mit `test_mikros.py` geprüft, **mit dem echten 01V96 noch nicht**. C
 `ablauf.html` (Bereich „Mikrofone (Pult)“). Erst OBS neu starten, damit der neue Code läuft.
 
 In der Kirche fertig machen (der Reihe nach):
-1. **Verbindung / Fehlertexte:** Im Dock unter „Mikrofone (Pult)“ muss „Pult verbunden“ stehen.
+1. **Verbindung / Fehlertexte** (zurückgestellt 21.12.2026, Nutzer: „brauchen wir erstmal nicht“): Im Dock unter „Mikrofone (Pult)“ muss „Pult verbunden“ stehen.
    - USB-Kabel ziehen → nach ca. 2 s roter Hinweis oben „Verbindung … verloren – USB-Kabel …“.
      Ungeprüft: ob Windows den Eingang beim Ziehen wirklich aus der Liste nimmt
      (`Mischpult.noch_da`). Falls nicht: Hinweis kommt nicht → im Protokoll nachsehen, ob noch
@@ -180,9 +180,10 @@ In der Kirche fertig machen (der Reihe nach):
   Testweise den Eingangspegel der Soundkarte hochdrehen, bis es verzerrt → roter Hinweis?
 
 ## 6. Nach dem nächsten `git pull` (Stand Laptop 21.12.2026)
-- **Pakete:** `einrichten.cmd` nochmal ausführen (neu: `segno` für die QR-Codes). Ohne das zeigt
+Kirchenrechner 21.12.2026: Pull, Pakete (segno) und Plugin 1.1 erledigt, alle Tests grün.
+- ~~**Pakete:**~~ erledigt. `einrichten.cmd` nochmal ausführen (neu: `segno` für die QR-Codes). Ohne das zeigt
   der Reiter „Handy“ nur die Adresse als Text.
-- **Stream Deck:** Plugin 1.1 neu bauen und installieren (Doppelklick auf das Paket):
+- **Stream Deck:** ~~Plugin 1.1 neu bauen und installieren~~ (installiert 21.12.2026) (Doppelklick auf das Paket):
   `.venv\Scripts\python.exe streamdeck\paket_bauen.py`, dann
   `streamdeck\de.liedfilter.streamDeckPlugin` öffnen. Neu: Schalter-Tasten „Automatik:
   SongBeamer / Kameras / Mikros“ (grün an, grau aus). Am echten Stream Deck prüfen: Zustand
@@ -213,3 +214,15 @@ In der Kirche fertig machen (der Reihe nach):
   Austeilung gesungen wird, muss der Liedfilter sie dort mitschalten – das tut er ohne
   `[obs] szenen` von selbst (alle Szenen mit der Quelle). Damit ist die alte offene Frage
   „Abendmahl mitschalten?“ beantwortet: ja.
+
+## 8. OBS fragt beim Start nach dem abgesicherten Modus (gefunden 21.12.2026)
+- Ursache: OBS hängt beim Beenden. Im Protokoll nach „Shutting down“: `[adv-ss] stopped` und
+  sofort wieder `[adv-ss] started` (Advanced Scene Switcher 1.25.3 startet sich beim Leeren der
+  Szenensammlung neu), danach alle 300 ms „Tried to call obs_frontend_get_current_scene with no
+  callbacks!“. OBS wird nie fertig, wird abgeschossen → beim nächsten Start „Unclean shutdown“.
+  Zweite Ursache: OBS neu gestartet, bevor das alte ganz weg war (21:49 am 20.12.).
+- Betrifft nicht den Liedfilter (sein Skript ist zu dem Zeitpunkt schon entladen).
+- Der Szenen-Umschalter wird genutzt (Sammlung „Sonntag“, Makros Start, startstream,
+  aufnahmestarten, aufnahmestoppen; VideoEnde pausiert).
+- Abhilfe, nach Wahl des Nutzers: Advanced Scene Switcher aktualisieren (Download nur nach Ja),
+  oder die Makros in den Liedfilter übernehmen und das Plugin entfernen.
