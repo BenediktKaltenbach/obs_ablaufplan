@@ -167,6 +167,18 @@ Der Nutzer startet `einrichten.cmd`, oder du führst die Schritte selbst aus. De
       (Nutzerwunsch).
     - Plan scannen (`scan.py`, `test_scan.py`): POST `/ablauf/scan` (Bild) → Windows-OCR mit
       Wortlagen, Schräglage herausgerechnet → Text im Dock prüfen → `ablauf_text_laden`.
+    - Plan im OneDrive (`gemeinsam()`, `<Ablauf-Ordner>\Regie-Plugin\`: `Abläufe\*.json`,
+      `kategorien.json`, `liederindex.json`), Pfade portabel (`{songs}/…`). Lied-Statistik
+      (`liederindex.py`) aus alten .col + docx (gleiches Datum). Fragen nach dem Laden (Lied mit
+      Vorschau, Strophen, Headset, Kategorie; `test_plan.py`). Psalmen: Wechsel-Format (`##2`/`##1`)
+      bevorzugt. Abendmahl = nur Austeilung, Rest Liturgie (kategorien.json Version 2 zieht um).
+    - Assistent `assistent.html` (`/assistent`): dieselben Fragen klassisch, eine pro Seite, mit Zurück
+      (`ablauf_frage` mit `zurueck`). Nutzer: die meisten Fragen (v. a. Lieder) beantwortet der Pfarrer
+      dort Stück für Stück, ohne Dock drumherum; im Dock nur noch, was offen bleibt.
+    - **Nächste Schritte (Nutzer, 21.12.2026):** (3) `.col` aus dem Plan schreiben, (4) Starter für den
+      Pfarrer im OneDrive (Kurzansicht der Hauptpunkte, an Stellen Bilder/Videos/Lieder hinzufügen mit
+      Suche in der SongBeamer-Bibliothek, Fragen beantworten, am Ende in den Ordner mit der .col
+      weiterleiten – der Pfarrer öffnet sie selbst in SongBeamer, z. B. per Doppelklick).
   - **Offen:** eingerückte Unterpunkte im Ablauf (`gliederung.py`, `test_gliederung.py`, LLM
     entscheidet Punkt/Unterpunkte, Abendmahl immer alle). Ein Subagent hat angefangen; Dateien
     sind ungeprüft und nicht im Repo, noch nicht in `ablauf.py` eingebunden.

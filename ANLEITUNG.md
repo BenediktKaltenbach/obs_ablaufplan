@@ -347,6 +347,34 @@ gerade dran ist, darunter die nächsten.
   Texterkennung → Text prüfen und korrigieren → **Als Ablauf laden**. Erste Zeile = Überschrift mit
   Datum und Uhrzeit. Tabellen (Uhrzeit – Punkt – Person) bleiben je Zeile zusammen. Handschrift
   wird kaum erkannt. Der Scan steht danach unter „Gespeicherte Listen“.
+- **Assistent für den Pfarrer:** `http://127.0.0.1:8765/assistent` (am Handy über die Handy-Adresse
+  + `/assistent`). Klassisch, eine Frage pro Seite: zuerst den Gottesdienst wählen, dann Lied-Dateien
+  (mit Vorschau), Strophen, Headset, Kategorien – mit **Zurück**, **Überspringen**, **Weiter**. Am
+  Ende eine kurze Übersicht. Alles landet im Plan im gemeinsamen Ordner. (Wird später Teil des
+  Starters im OneDrive.)
+- **Fragen zum Ablauf** (Kasten oben im Reiter Ablauf, nach dem Laden): eine Frage nach der
+  anderen, jede mit **Überspringen**, der ganze Kasten mit ✕ („später“, oben **❓** öffnet ihn wieder).
+  - **Welche Datei?** Gibt es ein Lied in mehreren Fassungen, stehen sie nebeneinander mit den
+    ersten zwei Strophen und wie oft sie früher benutzt wurden. Klick = diese Datei. Am Punkt steht
+    dann „Datei: …“, **↺** fragt neu. Gleicher Text in mehreren Ordnern zählt als eine Fassung.
+  - **Welche Strophen?** Bei Liedern mit 4 und mehr Strophen, wenn der Ablauf keine nennt
+    (Refrain kommt wie gewohnt dazwischen). **Alle Strophen** = wie in SongBeamer.
+  - **Mit Headset?** Nein → statt des Headsets geht das Kanzel-Mikro an (`[ablauf] headset_mikro`,
+    `ersatz_mikro`). Die Antwort gilt für diesen Ablauf.
+  - **Was ist das für ein Punkt?** bei Punkten ohne Kategorie.
+  - Steht das Lied schon im SongBeamer-Ablaufplan, gilt dessen Datei – dann wird nicht gefragt.
+- **Psalmen** nimmt das Dock, wenn es sie gibt, immer im Wechsel-Format (Zeilen `##2` Pfarrer,
+  `##1` Gemeinde). Gibt es davon nur eine Datei, wird nicht gefragt.
+- **Lied-Statistik** (Reiter Laden, **↻**): wertet die alten SongBeamer-Pläne (.col) und Abläufe
+  aus – welche Lieddatei wie oft und wofür benutzt wurde (gleiches Datum im Namen ordnet Ablauf und
+  Plan einander zu). Damit ist die Wahl meistens klar und es wird gar nicht gefragt. Baut sich
+  einmal pro Woche von selbst neu.
+- **Gemeinsamer Ordner** `Regie-Plugin` im Ablauf-Ordner (OneDrive): Dort liegen der Plan je
+  Ablauf (Lieder, Strophen, Kategorien, Bilder, Headset – mit Pfaden relativ zum Liedordner, damit
+  sie auf jedem Rechner passen), die Kategorien und die Lied-Statistik. So sieht der Kirchenrechner,
+  was an einem anderen Rechner eingerichtet wurde. Laufzeit (was erledigt ist) bleibt lokal.
+- **Abendmahl:** Nur die **Austeilung** hat die Kategorie Abendmahl. Einsetzungsworte, Sanctus,
+  Agnus Dei, Friedensgruß usw. sind Liturgie.
 - **Liste speichern:** Gelöschte Punkte, geänderte Kameras/Kategorien und angehängte Bilder
   merkt sich das Dock je Ablauf-Datei (bei jeder Änderung von selbst, oder mit
   **💾 Liste speichern**). Wird dieselbe Datei wieder geladen – auch nach Änderungen an der

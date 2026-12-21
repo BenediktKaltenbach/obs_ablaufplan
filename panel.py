@@ -31,6 +31,7 @@ from sitzung import Sitzung
 log = logging.getLogger("liedfilter")
 SEITE = Path(__file__).with_name("panel.html")
 ABLAUF_SEITE = Path(__file__).with_name("ablauf.html")
+ASSISTENT_SEITE = Path(__file__).with_name("assistent.html")  # Fragen Schritt fuer Schritt (Pfarrer)
 
 
 class _Server(ThreadingHTTPServer):
@@ -124,6 +125,8 @@ def starte_panel(port: int, warten_s: float = 10, fern=None) -> Panel | None:
                 self._antwort(200, json.dumps(stand, ensure_ascii=False).encode())
             elif pfad in ("/ablauf", "/ablauf/"):
                 self._antwort(200, ABLAUF_SEITE.read_bytes(), "text/html; charset=utf-8")
+            elif pfad in ("/assistent", "/assistent/"):
+                self._antwort(200, ASSISTENT_SEITE.read_bytes(), "text/html; charset=utf-8")
             elif pfad == "/ablauf/medien":  # Bildauswahl im Ablauf-Dock
                 from urllib.parse import parse_qs, urlsplit
                 q = parse_qs(urlsplit(self.path).query).get("q", [""])[0][:100]

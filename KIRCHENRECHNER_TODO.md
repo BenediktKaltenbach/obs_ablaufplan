@@ -217,6 +217,37 @@ Kirchenrechner 21.12.2026: Pull, Pakete (segno) und Plugin 1.1 erledigt, alle Te
 - **Scan:** am Handy mit einem echten gedruckten Ablauf ausprobieren (iPhone: HEIC wird im
   Browser zu JPEG). Mit synthetischem Testbild: 7 von 7 Zeilen richtig.
 
+## 6d. Plan im OneDrive, Lied-Statistik, Fragen (gebaut 21.12.2026 auf dem Laptop, `test_plan.py`)
+- **Gemeinsamer Ordner:** Nach dem Pull legt das Dock im Ablauf-Ordner (`OneDrive …\Abläufe als doxc`)
+  den Ordner `Regie-Plugin` an und kopiert die bisherigen `ablauf_listen\*.json` und
+  `kategorien.json` hinein. Prüfen: Ordner da, synchronisiert OneDrive ihn? (Kann der Pfarrer ihn
+  sehen, ist das gewollt.)
+- **Lied-Statistik:** baut sich beim Start von selbst (Reiter Laden: „Lied-Statistik: N alte
+  SongBeamer-Pläne, M mit Ablauf“). Prüfen: Wie viele Pläne findet sie? Wo liegen die alten
+  `.col` wirklich (SongBeamer-Ordner, Unterordner)? Heißen sie mit Datum (z. B. `261220.col`), damit
+  sie zu den docx passen? Falls nicht: Namen/Orte notieren, dann `liederindex.datum_aus_name`
+  bzw. die Suchorte anpassen.
+- **Fragen nach dem Laden:** einen echten Ablauf laden und die Fragen durchgehen. Werden zu viele
+  oder unsinnige Fragen gestellt (z. B. Strophen bei jedem Lied)? Dann Schwellen anpassen.
+- **Headset:** Wie heißen die Mikros im Dock genau? Standard: Name enthält „Headset“ wird
+  ersetzt durch das Mikro mit „Kanzel“ im Namen. Sonst in `einstellungen.lokal.toml` unter
+  `[ablauf]` `headset_mikro` / `ersatz_mikro` eintragen.
+- **Mikros je Kategorie (Nutzer):** Predigt = Headset (ohne Headset: Kanzel), **Liturgie meist
+  Altarmikro**, „Gedankenimpuls“/„Impuls“ = Predigt (Stichwort „impuls“ ist da). Im Reiter
+  Kategorien so einstellen.
+- **Abendmahl:** Die Stichworte Abendmahl/Einsetzungsworte/Sanctus/Agnus Dei/Brotbrechen/
+  Friedensgruß/Präfation wandern einmalig von „Abendmahl“ zu „Liturgie“ (Protokoll: „Abendmahl-
+  Stichworte zur Liturgie verschoben“). Nur die Austeilung bleibt Abendmahl.
+- **Psalmen aufräumen (am Kirchenrechner, Nutzer 21.12.2026):** Das Dock nimmt bei „Psalm N“ immer
+  die Datei im Wechsel-Format (`##2` Pfarrer / `##1` Gemeinde), wenn es eine gibt. Laptop-Stand: 57
+  Psalmen haben eine Wechsel-Datei, 93 nur andere (Liedpsalmen, Fließtext). Am Kirchenrechner:
+  1. Liste machen, welche Psalmen (v. a. die im EG-Psalmteil) noch keine Wechsel-Datei haben.
+  2. Fehlende ergänzen (Text aus dem EG abtippen bzw. vorhandenen Fließtext in `##2`/`##1`
+     aufteilen – nicht aus dem Internet ziehen, Bibeltexte sind urheberrechtlich geschützt).
+  3. Erst danach die alten Psalm-Dateien löschen – **nur mit ausdrücklichem Ja des Nutzers**,
+     vorher Liste zeigen und eine Sicherung anlegen. Liedpsalmen („Psalm 23 – Der Herr ist mein
+     Hirte“ als Lied) nicht löschen.
+
 ## 7. Kategorien verfeinern (Wunsch vom 21.12.2026)
 - **Austeilung → Szene „Abendmahl“, immer.** Nicht das ganze Abendmahl (Einsetzungsworte usw.),
   nur die Austeilung. Heute schon so: Steht „Austeilung“ im Punkt, geht er auf die Szene

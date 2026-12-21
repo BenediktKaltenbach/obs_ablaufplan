@@ -104,7 +104,8 @@ def main() -> None:
                 "Eingangslied: EG 1 Macht hoch die Tür": "lied", "Votum und Gruß": "liturgie",
                 "Psalm 24 (EG 712)": "liturgie", "Lesung: Lukas 1,26-38": "pult", "Predigt": "predigt",
                 "Predigtlied: EG 16 Die Nacht ist vorgedrungen": "lied",
-                "Abendmahl mit Einsetzungsworten": "abendmahl", "Musik zur Austeilung": "lied",
+                "Abendmahl mit Einsetzungsworten": "liturgie", "Musik zur Austeilung": "lied",
+                "Austeilung": "abendmahl", "Sanctus": "liturgie", "Agnus Dei": "liturgie",
                 "Fürbitten und Vaterunser": "pult", "Segen": "liturgie", "Das Sakrament": ""}
     for text, kat in erwartet.items():
         pruefe(ab.kategorie_erkennen(text) == kat, f"{text!r} -> {kat or '(keine)'}")

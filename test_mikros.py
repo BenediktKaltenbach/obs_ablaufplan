@@ -428,7 +428,7 @@ def main() -> None:
         a.befehl({"aktion": "mikro_kanal_aendern", "alt": "Orgel", "name": "Orgelmikro"})
         pruefe(a.punkte[0]["mikros"]["an"] == ["Kanzel", "Orgelmikro"], "Umbenennen gilt auch am Punkt")
         a.befehl({"aktion": "mikro_kanal_aendern", "alt": "Orgelmikro", "name": "Orgel"})
-        gemerkt = json.loads((Path(tmp) / "ablauf_listen" / "test.txt.json").read_text(encoding="utf-8"))
+        gemerkt = json.loads((a.listen_ordner / "test.txt.json").read_text(encoding="utf-8"))
         pruefe(gemerkt["punkte"][0]["mikros"] == {"an": ["Kanzel", "Orgel"], "aus": ["Chor"]},
                "eigene Mikros werden in der Liste gemerkt")
         gemeldet.clear()

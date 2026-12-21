@@ -89,6 +89,13 @@ ende_stichworte = ["%nachspiel%", "ausgang%"]
 # Nach dem Laden ordnet die lokale KI (Ollama, nur dieser Rechner) Punkte ein, fuer die keine
 # Regel passte - im Hintergrund, die Liste ist sofort nutzbar. Leer = aus.
 ki_modell = "qwen3:8b"
+# Gemeinsamer Ordner (OneDrive): Plan je Ablauf (Lieder, Strophen, Kategorien, Bilder, Headset),
+# Kategorien und Lied-Statistik. "auto" = Unterordner "Regie-Plugin" im Ablauf-Ordner; "" = nur lokal.
+gemeinsamer_ordner = "auto"
+# "Gottesdienst ohne Headset" (Frage nach dem Laden): Mikros mit diesem Wort im Namen bleiben aus,
+# das Mikro mit dem Ersatz-Wort kommt an ihre Stelle (Teil des Namens, gross/klein egal)
+headset_mikro = "headset"
+ersatz_mikro = "kanzel"
 # Szenen, die mit diesen Worten anfangen, stehen nicht in der Kamera-Auswahl (Hilfsszenen)
 kamera_ausblenden = ["Szene für"]
 # Kamera des naechsten Punkts schon in die OBS-Vorschau legen (nur im Studiomodus)

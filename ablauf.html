@@ -118,6 +118,16 @@
   .hinweis { margin-top: 8px; padding: 7px 10px; border-radius: 5px; background: var(--blau-bg);
              border: 1px solid var(--blau); color: #cfe2fb; }
   .hinweis.rot { background: var(--rot-bg); border-color: var(--rot); color: #ffb3b0; }
+  .fragen { margin-top: 8px; border-color: #3a6ea5; }
+  .fragen .kopfzeile { display: flex; gap: 6px; align-items: center; }
+  .fragen .kopfzeile b { flex: 1; }
+  .fragen .frage { margin: 6px 0; }
+  .fragen .wahl { display: flex; flex-wrap: wrap; gap: 6px; }
+  .fragen .option { text-align: left; flex: 1 1 200px; max-width: 100%; padding: 6px 8px;
+    display: flex; flex-direction: column; justify-content: flex-start; }
+  .fragen .option .vs { font-size: 11px; color: #aeb4bd; white-space: pre-wrap; margin-top: 4px;
+    border-top: 1px solid var(--rand); padding-top: 3px; font-weight: 400; }
+  .fragen .unten { display: flex; gap: 6px; margin-top: 8px; align-items: center; }
   .hinweis.gelb { background: var(--gelb-bg); border-color: var(--gelb); color: #f3cf7a; }
   details { margin-top: 10px; }
   details.notiz { margin-top: 3px; font-size: 12px; }
@@ -291,6 +301,13 @@ function medienZeilen(p, i) {
 // Abgleich mit dem SongBeamer-Ablaufplan: welche Datei, welche Strophen, Warnungen
 // Gedruckten Ablauf fotografieren (Handy) oder Bild wählen -> Windows-Texterkennung -> prüfen -> laden
 let scanZustand = null, scanText = "", scanFehler = "";
+function statistikText(s) {
+  const st = s.statistik || {};
+  if (st.laeuft) return "Lied-Statistik wird aufgebaut …";
+  if (!st.erstellt) return "Lied-Statistik: noch keine";
+  return `Lied-Statistik: ${st.plaene} alte SongBeamer-Pläne, ${st.ablaeufe} mit Ablauf (Stand ${esc(st.erstellt.slice(8, 10) + "." + st.erstellt.slice(5, 7) + ".")})`;
+}
+
 function scanBereich() {
   let h = `<div class="zeile" style="margin-top:10px;display:flex;gap:6px;align-items:center;flex-wrap:wrap">
     <button class="klein" id="b-scan" ${scanZustand === "laeuft" ? "disabled" : ""} title="Foto eines gedruckten Ablaufs: Der Text wird erkannt, du prüfst ihn und lädst ihn dann. Am besten gerade von oben, hell, ohne Schatten.">📷 Plan fotografieren …</button>
@@ -357,8 +374,36 @@ function notizZeilen(p, i) {
     <div class="leise">${n.map(esc).join("<br>")}</div></details>`;
 }
 
+// Fragen nach dem Laden (Multiple Choice): eine nach der anderen, jederzeit wegklickbar
+let strophenWahl = {};
+function fragenKasten(s) {
+  const F = s.fragen || [];
+  if (!F.length || !s.fragen_offen) return "";
+  const f = F[0];
+  let wahl = "";
+  if (f.art === "lied")
+    wahl = f.optionen.map(o => `<button class="option" data-aktion="frage" data-id="${esc(f.id)}" data-wert="${esc(o.wert)}"
+        title="Diese Datei nehmen"><div>${esc(o.text)} <span class="leise">(${esc(o.ordner)}${o.anzahl ? ", " + o.anzahl + "× benutzt" : ""}${o.passend ? ", so gemeint" : ""}${o.wechsel ? ", Wechsel Pfarrer/Gemeinde" : ""})</span></div>
+        ${(o.vorschau || []).map(v => `<div class="vs">${esc(v)}</div>`).join("")}</button>`).join("")
+      + (f.mehr ? `<div class="leise">… und ${f.mehr} weitere</div>` : "");
+  else if (f.art === "strophen") {
+    const gew = strophenWahl[f.id] || [];
+    wahl = f.optionen.map(o => `<label class="klein" style="margin-right:6px"><input type="checkbox" data-aktion="strophe" data-id="${esc(f.id)}" value="${o.wert}"${gew.includes(o.wert) ? " checked" : ""}> ${esc(o.text)}</label>`).join("")
+      + ` <button class="klein" data-aktion="strophen_ok" data-id="${esc(f.id)}"${gew.length ? "" : " disabled"}>Übernehmen</button>`;
+  } else
+    wahl = f.optionen.map(o => `<button class="klein" data-aktion="frage" data-id="${esc(f.id)}" data-wert='${esc(JSON.stringify(o.wert))}' data-json="1">${esc(o.text)}</button>`).join("");
+  return `<div class="hinweis fragen"><div class="kopfzeile"><b>Fragen zum Ablauf</b><span class="leise">${F.length === 1 ? "1 offen" : "1 von " + F.length}</span>
+      <button class="icon" data-aktion="fragen_zu" title="Später – oben unter „❓“ wieder öffnen">✕</button></div>
+    ${f.text ? `<div class="leise" style="margin-top:4px">${esc(f.text)}</div>` : ""}
+    <div class="frage"><b>${esc(f.frage)}</b></div><div class="wahl">${wahl}</div>
+    <div class="unten"><button class="klein" data-aktion="frage_weg" data-id="${esc(f.id)}"
+      title="${f.art === "strophen" ? "Alle Strophen, wie in SongBeamer" : "Nicht mehr fragen – bleibt, wie es ist"}">${f.art === "strophen" ? "Alle Strophen" : "Überspringen"}</button></div></div>`;
+}
+
 function sbZeilen(p, i) {
   let h = "";
+  if (p.gewaehlt) h += `<div class="sbinfo" title="Im Fragen-Kasten gewählte Lieddatei (wird geöffnet)">Datei: ${esc(p.gewaehlt)}
+      <button class="icon" data-aktion="lied_neu" data-i="${i}" title="Andere Datei wählen">↺</button></div>`;
   if (p.sb || p.folge) h += `<div class="sbinfo" title="${p.sb ? "Datei aus dem SongBeamer-Ablaufplan (wird genau so geöffnet)" : "Lied aus der Bibliothek"}">${p.sb
       ? "SongBeamer: " + esc(p.sb.name) + (p.sb.stop ? " (STOP)" : "") : "Lied"}${folgeTeil(p, i)}</div>`;
   for (const w of p.warnungen || []) h += `<div class="warnung">⚠ ${esc(w)}
@@ -586,6 +631,7 @@ function zeichnen(s) {
       ${s.aktuell !== null || s.punkte.some(p => p.erledigt)
         ? `<button id="b-anfang" class="klein" data-key="anfang"
              title="Alles wieder offen, kein Punkt dran – z. B. nach dem Ausprobieren. Schaltet keine Kamera.">⟲ Auf Anfang</button>` : ""}
+      ${(s.fragen || []).length && !s.fragen_offen ? `<button class="klein" data-aktion="fragen_auf" title="Offene Fragen zum Ablauf (Lied-Dateien, Strophen, Headset …)">❓ ${s.fragen.length}</button>` : ""}
       ${P_LEN(s) ? `<button id="b-speichern" class="klein" title="Bearbeitete Liste (gelöschte Punkte, Kameras, Bilder) für diese Ablauf-Datei merken. Geschieht bei jeder Änderung auch von selbst; gilt beim nächsten Laden derselben Datei wieder.">💾 Liste speichern</button>` : ""}
       <span class="leise">${s.verbunden ? "Live: <b>" + esc(s.live || "–") + "</b>" : "<span class='marke rot'>OBS nicht verbunden</span>"}</span>
     </div>
@@ -639,6 +685,7 @@ function zeichnen(s) {
   }
 
   const P = s.punkte;
+  abl += fragenKasten(s);
   if (veraltet || !P.length) abl += "%%LADEN%%";
   if (!P.length) {
     abl += `<div class="leer">Noch kein Ablauf – oben eine Datei wählen.</div>`;
@@ -732,7 +779,11 @@ function zeichnen(s) {
         <button id="b-ordner" class="klein" ${s.dialog_offen ? "disabled" : ""}
           title="Ordner wählen, in dem die Abläufe liegen (z. B. im OneDrive der Kirche)">
           ${s.dialog_offen ? "Auswahlfenster offen …" : "📁 Ordner wählen …"}</button>
-        <span class="leise" style="word-break:break-all">${esc(s.ordner)}</span></div>${scanBereich()}</div>`;
+        <span class="leise" style="word-break:break-all">${esc(s.ordner)}</span></div>${scanBereich()}
+      <div class="zeile leise" style="margin-top:8px">${statistikText(s)}
+        <button class="klein" data-aktion="index_neu" ${s.statistik && s.statistik.laeuft ? "disabled" : ""}
+          title="Alte SongBeamer-Pläne und Abläufe auswerten: welche Lieddatei wurde wofür benutzt (geht auch von selbst einmal pro Woche)">↻</button></div>
+      ${s.gemeinsam ? `<div class="leise" title="Pläne je Ablauf, Kategorien und Lied-Statistik liegen hier – auch für den Starter des Pfarrers">Gemeinsam: ${esc(s.gemeinsam)}</div>` : ""}</div>`;
 
   const mkWarn = s.mikros && s.mikros.warnungen.length ? " ⚠" : "";
   const teile = {
@@ -763,6 +814,14 @@ document.addEventListener("change", ev => {
   const el = ev.target;
   if (el.id === "startzeit") { if (el.value) befehl({ aktion: "ablauf_startzeit", wert: el.value }); return; }
   if (el.id === "scan-datei") { if (el.files && el.files[0]) scannen(el.files[0]); el.value = ""; return; }
+  if (el.dataset.aktion === "strophe") {
+    const id = el.dataset.id, w = +el.value, gew = new Set(strophenWahl[id] || []);
+    el.checked ? gew.add(w) : gew.delete(w);
+    strophenWahl[id] = [...gew].sort((a, b) => a - b);
+    el.blur();
+    zeichnen(stand);
+    return;
+  }
   if (el.id === "lernen-an") { befehl({ aktion: "ablauf_lernen_an", wert: el.checked }); return; }
   if (el.id === "mk-verz") { befehl({ aktion: "mikro_verzoegerung", wert: +el.value }); return; }
   if (el.id === "mk-szene") { befehl({ aktion: "mikro_szene_soll", wert: +el.value }); return; }
@@ -894,6 +953,19 @@ document.addEventListener("click", ev => {
   else if (el.dataset.aktion === "folge_aufnehmen") befehl({ aktion: "ablauf_folge_aufnehmen", index: +el.dataset.i });
   else if (el.dataset.aktion === "folge_fertig") befehl({ aktion: "ablauf_folge_fertig" });
   else if (el.dataset.aktion === "folge_abbrechen") befehl({ aktion: "ablauf_folge_abbrechen" });
+  else if (["frage", "frage_weg", "strophen_ok"].includes(el.dataset.aktion)) {
+    const f = (stand.fragen || []).find(x => x.id === el.dataset.id);
+    if (!f) return;
+    const b = { aktion: "ablauf_frage", id: f.id, text: f.text ?? null };
+    if (el.dataset.aktion === "frage_weg") b.weg = true;
+    else if (el.dataset.aktion === "strophen_ok") b.wert = strophenWahl[f.id] || [];
+    else b.wert = el.dataset.json ? JSON.parse(el.dataset.wert) : el.dataset.wert;
+    befehl(b);
+  }
+  else if (el.dataset.aktion === "fragen_zu") befehl({ aktion: "ablauf_fragen_offen", wert: false });
+  else if (el.dataset.aktion === "fragen_auf") befehl({ aktion: "ablauf_fragen_offen", wert: true });
+  else if (el.dataset.aktion === "index_neu") befehl({ aktion: "ablauf_index_neu" });
+  else if (el.dataset.aktion === "lied_neu") befehl({ aktion: "ablauf_lied_neu_waehlen", index: +el.dataset.i });
   else if (["medium_waehlen", "medium_ok", "medium_weg"].includes(el.dataset.aktion))
     befehl({ aktion: "ablauf_" + el.dataset.aktion, index: +el.dataset.i, j: +(el.dataset.j || 0) });
 });

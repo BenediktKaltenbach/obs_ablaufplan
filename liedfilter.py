@@ -102,6 +102,7 @@ def _lauf(e, mit_obs: bool) -> None:
             log.warning("TON: nicht gestartet: %s", fehler)
             ton = None
     ablauf.medien_ordner = e.bibliothek_ordner.parent  # SongBeamer-Ordner (ohne Songs/Hintergrund)
+    ablauf.lied_ordner = e.bibliothek_ordner  # Songs: Pfade im gemeinsamen Plan relativ dazu
     frei_typen = set(e.songbeamer.get("kein_lied_zeigen", ["bild", "praesentation", "video"])) if songbeamer else set()
     if panel and not mit_obs and not obs_laeuft():
         try:

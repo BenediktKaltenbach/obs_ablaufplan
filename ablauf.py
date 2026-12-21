@@ -55,6 +55,9 @@ MEDIEN_FUELLWOERTER = {"eine", "einer", "einem", "einen", "dazu", "ueber", "übe
                        "anschliessend", "danach", "dann", "kurze", "kurzes", "kurzer"}
 # Liturgie-Punkt mit ausdruecklichem Psalm oder Liednummer: SongBeamer zeigt ihn als .sng
 PSALM_ODER_NUMMER_RE = re.compile(r"\bpsalm|\b(eg|gl|fl|fuel|feiern\s*&?\s*loben)\s*\d", re.I)
+# Gemeinsamer Ordner im Ablauf-Ordner (OneDrive): Plaene je Ablauf, Kategorien, Lied-Statistik
+GEMEINSAM_NAME = "Regie-Plugin"
+INDEX_ALTER_TAGE = 7  # Lied-Statistik von selbst neu aufbauen, wenn aelter
 DATUM_DATEI_RE = re.compile(r"^\d{6}.*\.docx$", re.I)  # 261220.docx, 261220PoCo.docx (nicht ~$...)
 MEDIEN_ORDNER_AUSLASSEN ={"hintergrund"}  # SongBeamer-Hintergruende sind keine Medien zum Zeigen
 
@@ -80,15 +83,22 @@ STICHWORTE = {
     "lied": ["lied", "orgel", "vorspiel", "nachspiel", "zwischenspiel", "musik", "instrumental",
              "chor", "=band", "posaune", "choral", "kanon", "lobpreis", "worship", "=song", "=solo",
              "praeludium", "postludium", "gesang"],
-    "abendmahl": ["abendmahl", "einsetzungsworte", "austeilung", "kommunion", "sanctus", "agnus dei",
-                  "brotbrechen", "friedensgruss", "praefation"],
+    # Nur die Austeilung ist "Abendmahl" (eigene Szene, Mikros); alle anderen Teile des Abendmahls
+    # sind Liturgie (Nutzer, 21.12.2026)
+    "abendmahl": ["austeilung", "kommunion"],
     "predigt": ["predigt", "ansprache", "impuls", "auslegung", "andacht"],
     "pult": ["lesung", "evangelium", "epistel", "altes testament", "abkuendigung", "mitteilung",
              "bekanntmachung", "ansage", "information", "fuerbitte", "kollekte", "begruessung", "bibeltext"],
     "liturgie": ["votum", "gruss", "psalm", "kyrie", "gloria", "glaubensbekenntnis", "credo",
                  "vaterunser", "vater unser", "segen", "gebet", "suendenbekenntnis", "gnadenzusage",
-                 "halleluja", "sendung", "stille", "glocke", "=amen", "taufe", "einzug", "auszug"],
+                 "halleluja", "sendung", "stille", "glocke", "=amen", "taufe", "einzug", "auszug",
+                 "abendmahl", "einsetzungsworte", "sanctus", "agnus dei", "brotbrechen", "friedensgruss",
+                 "praefation"],
 }
+# kategorien.json bis Version 1 hatte diese Stichworte bei "abendmahl": einmalig zu "liturgie"
+ABENDMAHL_ZU_LITURGIE = ["abendmahl", "einsetzungsworte", "sanctus", "agnus dei", "brotbrechen",
+                         "friedensgruss", "praefation"]
+KATEGORIEN_VERSION = 2
 
 # Uhrzeit ("10:00", "9.30"), aber kein Teil eines Datums ("14.12.2026")
 ZEIT_RE = re.compile(r"(?<![\d.:])(\d{1,2})[:.](\d{2})(?![\d.:])")
@@ -226,6 +236,25 @@ class Ablauf:
         self._stream_start_offen = False
         self._stream_start_versucht: float | None = None
         self.sendung = {"stream": None, "aufnahme": None}  # laeuft gerade? (None = unbekannt)
+        # Gemeinsamer Ordner (OneDrive, im Ablauf-Ordner): dort liegen der Plan je Ablauf (was im Dock
+        # oder am Starter eingerichtet wurde), die Kategorien und die Lied-Statistik. "" = nur lokal.
+        self.gemeinsam_einstellung = str(e.get("gemeinsamer_ordner", "auto"))
+        self._listen_lokal = stand_datei.with_name("ablauf_listen")
+        self._listen_fest: Path | None = None
+        # "Gottesdienst ohne Headset": Mikros mit diesem Wort im Namen werden durch das Ersatz-Mikro
+        # ersetzt (z. B. Predigt an der Kanzel). Namen am Kirchenrechner pruefen.
+        self.headset_wort = str(e.get("headset_mikro", "headset")).casefold()
+        self.ersatz_wort = str(e.get("ersatz_mikro", "kanzel")).casefold()
+        self.optionen: dict = {}            # je Ablauf, z. B. {"headset": False}
+        self._optionen_weg: set[str] = set()  # weggeklickte allgemeine Fragen
+        self.fragen_offen = True            # Fragen-Kasten im Dock (nach dem Laden offen)
+        self._fragen_cache: tuple | None = None
+        self._kand_cache: dict = {}
+        self._titel_dateien: dict[str, list[str]] = {}  # normalisierter Titel -> alle .sng
+        self.lied_ordner: Path | None = None  # Songs-Ordner (von liedfilter.py), sonst aus SongBeamer.ini
+        self._index: dict | None = None
+        self._index_stand = 0.0
+        self._index_laeuft = False
         self.stichworte = {k: list(e.get("stichworte", {}).get(k, v)) for k, v in STICHWORTE.items()}
         # Nach dem ersten Punkt, der hierauf passt, ist der Gottesdienst zu Ende: Rest = Anhang
         # (% = beliebiger Text). Fliesstext und Eingeruecktes werden Text zum Punkt (ordnen.py).
@@ -291,7 +320,6 @@ class Ablauf:
         self._begonnen_bei: int | None = None  # Punkt, bei dem schon Liedtext gezeigt wurde
         # Im Dock bearbeitete Liste je Ablauf-Datei (Kameras, Bilder, geloeschte Punkte) - wird beim
         # naechsten Laden derselben Datei wieder angewendet, auch wenn die Datei inzwischen geaendert wurde
-        self.listen_ordner = stand_datei.with_name("ablauf_listen")
         # Lernmodus: Kategorien, die Menschen mehrmals gleich gewaehlt haben (lernen.py)
         from lernen import Lernen
         self.lernen = Lernen(stand_datei.with_name("gelernt.json"), self.listen_ordner,
@@ -327,6 +355,296 @@ class Ablauf:
         self._tasten: list[tuple[str, float]] = []  # Tasten vom Mischpult (beliebiger Faden)
         self._tasten_lock = threading.Lock()
         self._laden_stand()
+        if self.gemeinsam() is not None:  # Ordner kann erst aus dem Stand kommen: Kategorien von dort
+            self._kategorien_laden()
+            for k in self.kategorien:
+                self.standard_kameras.setdefault(k["key"], "")
+
+    # --- Gemeinsamer Ordner (OneDrive) ---------------------------------------------
+    def gemeinsam(self) -> Path | None:
+        """Gemeinsamer Ordner (Standard: <Ablauf-Ordner>/Regie-Plugin) oder None (aus/Ordner fehlt).
+        Wird beim ersten Mal angelegt; die bisher lokal gemerkten Listen kommen mit."""
+        e = self.gemeinsam_einstellung.strip()
+        if not e:
+            return None
+        o = self.ordner / GEMEINSAM_NAME if e == "auto" else Path(e)
+        if not o.is_absolute():
+            o = self.ordner / o
+        if o.is_dir():
+            return o
+        if not o.parent.is_dir():
+            return None
+        try:
+            (o / "Abläufe").mkdir(parents=True)
+            for q in (self._listen_lokal.glob("*.json") if self._listen_lokal.is_dir() else []):
+                (o / "Abläufe" / q.name).write_bytes(q.read_bytes())
+            if self.kategorien_datei.is_file():
+                (o / "kategorien.json").write_bytes(self.kategorien_datei.read_bytes())
+            log.info("ABLAUF: gemeinsamer Ordner angelegt: %s", o)
+        except OSError as fehler:
+            log.warning("ABLAUF: gemeinsamer Ordner %s nicht angelegt: %s", o, fehler)
+            return o if o.is_dir() else None
+        return o
+
+    @property
+    def listen_ordner(self) -> Path:
+        """Ordner der Plaene je Ablauf: im gemeinsamen Ordner, sonst lokal (ablauf_listen)."""
+        if self._listen_fest is not None:
+            return self._listen_fest
+        g = self.gemeinsam()
+        return g / "Abläufe" if g is not None else self._listen_lokal
+
+    @listen_ordner.setter
+    def listen_ordner(self, wert) -> None:
+        self._listen_fest = Path(wert)
+
+    def _songs(self) -> Path | None:
+        if self.lied_ordner:
+            return Path(self.lied_ordner)
+        try:
+            import sbplan
+            return Path(sbplan.sb_ordner()["songs"])
+        except Exception:
+            return None
+
+    def _wurzeln(self) -> list[tuple[str, Path]]:
+        w = []
+        songs = self._songs()
+        if songs:
+            w.append(("songs", songs))
+        if self.medien_ordner:
+            w.append(("songbeamer", Path(self.medien_ordner)))
+        w.append(("ablaeufe", self.ordner))
+        return w
+
+    def _portabel(self, pfad: str) -> str:
+        """Pfad fuer den gemeinsamen Plan: "{songs}/EG/EG 1.sng" statt C:\\Users\\..., damit er auf
+        jedem Rechner (Kirchenrechner, Rechner des Pfarrers) passt."""
+        import liederindex
+        for name, w in self._wurzeln():
+            r = liederindex.relativ(pfad, w)
+            if r:
+                return "{" + name + "}/" + r
+        return pfad
+
+    def _lokal(self, pfad: str) -> str:
+        m = re.match(r"\{(\w+)\}/(.*)", pfad or "")
+        if m:
+            for name, w in self._wurzeln():
+                if name == m.group(1):
+                    return str(w / m.group(2))
+        return pfad or ""
+
+    # --- Lied-Statistik und Liedwahl ---------------------------------------------
+    def _index_pfad(self) -> Path:
+        import liederindex
+        g = self.gemeinsam()
+        return (g if g is not None else self.stand_datei.parent) / liederindex.INDEX_NAME
+
+    def _index_holen(self) -> dict | None:
+        import liederindex
+        pfad = self._index_pfad()
+        try:
+            zeit = pfad.stat().st_mtime
+        except OSError:
+            return None
+        if zeit != self._index_stand:
+            self._index, self._index_stand = liederindex.lesen(pfad), zeit
+            self._kand_cache.clear()
+        return self._index
+
+    def index_bauen(self, nur_wenn_alt: bool = False) -> None:
+        """Lied-Statistik aus den alten Ablaeufen und SongBeamer-Plaenen (im Hintergrund)."""
+        with self.lock:
+            if self._index_laeuft:
+                return
+            if nur_wenn_alt:
+                try:
+                    alter = time.time() - self._index_pfad().stat().st_mtime
+                except OSError:
+                    alter = None
+                if alter is not None and alter < INDEX_ALTER_TAGE * 86400:
+                    return
+            self._index_laeuft = True
+        threading.Thread(target=self._index_lauf, name="liederindex", daemon=True).start()
+
+    def _index_lauf(self) -> None:
+        import liederindex
+        import sbplan
+        try:
+            with self.lock:
+                ablaeufe = [self.ordner] + self._such_ordner()
+                stichworte = dict(self.stichworte)
+            plaene = list(ablaeufe)
+            try:
+                o = sbplan.sb_ordner()
+                plaene += [Path(o["daten"]), Path(o["recent_dir"])]
+            except Exception:
+                pass
+
+            def ist_lied(z: str) -> bool:
+                return kategorie_erkennen(z, stichworte) in ("lied", "") or bool(PSALM_ODER_NUMMER_RE.search(z))
+
+            index = liederindex.bauen(ablaeufe, plaene, self._songs(), lese_zeilen, ist_lied, datum_finden)
+            liederindex.schreiben(self._index_pfad(), index)
+            log.info("ABLAUF: Lied-Statistik: %d Plaene, %d Ablaeufe zugeordnet, %d Lieddateien",
+                     index["plaene"], index["ablaeufe"], len(index["dateien"]))
+            with self.lock:
+                self._melden(f"Lied-Statistik neu: {index['plaene']} alte SongBeamer-Pläne, "
+                             f"{index['ablaeufe']} davon mit Ablauf zugeordnet")
+                self._geaendert(speichern=False)
+        except Exception as fehler:
+            log.warning("ABLAUF: Lied-Statistik nicht gebaut: %s", fehler)
+        finally:
+            with self.lock:
+                self._index_laeuft = False
+
+    def _ist_liedpunkt(self, p: dict) -> bool:
+        return bool(p["titel"]) and not p.get("anfang") and (
+            p["kategorie"] in ("lied", "") or bool(PSALM_ODER_NUMMER_RE.search(p["text"])))
+
+    def _kandidaten(self, p: dict) -> list[dict]:
+        """Moegliche Lieddateien fuer einen Liedpunkt, beste zuerst (liederindex.kandidaten)."""
+        import liederindex
+        dateien = sorted({d for t in p["titel"] for d in self._titel_dateien.get(t, [])})
+        if not dateien:
+            return []
+        index = self._index_holen()
+        k = (p["text"], tuple(dateien), self._index_stand)
+        if k not in self._kand_cache:
+            if len(self._kand_cache) > 500:
+                self._kand_cache.clear()
+            self._kand_cache[k] = liederindex.kandidaten(p["text"], dateien, index, self._songs())
+        return self._kand_cache[k]
+
+    def _gewaehlt(self, p: dict) -> str | None:
+        """Im Dock/am Starter gewaehlte Lieddatei des Punkts (falls es sie gibt)."""
+        d = self._lokal(p.get("lied") or "")
+        return d if d and Path(d).is_file() else None
+
+    # --- Fragen nach dem Laden ---------------------------------------------------
+    def _fragen(self) -> list[dict]:
+        """Offene Fragen zum geladenen Ablauf (Multiple Choice im Dock; unter Sperre)."""
+        import liederindex
+        schl = (self.nr, self._abgleich is not None, self._index_stand, json.dumps(self.optionen, sort_keys=True),
+                tuple(sorted(self._optionen_weg)), tuple(k["key"] for k in self.kategorien),
+                json.dumps(self.pruefung.get("plan")),
+                tuple((p["text"], p["kategorie"], p.get("lied"), tuple(p["titel"]), bool(p["erledigt"]),
+                       (p.get("sb") or {}).get("datei"), bool((p.get("sb") or {}).get("vers_order")),
+                       tuple(p.get("folge") or ()), tuple(p.get("fragen_weg") or ())) for p in self.punkte))
+        if self._fragen_cache and self._fragen_cache[0] == schl:
+            return self._fragen_cache[1]
+        fr: list[dict] = []
+        if ("headset" not in self.optionen and "headset" not in self._optionen_weg
+                and any(p["kategorie"] == "predigt" and not p["erledigt"] for p in self.punkte)):
+            fr.append({"id": "headset", "art": "headset", "frage": "Ist der Gottesdienst mit Headset?",
+                       "optionen": [{"wert": True, "text": "Ja, mit Headset"},
+                                    {"wert": False, "text": f"Nein – {self.ersatz_wort.capitalize()}-Mikro statt Headset"}]})
+        for i, p in enumerate(self.punkte):
+            if p.get("anfang") or p["erledigt"]:
+                continue
+            weg = set(p.get("fragen_weg") or [])
+            basis = {"index": i, "text": p["text"]}
+            if not p["kategorie"] and "kategorie" not in weg:
+                fr.append({**basis, "id": f"kategorie:{i}", "art": "kategorie", "frage": "Was ist das für ein Punkt?",
+                           "optionen": [{"wert": k["key"], "text": k["label"]} for k in self.kategorien]})
+            if self._abgleich is None or not self._ist_liedpunkt(p):
+                continue
+            if not p.get("sb") and not self._gewaehlt(p) and "lied" not in weg:
+                k = self._kandidaten(p)
+                if len(k) >= 2 and not liederindex.sicher(k):
+                    fr.append({**basis, "id": f"lied:{i}", "art": "lied",
+                               "frage": "Welche Datei ist gemeint?" + (" (Psalm im Wechsel)" if k[0]["wechsel"] else ""),
+                               "optionen": [{"wert": self._portabel(x["datei"]), "text": x["name"], "ordner": x["ordner"],
+                                             "anzahl": x["anzahl"], "passend": x["passend"], "wechsel": x["wechsel"],
+                                             "vorschau": liederindex.vorschau(x["datei"])} for x in k[:4]],
+                               "mehr": max(0, len(k) - 4)})
+                    continue  # Strophen erst, wenn die Datei klar ist
+            f = self._strophen_frage(p, weg)
+            if f:
+                fr.append({**basis, **f, "id": f"strophen:{i}"})
+        self._fragen_cache = (schl, fr)
+        return fr
+
+    def _strophen_frage(self, p: dict, weg: set) -> dict | None:
+        """Lied mit vielen Strophen, der Ablauf nennt keine: welche singen wir?"""
+        import sbplan
+        import strophen as st
+        if "strophen" in weg or p.get("folge") or (p.get("sb") or {}).get("vers_order"):
+            return None
+        if sbplan.strophen_aus_text(p["text"]):
+            return None
+        pfad = self._lied_datei(p)
+        if not pfad or Path(pfad).suffix.lower() != ".sng":
+            return None
+        try:
+            info = sbplan.sng_info(pfad)
+        except OSError:
+            return None
+        nummern = sorted({n for n in (sbplan._vers_nr(x) for x in st.teilnamen(info)) if n is not None})
+        if len(nummern) < 4:
+            return None
+        return {"art": "strophen", "frage": f"Welche Strophen von „{_anzeige(Path(pfad).stem)}“?",
+                "optionen": [{"wert": n, "text": str(n)} for n in nummern]}
+
+    def _frage_beantworten(self, b: dict) -> None:
+        """Antwort im Fragen-Kasten (unter Sperre): {id, wert} oder {id, weg: true}."""
+        import sbplan
+        import strophen as st
+        fid = str(b.get("id", ""))
+        zurueck = bool(b.get("zurueck"))  # Assistent "Zurueck": Antwort aufheben, Frage kommt wieder
+        if fid == "headset":
+            if zurueck:
+                self.optionen.pop("headset", None)
+                self._optionen_weg.discard("headset")
+                self._mikros_fuer = None
+            elif b.get("weg"):
+                self._optionen_weg.add("headset")
+            else:
+                self.optionen["headset"] = bool(b.get("wert"))
+                self._mikros_fuer = None
+                log.info("ABLAUF: Gottesdienst %s Headset", "mit" if self.optionen["headset"] else "ohne")
+            self._liste_speichern()
+            return
+        art, _, nr = fid.partition(":")
+        i = int(nr) if nr.isdigit() else -1
+        if not 0 <= i < len(self.punkte) or (b.get("text") is not None and self.punkte[i]["text"] != b.get("text")):
+            self._melden("Der Ablauf hat sich inzwischen geändert – bitte nochmal", fehler=True)
+            return
+        p = self.punkte[i]
+        if zurueck:
+            p["fragen_weg"] = [x for x in p.get("fragen_weg") or [] if x != art]
+            if art == "kategorie" and p.get("kategorie_hand"):
+                p["kategorie"] = ""
+                p.pop("kategorie_hand", None)
+            elif art == "lied":
+                p.pop("lied", None)
+            elif art == "strophen":
+                p.pop("folge", None)
+        elif b.get("weg"):
+            p["fragen_weg"] = sorted(set(p.get("fragen_weg") or []) | {art})
+        elif art == "kategorie" and b.get("wert") in self.kategorie_namen():
+            p["kategorie"], p["kategorie_hand"] = b["wert"], True
+            p.pop("kategorie_gelernt", None)
+            self.lernen.neu_lesen()
+        elif art == "lied":
+            d = self._lokal(str(b.get("wert", "")))
+            if not (d.lower().endswith(".sng") and Path(d).is_file()):
+                self._melden("Lieddatei nicht gefunden", fehler=True)
+                return
+            p["lied"] = self._portabel(d)
+            log.info("ABLAUF: Lied fuer '%s' gewaehlt: %s", p["text"], Path(d).name)
+        elif art == "strophen":
+            nummern = [int(x) for x in (b.get("wert") or []) if str(x).isdigit()]
+            pfad = self._lied_datei(p)
+            if not nummern or not pfad:
+                return
+            namen, _ = st.aus_strophen(sbplan.sng_info(pfad), nummern)
+            if namen:
+                p["folge"] = namen
+        else:
+            return
+        self._liste_speichern()
 
     # --- Liedbibliothek: welche Punkte sind welche Lieder? ---------------------
     def bereit(self, abgleich) -> None:
@@ -349,13 +667,17 @@ class Ablauf:
                                   for lied in abgleich.bib.lieder}
             self._name_pfad = {lied.datei.name.lower(): str(lied.datei) for lied in abgleich.bib.lieder}
             self._titel_datei = {}  # normalisierter Titel -> .sng zum Oeffnen in SongBeamer
+            self._titel_dateien = {}  # normalisierter Titel -> alle .sng (fuer die Liedwahl)
             for i, lied in enumerate(abgleich.bib.lieder):
                 self._titel_datei.setdefault(abgleich.titel_norm[i], str(lied.datei))
+                self._titel_dateien.setdefault(abgleich.titel_norm[i], []).append(str(lied.datei))
+            self._kand_cache.clear()
             self._titel = sorted({t for t in abgleich.titel_norm if t})
             for p in self.punkte:
                 p["titel"] = [] if p.get("anfang") else self._lieder_zu(p["text"])
             self._geaendert(speichern=False)
         self.pruefung_anstossen()
+        self.index_bauen(nur_wenn_alt=True)
 
     # --- Kategorien bearbeiten ----------------------------------------------------
     def kategorie_namen(self) -> dict[str, str]:
@@ -365,9 +687,14 @@ class Ablauf:
         """Fuer die Mikros: die Kategorien plus fest "film" (gilt, solange ein Video laeuft)."""
         return {**self.kategorie_namen(), "film": "Film (Video läuft)"}
 
+    def _kategorien_dateien(self) -> list[Path]:
+        g = self.gemeinsam() if hasattr(self, "_listen_lokal") else None
+        return ([g / "kategorien.json"] if g is not None else []) + [self.kategorien_datei]
+
     def _kategorien_laden(self) -> None:
+        datei = next((q for q in self._kategorien_dateien() if q.is_file()), self.kategorien_datei)
         try:
-            d = json.loads(self.kategorien_datei.read_text(encoding="utf-8"))
+            d = json.loads(datei.read_text(encoding="utf-8"))
         except FileNotFoundError:
             return
         except (OSError, ValueError) as fehler:
@@ -390,16 +717,26 @@ class Ablauf:
                 liste.append({"key": fest, "label": KATEGORIE_NAMEN[fest], "farbe": ""})
         self.kategorien = liste
         self.stichworte = {k: v for k, v in worte.items() if k != "sonstiges"}
+        if int(d.get("version", 1)) < 2 and self.stichworte.get("abendmahl"):
+            weg = [w for w in self.stichworte["abendmahl"] if w in ABENDMAHL_ZU_LITURGIE]
+            if weg:
+                self.stichworte["abendmahl"] = [w for w in self.stichworte["abendmahl"] if w not in weg]
+                lit = self.stichworte.setdefault("liturgie", [])
+                lit += [w for w in weg if w not in lit]
+                log.info("ABLAUF: Abendmahl-Stichworte zur Liturgie verschoben: %s", ", ".join(weg))
+                self._kategorien_speichern()
 
     def _kategorien_speichern(self) -> None:
-        daten = {"kategorien": [dict(k, stichworte=self.stichworte.get(k["key"], [])) for k in self.kategorien]}
-        try:
-            neu = self.kategorien_datei.with_suffix(".tmp")
-            neu.write_text(json.dumps(daten, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
-            neu.replace(self.kategorien_datei)
-        except OSError as fehler:
-            log.warning("Kategorien nicht gespeichert: %s", fehler)
-        if self.mikros is not None:
+        daten = {"version": KATEGORIEN_VERSION,
+                 "kategorien": [dict(k, stichworte=self.stichworte.get(k["key"], [])) for k in self.kategorien]}
+        for datei in self._kategorien_dateien():  # gemeinsam (OneDrive) und lokal
+            try:
+                neu = datei.with_suffix(".tmp")
+                neu.write_text(json.dumps(daten, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+                neu.replace(datei)
+            except OSError as fehler:
+                log.warning("Kategorien nicht gespeichert (%s): %s", datei, fehler)
+        if getattr(self, "mikros", None) is not None:
             self.mikros.kategorie_namen = self.mikro_kategorie_namen()
 
     @staticmethod
@@ -627,9 +964,14 @@ class Ablauf:
                     startzeit: str | None = None, datum: str | None = None,
                     texte: dict[int, list[str]] | None = None) -> None:
         with self.lock:
+            if self.gemeinsam() is not None:  # am Starter/anderen Rechner geaenderte Kategorien
+                self._kategorien_laden()
+                for k in self.kategorien:
+                    self.standard_kameras.setdefault(k["key"], "")
             self.nr += 1
             self.datei = name
             self.ueberschrift = zeilen[0]
+            self.optionen, self._optionen_weg, self.fragen_offen = {}, set(), True
             self.startzeit = startzeit or startzeit_finden(zeilen[:1]) or startzeit_finden(zeilen)
             self.datum = datum or datum_finden(zeilen[:1]) or datum_finden(zeilen)
             self._startzeit_von_hand = bool(startzeit)
@@ -1054,6 +1396,9 @@ class Ablauf:
         sb = p.get("sb")
         if sb and sb.get("datei") and Path(sb["datei"]).is_file():
             return sb["datei"]
+        gewaehlt = self._gewaehlt(p)  # im Fragen-Kasten / am Starter gewaehlt: kein Raten
+        if gewaehlt:
+            return gewaehlt
         if self.pruefung.get("plan"):
             # Es gibt einen SongBeamer-Ablaufplan, aber das Lied steht nicht darin: das hat meist
             # einen Grund (bewusst weggelassen, anderes Stueck) - dann nichts Geratenes oeffnen.
@@ -1064,6 +1409,10 @@ class Ablauf:
             # z. B. "Glaubensbekenntnis": gibt es auch als Lied, ist hier aber Liturgie.
             # "Psalm 24 (EG 712)" dagegen wird als .sng mit Text gezeigt -> oeffnen
             return None
+        import liederindex
+        kand = self._kandidaten(p)
+        if kand and liederindex.sicher(kand):  # eindeutig nach Lied-Statistik / Psalm im Wechsel
+            return kand[0]["datei"]
         # mehrere Treffer: bevorzugt ein Titel, der ganz im Ablauftext steht ("Psalm 24", nicht
         # "Psalm 24 mit Kindergottesdienst"), davon der laengste
         norm = normalisiere(p["text"])
@@ -1198,6 +1547,7 @@ class Ablauf:
         with self.lock:
             nr = self.nr
             punkte = [(p["text"], p["kategorie"], bool(p["titel"]), bool(p.get("anfang"))) for p in self.punkte]
+            gewaehlt = [bool(self._gewaehlt(p)) for p in self.punkte]
         col, items = sbplan.aktueller_plan()
         lieder = [e for e in items if e.get("typ") == "lied"]
         allgemein: list[str] = []
@@ -1208,7 +1558,7 @@ class Ablauf:
         zuordnung: list[dict | None] = []
         warnungen: list[list[str]] = []
         benutzt: set[int] = set()
-        for text, kat, hat_titel, anfang in punkte:
+        for (text, kat, hat_titel, anfang), hat_wahl in zip(punkte, gewaehlt):
             zu, w = None, []
             nummer = PSALM_ODER_NUMMER_RE.search(text) or sbplan.buch_nummer_aus_text(text)
             if not anfang and (hat_titel or nummer) and lieder:
@@ -1225,6 +1575,8 @@ class Ablauf:
                           "vers_stop": bool(e.get("vers_stop")), "caption": e.get("caption_anzeige", "")}
                     w = sbplan.pruefe_lied(e["datei"], e.get("vers_order"), e.get("vers_stop"),
                                            sbplan.strophen_aus_text(text))
+                elif hat_wahl:
+                    w = ["fehlt im SongBeamer-Ablaufplan – die gewählte Datei wird geöffnet"]
                 elif kat == "lied" and (hat_titel or nummer) or nummer:
                     w = ["fehlt im SongBeamer-Ablaufplan – wird nicht geöffnet"]
             zuordnung.append(zu)
@@ -1827,6 +2179,11 @@ class Ablauf:
                 self._liste_speichern()
             elif aktion in ("ablauf_kat_neu", "ablauf_kat_aendern", "ablauf_kat_loeschen"):
                 self._kategorie_befehl(aktion, b)
+            elif aktion == "ablauf_index_neu":
+                self.index_bauen()
+                self._melden("Lied-Statistik wird neu aufgebaut …")
+            elif aktion == "ablauf_fragen_offen":
+                self.fragen_offen = bool(b.get("wert"))
             elif aktion == "ablauf_standardkamera":
                 if b.get("kategorie") in self.standard_kameras:
                     self.standard_kameras[b["kategorie"]] = str(b.get("wert", ""))
@@ -1868,6 +2225,16 @@ class Ablauf:
                 self._pruefung_um = 0.0
             elif aktion == "ablauf_cue":
                 self._melden("Cue: " + self.cue())
+            elif aktion == "ablauf_frage":
+                self._frage_beantworten(b)
+            elif aktion == "ablauf_lied_neu_waehlen":  # gewaehlte Datei vergessen: Frage kommt wieder
+                i = b.get("index")
+                if isinstance(i, int) and 0 <= i < len(self.punkte):
+                    q = self.punkte[i]
+                    q.pop("lied", None)
+                    q["fragen_weg"] = [x for x in q.get("fragen_weg") or [] if x != "lied"]
+                    self.fragen_offen = True
+                    self._liste_speichern()
             elif aktion == "ablauf_folge_fertig":
                 a, self._aufnahme = self._aufnahme, None
                 if a and a["namen"] and 0 <= a["i"] < len(self.punkte):
@@ -2201,10 +2568,27 @@ class Ablauf:
         kategorie, text = (p["kategorie"] if p else None), (p["text"] if p else "")
         if self._video_laeuft:  # Video: fest die Mikros von "Film" (z. B. PC-Ton)
             kategorie, eigen, text = "film", None, "Video: " + text
+        elif self.optionen.get("headset") is False:  # ohne Headset: z. B. Kanzel-Mikro statt Headset
+            eigen = self._ohne_headset(kategorie, eigen)
+            naechste_eigen = self._ohne_headset(naechste, naechste_eigen)
         fuer = (self.aktuell, text, kategorie, naechste, json.dumps(eigen), json.dumps(naechste_eigen))
         if fuer != self._mikros_fuer:
             self._mikros_fuer = fuer
             self.mikros.punkt(kategorie, text, naechste, eigen=eigen, naechste_eigen=naechste_eigen)
+
+    def _ohne_headset(self, kategorie: str | None, eigen: dict | None) -> dict | None:
+        """Mikro-Listen eines Punkts, wenn der Gottesdienst ohne Headset ist: Headset-Mikros
+        bleiben aus, das Ersatz-Mikro (Kanzel) kommt an ihre Stelle."""
+        if self.mikros is None or (kategorie is None and eigen is None):
+            return eigen
+        z = self.mikros.zuordnung(kategorie, eigen)
+        namen = [k["name"] for k in self.mikros.kanaele]
+        hs = [n for n in namen if self.headset_wort and self.headset_wort in n.casefold()]
+        er = [n for n in namen if self.ersatz_wort and self.ersatz_wort in n.casefold() and n not in hs]
+        if not hs or not er or not any(n in z["an"] for n in hs):
+            return eigen
+        return {"an": [n for n in z["an"] if n not in hs] + [n for n in er if n not in z["an"]],
+                "aus": [n for n in z["aus"] if n not in er] + [n for n in hs if n not in z["aus"]]}
 
     def _mikro_namen_nachziehen(self, b: dict) -> None:
         """Kanal im Dock umbenannt oder geloescht: eigene Mikro-Listen der Punkte anpassen."""
@@ -2249,8 +2633,13 @@ class Ablauf:
                        "medien": [{"name": Path(m["datei"]).name, "typ": typ_von(m["datei"]),
                                    "vorschlag": bool(m.get("vorschlag")), "pfad": m["datei"]}
                                   for m in p.get("medien", [])],
-                       "folge": self._folge_anzeige(p, i)}
+                       "folge": self._folge_anzeige(p, i),
+                       "gewaehlt": _anzeige(Path(self._gewaehlt(p)).stem) if self._gewaehlt(p) and not p.get("sb") else "",
+                       # Lieddatei, die geoeffnet wird (auch automatisch gewaehlt) - fuer die Uebersicht im Assistenten
+                       "lied_datei": _anzeige(Path(d).stem) if (self._ist_liedpunkt(p) or p.get("sb"))
+                       and (d := self._lied_datei(p)) else ""}
                       for i, p in enumerate(self.punkte)]
+            index = self._index_holen()
             return {
                 "nr": self.nr, "version": self.version, "datei": self.datei,
                 "ueberschrift": self.ueberschrift, "startzeit": self.startzeit, "datum": self.datum,
@@ -2261,6 +2650,11 @@ class Ablauf:
                 "kategorien": [dict(k, stichworte=self.stichworte.get(k["key"], []),
                                     fest=k["key"] in KATEGORIEN_FEST) for k in self.kategorien],
                 "gelernt": self.lernen.schnappschuss(),
+                "fragen": self._fragen() if self.punkte else [], "fragen_offen": self.fragen_offen,
+                "optionen": dict(self.optionen),
+                "gemeinsam": str(self.gemeinsam() or ""),
+                "statistik": {"laeuft": self._index_laeuft,
+                              **({k: index.get(k) for k in ("plaene", "ablaeufe", "erstellt")} if index else {})},
                 "standard_kameras": dict(self.standard_kameras),
                 "kameras": list(self.kameras), "live": self.live, "verbunden": self.verbunden,
                 "liedbibliothek": self._abgleich is not None,
@@ -2296,6 +2690,7 @@ class Ablauf:
                  "standard_kameras": self.standard_kameras,
                  "stream_start_fuer": self._stream_start_fuer, "stream_start_aus_fuer": self._stream_start_aus_fuer,
                  "ordner": str(self.ordner) if self.ordner_aus_dock else "",
+                 "optionen": self.optionen, "optionen_weg": sorted(self._optionen_weg),
                  "punkte": [{k: v for k, v in p.items() if k not in ("titel", "sb", "warnungen")}
                             for p in self.punkte]}
         try:
@@ -2317,11 +2712,14 @@ class Ablauf:
                  "ueberschrift": self.ueberschrift, "startzeit": self.startzeit, "datum": self.datum,
                  "startzeit_von_hand": self._startzeit_von_hand,
                  "geloescht": sorted(self._geloescht), "hinweise_quittiert": sorted(self._quittiert_global),
+                 "optionen": self.optionen, "optionen_weg": sorted(self._optionen_weg),
                  "punkte": [{"text": p["text"], "kategorie": p["kategorie"], "kamera": p["kamera"],
                              "mikros": p.get("mikros"), "folge": p.get("folge"),
                              "kategorie_hand": bool(p.get("kategorie_hand")),
                              "kategorie_gelernt": bool(p.get("kategorie_gelernt")),
-                             "medien": p.get("medien", []), "anfang": bool(p.get("anfang")),
+                             "medien": [dict(m, datei=self._portabel(m["datei"])) for m in p.get("medien", [])],
+                             "lied": p.get("lied"), "fragen_weg": list(p.get("fragen_weg") or []),
+                             "anfang": bool(p.get("anfang")),
                              "eigen": bool(p.get("eigen")),
                              "quittiert": list(p.get("quittiert") or [])}
                             for p in self.punkte]}
@@ -2334,13 +2732,19 @@ class Ablauf:
             log.warning("Ablauf-Liste nicht gespeichert: %s", fehler)
 
     def _liste_lesen(self) -> dict | None:
-        try:
-            return json.loads(self._listen_datei().read_text(encoding="utf-8"))
-        except FileNotFoundError:
-            return None
-        except (OSError, ValueError) as fehler:
-            log.warning("Ablauf-Liste nicht gelesen: %s", fehler)
-            return None
+        """Plan dieser Ablauf-Datei: aus dem gemeinsamen Ordner oder (alt) lokal - der neuere."""
+        beste = None
+        for q in dict.fromkeys([self._listen_datei(), self._listen_lokal / self._listen_datei().name]):
+            try:
+                d = json.loads(q.read_text(encoding="utf-8"))
+            except FileNotFoundError:
+                continue
+            except (OSError, ValueError) as fehler:
+                log.warning("Ablauf-Liste nicht gelesen (%s): %s", q, fehler)
+                continue
+            if isinstance(d, dict) and (beste is None or str(d.get("gespeichert", "")) > str(beste.get("gespeichert", ""))):
+                beste = d
+        return beste
 
     def _liste_anwenden(self) -> str:
         """Gespeicherte Aenderungen auf die frisch eingelesene Liste anwenden (unter Sperre).
@@ -2353,6 +2757,9 @@ class Ablauf:
             return ""
         self._geloescht = set(d.get("geloescht", []))
         self._quittiert_global = set(d.get("hinweise_quittiert", []))
+        if isinstance(d.get("optionen"), dict):
+            self.optionen = {k: v for k, v in d["optionen"].items() if k == "headset" and isinstance(v, bool)}
+        self._optionen_weg = {str(x) for x in d.get("optionen_weg", [])}
         if d.get("startzeit_von_hand") and re.fullmatch(r"\d{2}:\d{2}", str(d.get("startzeit", ""))):
             self.startzeit, self._startzeit_von_hand = d["startzeit"], True  # im Dock korrigiert
             self._startzeit_offen = True  # auch in die Anfangsszene eintragen
@@ -2396,8 +2803,13 @@ class Ablauf:
             neu = {"kategorie": kat, "kamera": g.get("kamera", p["kamera"]),
                    "mikros": _mikro_listen(g.get("mikros")),
                    "folge": [str(x) for x in g["folge"]] if isinstance(g.get("folge"), list) and g["folge"] else None,
-                   "medien": [{"datei": str(m["datei"]), "vorschlag": bool(m.get("vorschlag"))}
-                              for m in g.get("medien", []) if isinstance(m, dict) and m.get("datei")]}
+                   "medien": [{"datei": self._lokal(str(m["datei"])), "vorschlag": bool(m.get("vorschlag"))}
+                              for m in g.get("medien", []) if isinstance(m, dict) and m.get("datei")],
+                   "lied": str(g["lied"]) if g.get("lied") else None,
+                   "fragen_weg": [str(x) for x in g.get("fragen_weg") or []] or None}
+            for k in ("lied", "fragen_weg"):  # leer: gar nicht erst anlegen
+                if neu[k] is None and p.get(k) is None:
+                    del neu[k]
             if any(neu[k] != p.get(k) for k in neu):
                 geaendert += 1
                 p.update(neu)
@@ -2441,9 +2853,13 @@ class Ablauf:
                         "anfang": bool(p.get("anfang")), "quittiert": list(p.get("quittiert") or []),
                         "eigen": bool(p.get("eigen")),
                         "notiz": [str(x) for x in (p.get("notiz") or [])],
+                        **{k: p[k] for k in ("lied", "folge", "fragen_weg", "kategorie_hand") if p.get(k)},
                         "medien": [{"datei": str(m["datei"]), "vorschlag": bool(m.get("vorschlag"))}
                                    for m in p.get("medien", []) if isinstance(m, dict) and m.get("datei")]}
                        for p in d.get("punkte", [])]
+        if isinstance(d.get("optionen"), dict):
+            self.optionen = {k: v for k, v in d["optionen"].items() if k == "headset" and isinstance(v, bool)}
+        self._optionen_weg = {str(x) for x in d.get("optionen_weg", [])}
         a = d.get("aktuell")
         self.aktuell = a if isinstance(a, int) and 0 <= a < len(self.punkte) else None
         liste = self._liste_lesen() or {}

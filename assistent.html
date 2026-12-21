@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gottesdienst einrichten</title>
+<style>
+  /* Klassischer Assistent: eine Frage pro Seite, unten Zurueck / Ueberspringen / Weiter */
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #eef1f5; font: 15px/1.45 "Segoe UI", system-ui, sans-serif; color: #1f2328; }
+  .fenster { max-width: 760px; margin: 32px auto; background: #fff; border: 1px solid #c9d1db; border-radius: 6px;
+    box-shadow: 0 2px 10px rgba(0,0,0,.06); display: flex; flex-direction: column; min-height: 520px; }
+  .kopf { padding: 16px 24px 12px; border-bottom: 1px solid #e3e7ec; background: #f7f9fb; border-radius: 6px 6px 0 0; }
+  .kopf h1 { font-size: 18px; margin: 0; font-weight: 600; }
+  .kopf .unter { color: #5b6573; font-size: 13px; margin-top: 2px; }
+  .balken { height: 4px; background: #e3e7ec; margin-top: 10px; border-radius: 2px; overflow: hidden; }
+  .balken div { height: 100%; background: #2f6fd1; transition: width .3s; }
+  .inhalt { padding: 22px 24px; flex: 1; }
+  .punkt { color: #5b6573; font-size: 13px; margin-bottom: 4px; }
+  .frage { font-size: 20px; font-weight: 600; margin: 0 0 16px; }
+  .wahl { display: flex; flex-direction: column; gap: 8px; }
+  .wahl.nebeneinander { flex-direction: row; flex-wrap: wrap; }
+  .karte { display: block; width: 100%; text-align: left; border: 1px solid #c9d1db; border-radius: 5px; background: #fff;
+    padding: 10px 12px; cursor: pointer; font: inherit; color: inherit; }
+  .nebeneinander .karte { flex: 1 1 280px; width: auto; display: flex; flex-direction: column; justify-content: flex-start; }
+  .karte:hover { border-color: #7fa6e3; background: #f6f9fe; }
+  .karte.an { border-color: #2f6fd1; background: #eaf1fc; box-shadow: inset 0 0 0 1px #2f6fd1; }
+  .karte .name { font-weight: 600; }
+  .karte .info { color: #5b6573; font-size: 12px; }
+  .karte .vs { white-space: pre-wrap; font-size: 13px; color: #3b434e; border-top: 1px solid #e3e7ec; margin-top: 6px; padding-top: 6px; }
+  .strophen { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+  .strophen .karte { width: 56px; text-align: center; font-size: 18px; font-weight: 600; padding: 10px 0; }
+  .fuss { display: flex; gap: 8px; padding: 12px 24px; border-top: 1px solid #e3e7ec; background: #f7f9fb; border-radius: 0 0 6px 6px; }
+  .fuss .luecke { flex: 1; }
+  button.k { font: inherit; padding: 7px 18px; border-radius: 4px; border: 1px solid #b7c0cc; background: #fff; cursor: pointer; min-width: 100px; }
+  button.k:hover:not(:disabled) { background: #f1f4f8; }
+  button.k.haupt { background: #2f6fd1; border-color: #2f6fd1; color: #fff; }
+  button.k.haupt:hover:not(:disabled) { background: #275fb5; }
+  button.k:disabled { opacity: .45; cursor: default; }
+  .leise { color: #5b6573; font-size: 13px; }
+  .liste { margin: 0; padding: 0; list-style: none; }
+  .liste li { padding: 6px 0; border-bottom: 1px solid #eef1f5; }
+  .liste li .d { color: #5b6573; font-size: 13px; }
+  .fehler { background: #fdecea; border: 1px solid #f1b0aa; color: #8a1f17; padding: 8px 10px; border-radius: 4px; margin-bottom: 12px; }
+</style>
+</head>
+<body>
+<div class="fenster">
+  <div class="kopf"><h1 id="titel">Gottesdienst einrichten</h1><div class="unter" id="unter"></div>
+    <div class="balken"><div id="balken" style="width:0"></div></div></div>
+  <div class="inhalt" id="inhalt"><div class="leise">Lädt …</div></div>
+  <div class="fuss"><button class="k" id="b-zurueck">◀ Zurück</button><span class="luecke"></span>
+    <button class="k" id="b-ueber">Überspringen</button><button class="k haupt" id="b-weiter">Weiter ▶</button></div>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const dateiName = d => d.split(/[\\/]/).pop();
+
+let stand = null, schritt = "start", datei = null, wahl = null, wartenSeit = 0, nrVorher = null, gezeichnet = "";
+// beantwortete Fragen dieser Sitzung (fuer "Zurueck"): [{id, text}]
+let verlauf = [];
+try { verlauf = JSON.parse(sessionStorage.getItem("assistent-verlauf") || "[]"); } catch {}
+const merken = () => { try { sessionStorage.setItem("assistent-verlauf", JSON.stringify(verlauf)); } catch {} };
+
+async function befehl(daten) {
+  daten.nr = stand ? stand.nr : 0;
+  try {
+    const r = await fetch("/befehl", { method: "POST", headers: { "X-Liedfilter": "1", "Content-Type": "application/json" },
+                                       body: JSON.stringify(daten) });
+    if (r.status === 401) { location.href = "/login"; return; }
+  } catch {}
+  await holen();
+}
+
+async function holen() {
+  try {
+    const r = await fetch("/ablauf/status", { cache: "no-store" });
+    if (r.status === 401) { location.href = "/login"; return; }
+    stand = await r.json();
+  } catch { return; }
+  zeichnen();
+}
+
+const frage = () => (stand && stand.fragen || [])[0] || null;
+
+function zeichnen() {
+  if (!stand || stand.laedt) return;
+  if (schritt === "warten") {  // nach dem Laden: Ablauf da und Liedbibliothek neu gelesen
+    if (stand.nr !== nrVorher && stand.liedbibliothek && Date.now() - wartenSeit > 2500) schritt = "frage";
+  }
+  if (schritt === "frage" && !frage()) schritt = "ende";
+  if (schritt === "ende" && frage()) schritt = "frage";
+  const f = frage();
+  const schl = JSON.stringify([schritt, datei, wahl, verlauf.length, f, stand.nr, schritt === "ende" ? stand.punkte : null,
+                               schritt === "start" ? [stand.dateien, stand.datei] : null, stand.meldung && stand.meldung.fehler ? stand.meldung.text : ""]);
+  if (schl === gezeichnet) return;  // nichts geaendert: nicht neu zeichnen (keine Unruhe beim Lesen)
+  gezeichnet = schl;
+  let h = "", unter = "", anteil = 0;
+  const fehler = stand.meldung && stand.meldung.fehler ? `<div class="fehler">${esc(stand.meldung.text)}</div>` : "";
+  if (schritt === "start") {
+    if (datei === null) datei = stand.datei || (stand.dateien || [])[0] || "";
+    unter = "Schritt 1: Ablauf wählen";
+    h = `${fehler}<div class="frage">Welcher Gottesdienst?</div><div class="wahl">${(stand.dateien || []).slice(0, 12).map(d =>
+      `<button class="karte${d === datei ? " an" : ""}" data-datei="${esc(d)}"><span class="name">${esc(dateiName(d))}</span>
+        ${d === stand.datei ? `<div class="info">gerade geladen: ${esc(stand.ueberschrift)}</div>` : ""}</button>`).join("")
+      || `<div class="leise">Im Ablauf-Ordner liegt noch keine Datei (.docx).</div>`}</div>`;
+  } else if (schritt === "warten") {
+    unter = "Ablauf wird gelesen";
+    h = `<div class="frage">Einen Moment …</div><div class="leise">Die Lieder werden in der SongBeamer-Bibliothek gesucht.</div>`;
+  } else if (schritt === "frage") {
+    const gesamt = verlauf.length + stand.fragen.length;
+    unter = `${esc(stand.ueberschrift)} · Frage ${verlauf.length + 1} von ${gesamt}`;
+    anteil = verlauf.length / Math.max(1, gesamt);
+    h = fehler + (f.text ? `<div class="punkt">${esc(f.text)}</div>` : "") + `<div class="frage">${esc(f.frage)}</div>`;
+    if (f.art === "lied")
+      h += `<div class="wahl nebeneinander">${f.optionen.map((o, j) => `<button class="karte${wahl === j ? " an" : ""}" data-j="${j}">
+          <div class="name">${esc(o.text)}</div>
+          <div class="info">${esc(o.ordner)}${o.anzahl ? " · " + o.anzahl + "× benutzt" : " · noch nie benutzt"}${o.wechsel ? " · Pfarrer/Gemeinde im Wechsel" : ""}</div>
+          ${(o.vorschau || []).map(v => `<div class="vs">${esc(v)}</div>`).join("")}</button>`).join("")}</div>
+        ${f.mehr ? `<div class="leise" style="margin-top:8px">… und ${f.mehr} weitere Fassungen</div>` : ""}`;
+    else if (f.art === "strophen") {
+      const gew = Array.isArray(wahl) ? wahl : [];
+      h += `<div class="strophen">${f.optionen.map(o => `<button class="karte${gew.includes(o.wert) ? " an" : ""}" data-strophe="${o.wert}">${esc(o.text)}</button>`).join("")}</div>
+        <button class="karte${wahl === "alle" ? " an" : ""}" data-alle="1" style="width:auto">Alle Strophen</button>
+        <div class="leise" style="margin-top:10px">Strophen anklicken, die gesungen werden. Ein Refrain kommt wie im Lied dazwischen.</div>`;
+    } else
+      h += `<div class="wahl">${f.optionen.map((o, j) => `<button class="karte${wahl === j ? " an" : ""}" data-j="${j}"><span class="name">${esc(o.text)}</span></button>`).join("")}</div>`;
+  } else {
+    unter = `${esc(stand.ueberschrift)} · fertig`;
+    anteil = 1;
+    const P = stand.punkte.filter(p => !p.anfang);
+    h = `<div class="frage">Fertig – alles ist gespeichert.</div>
+      <div class="leise" style="margin-bottom:10px">Der Ablauf liegt im gemeinsamen Ordner und gilt auch am Kirchenrechner.</div>
+      <ul class="liste">${P.map(p => {
+        const lied = p.lied_datei;
+        const st = p.folge && p.folge.quelle !== "songbeamer" ? " · Strophen " + p.folge.teile.join(" ") : "";
+        return `<li>${esc(p.text)}${lied || st ? `<div class="d">${lied ? "♪ " + esc(lied) : ""}${esc(st)}</div>` : ""}</li>`;
+      }).join("")}</ul>`;
+  }
+  $("inhalt").innerHTML = h;
+  $("unter").innerHTML = unter;
+  $("balken").style.width = Math.round(anteil * 100) + "%";
+  $("b-zurueck").disabled = schritt === "start" || schritt === "warten";
+  $("b-ueber").style.display = schritt === "frage" ? "" : "none";
+  const w = $("b-weiter");
+  w.style.display = schritt === "ende" ? "none" : "";
+  w.disabled = schritt === "warten" || (schritt === "start" ? !datei
+    : schritt === "frage" ? (wahl === null || (Array.isArray(wahl) && !wahl.length)) : false);
+}
+
+document.addEventListener("click", ev => {
+  const k = ev.target.closest(".karte");
+  if (k) {
+    if (k.dataset.datei !== undefined) datei = k.dataset.datei;
+    else if (k.dataset.j !== undefined) wahl = +k.dataset.j;
+    else if (k.dataset.alle) wahl = wahl === "alle" ? null : "alle";
+    else if (k.dataset.strophe !== undefined) {
+      const s = new Set(Array.isArray(wahl) ? wahl : []), n = +k.dataset.strophe;
+      s.has(n) ? s.delete(n) : s.add(n);
+      wahl = [...s].sort((a, b) => a - b);
+    }
+    zeichnen();
+    return;
+  }
+  const b = ev.target.closest("button");
+  if (!b || b.disabled) return;
+  const f = frage();
+  if (b.id === "b-weiter") {
+    if (schritt === "start") {
+      if (datei === stand.datei && stand.punkte.length) { schritt = "frage"; zeichnen(); return; }
+      verlauf = []; merken();
+      nrVorher = stand.nr; wartenSeit = Date.now(); schritt = "warten";
+      befehl({ aktion: "ablauf_laden", datei });
+    } else if (schritt === "frage" && f && wahl !== null) {
+      const daten = { aktion: "ablauf_frage", id: f.id, text: f.text ?? null };
+      if (f.art === "strophen") { if (wahl === "alle") daten.weg = true; else daten.wert = wahl; }
+      else daten.wert = f.optionen[wahl].wert;
+      verlauf.push({ id: f.id, text: f.text ?? null }); merken();
+      wahl = null;
+      befehl(daten);
+    }
+  } else if (b.id === "b-ueber" && f) {
+    verlauf.push({ id: f.id, text: f.text ?? null }); merken();
+    wahl = null;
+    befehl({ aktion: "ablauf_frage", id: f.id, text: f.text ?? null, weg: true });
+  } else if (b.id === "b-zurueck") {
+    wahl = null;
+    if (!verlauf.length) { schritt = "start"; zeichnen(); return; }
+    const v = verlauf.pop(); merken();
+    schritt = "frage";
+    befehl({ aktion: "ablauf_frage", id: v.id, text: v.text, zurueck: true });
+  }
+});
+
+holen();
+setInterval(holen, 1500);
+</script>
+</body>
+</html>
