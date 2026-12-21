@@ -328,7 +328,7 @@ async function scannen(datei) {
 
 // Strophenfolge eines Liedpunkts: "1 R 2 R 4" - eintippen (✎), aufnehmen (⏺, nur am laufenden Punkt)
 let folgeEdit = null, folgeText = "";
-const QUELLE = { eigen: "eigene Folge", ablauf: "aus dem Ablauf", songbeamer: "wie in SongBeamer" };
+const QUELLE = { eigen: "eigene Folge", ablauf: "aus dem Ablauf", songbeamer: "wie in SongBeamer", refrain: "Refrain nach jeder Strophe (im Lied steht er nur einmal)" };
 function folgeTeil(p, i) {
   const f = p.folge;
   if (!f) return "";

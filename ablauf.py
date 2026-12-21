@@ -984,16 +984,19 @@ class Ablauf:
         sb_namen = [n for n, k in sb_folge if k == 1]  # Teile, wie SongBeamer sie zeigt
         namen, quelle, fehlt = None, "songbeamer", []
         if p.get("folge"):
-            namen, quelle = [n for n in (st._name_zu(info, x) for x in p["folge"]) if n], "eigen"
+            namen, quelle = [n for n in (st._name_zu(info, x) for x in p["folge"]) if n is not None], "eigen"
         else:
             nummern = sbplan.strophen_aus_text(p["text"])
-            if nummern and any(sbplan._vers_nr(n) is not None for n in st.teilnamen(info)):
+            if nummern and any(st.vers_nr(info, n) is not None for n in st.teilnamen(info)):
                 namen, fehlt = st.aus_strophen(info, nummern)
                 quelle = "ablauf"
         if not namen:
-            namen, quelle = sb_namen, "songbeamer"
+            # SongBeamers Folge - nur ein Refrain, aber mehrere Strophen: Refrain nach jeder Strophe
+            namen = st.mit_refrain(info, sb_namen, vorn_weg=not info.get("vers_order_datei")
+                                   and sb.get("vers_order") is None)
+            quelle = "songbeamer" if namen == sb_namen else "refrain"
         soll, soll_teil = [], []
-        anzahl = {n: z for n, z in reversed(info["teile"]) if n}
+        anzahl = {n: z for n, z in reversed(info["teile"])}
         for j, n in enumerate(namen):
             for k in range(1, anzahl.get(n, 0) + 1):
                 if (n, k) in sb_folge:
@@ -1003,7 +1006,7 @@ class Ablauf:
         return {"pfad": pfad, "sb_folge": sb_folge, "namen": namen, "quelle": quelle, "fehlt": fehlt,
                 "soll": soll, "soll_teil": soll_teil, "anzahl": anzahl,
                 "nicht_da": [n for n in dict.fromkeys(namen) if n not in vorhanden],
-                "abweichend": namen != sb_namen and bool(soll), "sb_text": st.text(sb_namen)}
+                "abweichend": namen != sb_namen and bool(soll), "sb_text": st.text(sb_namen, info), "info": info}
 
     def _naechste_folie(self, p: dict, z: dict) -> dict | None:
         """Was der naechste Weiter-Druck im laufenden Lied zeigt: {teil, k, n, seite, pos, sprung}
@@ -1018,12 +1021,13 @@ class Ablauf:
             if np >= len(s["soll"]):
                 return {"ende": True}
             teil, k = s["soll"][np]
-            ziel = __import__("strophen").seite_fuer(s["sb_folge"], (teil, k), seite)
-            return {"teil": teil, "k": k, "n": s["anzahl"].get(teil, 1), "seite": ziel, "pos": np,
+            st = __import__("strophen")
+            ziel = st.seite_fuer(s["sb_folge"], (teil, k), seite)
+            return {"teil": st.anzeige(s["info"], teil), "k": k, "n": s["anzahl"].get(teil, 1), "seite": ziel, "pos": np,
                     "sprung": ziel != seite + 1}
         if seite < len(s["sb_folge"]):
             teil, k = s["sb_folge"][seite]
-            return {"teil": teil, "k": k, "n": s["anzahl"].get(teil, 1), "seite": seite + 1, "pos": None, "sprung": False}
+            return {"teil": __import__("strophen").anzeige(s["info"], teil), "k": k, "n": s["anzahl"].get(teil, 1), "seite": seite + 1, "pos": None, "sprung": False}
         return None
 
     def _folien_anzahl(self, p: dict, dateiname: str) -> int | None:
@@ -1580,13 +1584,13 @@ class Ablauf:
         else:
             namen, unbekannt = st.lesen(wert, sbplan.sng_info(s["pfad"]))
             if unbekannt:
-                self._melden("Unbekannt: " + ", ".join(unbekannt) + " – Teile: " + st.text(st.teilnamen(sbplan.sng_info(s["pfad"]))),
+                self._melden("Unbekannt: " + ", ".join(unbekannt) + " – Teile: " + st.text(st.teilnamen(s["info"]), s["info"]),
                              fehler=True)
                 return
             if not namen:
                 return
             p["folge"] = namen
-            self._melden(f"Strophenfolge: {st.text(namen)}")
+            self._melden(f"Strophenfolge: {st.text(namen, s['info'])}")
         if self.aktuell == i:
             self._soll_pos = self._soll_fuer = None
         self._liste_speichern()
@@ -1610,10 +1614,10 @@ class Ablauf:
                     n = s["sb_folge"][seite - 1][0]
                     teil = s["namen"].index(n) if n in s["namen"] else None
         a = self._aufnahme
-        return {"teile": [st.kurz(n) for n in s["namen"]], "namen": s["namen"], "quelle": s["quelle"],
+        return {"teile": [st.kurz(n, s["info"]) for n in s["namen"]], "namen": s["namen"], "quelle": s["quelle"],
                 "jetzt": teil, "abweichend": s["abweichend"], "songbeamer": s["sb_text"],
                 "nicht_da": s["nicht_da"], "fehlt": s["fehlt"],
-                "aufnahme": [st.kurz(n) for n in a["namen"]] if a and a["i"] == i else None}
+                "aufnahme": [st.kurz(n, s["info"]) for n in a["namen"]] if a and a["i"] == i else None}
 
     def _seite_gemeldet(self, seite: int) -> None:
         """SongBeamer zeigt Seite x (auch von Hand geblaettert, unter Sperre): Aufnahme der Folge

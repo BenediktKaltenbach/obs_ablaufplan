@@ -24,8 +24,28 @@ def _ist_refrain(name: str) -> bool:
     return sbplan.teil_norm(name).startswith("refrain")
 
 
-def kurz(name: str) -> str:
-    """Kurzform fuer Dock und Stream Deck: 'Vers 2' -> '2', 'Refrain' -> 'R', 'Bridge' -> 'B'."""
+def logisch(info: dict | None, name: str) -> str:
+    """Name eines Teils fuer die Logik. Folien vor der ersten Ueberschrift (Teilname "") sind
+    meist die erste Strophe ohne "Vers 1" davor - dann "Vers 1". Steht danach selbst ein
+    "Vers 1" (dann ist es eher ein Titel/Vorspann), bleibt es "" (Anfang)."""
+    if name or info is None:
+        return name
+    benannt = [n for n, z in info["teile"] if n]
+    if any(sbplan._vers_nr(n) == 1 for n in benannt):
+        return ""
+    return "Vers 1"
+
+
+def anzeige(info: dict | None, name: str) -> str:
+    """Name fuer Dock und Weiter-Taste ("" ohne Ueberschrift -> "Vers 1" bzw. "Anfang")."""
+    return logisch(info, name) or ("Anfang" if name == "" else name)
+
+
+def kurz(name: str, info: dict | None = None) -> str:
+    """Kurzform fuer Dock und Stream Deck: 'Vers 2' -> '2', 'Refrain' -> 'R', 'Bridge' -> 'B'.
+    Teil ohne Ueberschrift: '1' (erste Strophe) bzw. 'A' (Anfang)."""
+    if name == "":
+        return "1" if logisch(info, name) else "A"
     t = sbplan.teil_norm(name)
     m = re.fullmatch(r"vers (\d+[a-z]?)", t)
     if m:
@@ -37,13 +57,40 @@ def kurz(name: str) -> str:
 
 
 def teilnamen(info: dict) -> list[str]:
-    """Namen der Teile in Dateireihenfolge (ohne den namenlosen Vorspann), je einmal."""
-    return list(dict.fromkeys(n for n, z in info["teile"] if n and z))
+    """Namen der Teile in Dateireihenfolge, je einmal - auch Folien ohne Ueberschrift ("")."""
+    return list(dict.fromkeys(n for n, z in info["teile"] if z))
+
+
+def vers_nr(info: dict, name: str) -> int | None:
+    return sbplan._vers_nr(logisch(info, name))
 
 
 def _name_zu(info: dict, wunsch: str) -> str | None:
+    if wunsch == "":
+        return "" if "" in teilnamen(info) else None
     norm = sbplan.teil_norm(wunsch)
-    return next((n for n in teilnamen(info) if sbplan.teil_norm(n) == norm), None)
+    return next((n for n in teilnamen(info) if n and sbplan.teil_norm(n) == norm), None) \
+        or next((n for n in teilnamen(info) if not n and sbplan.teil_norm(logisch(info, n) or "anfang") == norm), None)
+
+
+def mit_refrain(info: dict, namen: list[str], vorn_weg: bool = False) -> list[str]:
+    """Nur EIN Refrain im Lied, mehrere Strophen, der Refrain steht aber hoechstens einmal in
+    der Folge: nach jeder Strophe kommt der Refrain (V1 R V2 V3 -> V1 R V2 R V3 R).
+    vorn_weg: ein Refrain vor der ersten Strophe faellt weg (Datei ohne Folge: steht dort nur,
+    weil er in der Datei oben steht)."""
+    refrains = list(dict.fromkeys(n for n in teilnamen(info) if _ist_refrain(n)))
+    verse = [n for n in namen if vers_nr(info, n) is not None]
+    if len(refrains) != 1 or len(verse) < 2 or sum(1 for n in namen if _ist_refrain(n)) > 1:
+        return namen
+    r = refrains[0]
+    erste = next(i for i, n in enumerate(namen) if vers_nr(info, n) is not None)
+    erg = [n for i, n in enumerate(namen) if not (vorn_weg and i < erste and n == r)]
+    aus: list[str] = []
+    for i, n in enumerate(erg):
+        aus.append(n)
+        if vers_nr(info, n) is not None and (i + 1 >= len(erg) or erg[i + 1] != r):
+            aus.append(r)
+    return aus
 
 
 def aus_strophen(info: dict, strophen: list[int]) -> tuple[list[str], list[int]]:
@@ -59,15 +106,16 @@ def aus_strophen(info: dict, strophen: list[int]) -> tuple[list[str], list[int]]
     bloecke: dict[int, list[str]] = {}
     block: list[str] | None = vorn  # wohin Nicht-Strophen gerade gehoeren
     for n in standard:
-        v = sbplan._vers_nr(n)
+        v = vers_nr(info, n)
         if v is not None:
             block = None if v in bloecke else bloecke.setdefault(v, [n])  # Wiederholung: ignorieren
         elif block is not None:
             block.append(n)
-    refrains = [n for n in namen if _ist_refrain(n)]
-    nur_einmal = refrains and not info.get("vers_order_datei") and sum(1 for n in standard if _ist_refrain(n)) <= 1
-    if nur_einmal:  # Datei ohne Folge: Refrain nach jeder Strophe (nicht schon am Anfang)
-        vorn = [n for n in vorn if not _ist_refrain(n)]
+    refrains = list(dict.fromkeys(n for n in namen if _ist_refrain(n)))
+    nur_einmal = len(refrains) == 1 and sum(1 for n in standard if _ist_refrain(n)) <= 1
+    if nur_einmal:  # Refrain nur einmal in der Folge: nach jeder gewaehlten Strophe
+        if not info.get("vers_order_datei"):
+            vorn = [n for n in vorn if not _ist_refrain(n)]  # steht nur oben in der Datei
         bloecke = {v: [b[0]] + [x for x in b[1:] if not _ist_refrain(x)] + [refrains[0]] for v, b in bloecke.items()}
     erg, fehlt = list(vorn), []
     for s in strophen:
@@ -89,7 +137,7 @@ def lesen(text: str, info: dict) -> tuple[list[str], list[str]]:
         if m and int(m.group(1)) <= int(m.group(2)) <= 99:
             for v in range(int(m.group(1)), int(m.group(2)) + 1):
                 n = _name_zu(info, f"Vers {v}")
-                (namen.append(n) if n else unbekannt.append(str(v)))
+                (namen.append(n) if n is not None else unbekannt.append(str(v)))
             continue
         t = tok.casefold()
         if re.fullmatch(r"\d+[a-z]?", t):
@@ -102,7 +150,7 @@ def lesen(text: str, info: dict) -> tuple[list[str], list[str]]:
             n = _name_zu(info, "Bridge")
         else:
             n = _name_zu(info, tok)
-        (namen.append(n) if n else unbekannt.append(tok))
+        (namen.append(n) if n is not None else unbekannt.append(tok))
     # "Vers 1" "Refrain" als zwei Woerter: "Vers" allein ist unbekannt, die Zahl danach passt
     if unbekannt and all(u.casefold() in ("vers", "strophe", "v") for u in unbekannt):
         unbekannt = []
@@ -113,8 +161,7 @@ def folien(info: dict, namen: list[str]) -> list[Folie]:
     """Teilnamen -> Folien in Reihenfolge (Teile ohne Folien fallen weg)."""
     anzahl = {}
     for n, z in info["teile"]:
-        if n:
-            anzahl.setdefault(n, z)
+        anzahl.setdefault(n, z)
     return [(n, k) for n in namen for k in range(1, anzahl.get(n, 0) + 1)]
 
 
@@ -125,5 +172,5 @@ def seite_fuer(sb_folge: list[Folie], ziel: Folie, ab: int = 0) -> int | None:
     return next((s for s in treffer if s > ab), treffer[0] if treffer else None)
 
 
-def text(namen: list[str]) -> str:
-    return " ".join(kurz(n) for n in namen)
+def text(namen: list[str], info: dict | None = None) -> str:
+    return " ".join(kurz(n, info) for n in namen)

@@ -57,6 +57,21 @@ def main() -> int:
     pruefe(st.lesen("1 R 2-3, ref", info) == (["Vers 1", "Refrain", "Vers 2", "Vers 3", "Refrain"], []), "Eingabe '1 R 2-3, ref'")
     pruefe(st.lesen("1 x", info)[1] == ["x"], "Unbekanntes wird gemeldet")
     pruefe(st.text(["Vers 1", "Refrain", "Bridge", "Vers 12"]) == "1 R B 12", "Kurzform")
+    pruefe(st.mit_refrain(info, ["Vers 1", "Refrain", "Vers 2", "Vers 3"]) == ["Vers 1", "Refrain", "Vers 2", "Refrain", "Vers 3", "Refrain"],
+           "ein Refrain, mehrere Strophen: Refrain zwischen den Strophen")
+    pruefe(st.mit_refrain(info, ["Refrain", "Vers 1", "Vers 2"], vorn_weg=True) == ["Vers 1", "Refrain", "Vers 2", "Refrain"],
+           "Datei ohne Folge: Refrain oben in der Datei nicht doppelt am Anfang")
+    zwei = {"teile": [("Vers 1", 1), ("Refrain 1", 1), ("Vers 2", 1), ("Refrain 2", 1)], "vers_order_datei": None}
+    pruefe(st.mit_refrain(zwei, ["Vers 1", "Refrain 1", "Vers 2", "Refrain 2"]) == ["Vers 1", "Refrain 1", "Vers 2", "Refrain 2"],
+           "zwei verschiedene Refrains: bleibt wie es ist")
+    ohne = {"teile": [("", 2), ("Refrain", 1), ("Vers 2", 1), ("Vers 3", 1)], "vers_order_datei": None}
+    pruefe(st.teilnamen(ohne) == ["", "Refrain", "Vers 2", "Vers 3"], "Strophe ohne Überschrift wird aufgenommen")
+    pruefe(st.kurz("", ohne) == "1" and st.anzeige(ohne, "") == "Vers 1", "… und heißt Vers 1")
+    pruefe(st.aus_strophen(ohne, [1, 3]) == (["", "Refrain", "Vers 3", "Refrain"], []), "Strophen 1 und 3 mit unbenannter 1. Strophe")
+    pruefe(st.lesen("1 R 2", ohne) == (["", "Refrain", "Vers 2"], []), "Eingabe '1 R 2' findet die unbenannte Strophe")
+    pruefe(st.folien(ohne, ["", "Refrain"]) == [("", 1), ("", 2), ("Refrain", 1)], "Folien der unbenannten Strophe")
+    titel = {"teile": [("", 1), ("Vers 1", 1), ("Vers 2", 1)], "vers_order_datei": None}
+    pruefe(st.kurz("", titel) == "A" and st.vers_nr(titel, "") is None, "gibt es schon 'Vers 1': unbenanntes = Anfang")
     folge = st.folien(info, ["Vers 1", "Refrain", "Vers 2"])
     pruefe(st.seite_fuer(folge, ("Refrain", 1)) == 3 and st.seite_fuer(folge, ("Vers 4", 1)) is None, "Seite finden")
 
@@ -103,7 +118,9 @@ def main() -> int:
         for _ in range(3):
             a.befehl({"aktion": "ablauf_cue", "nr": a.nr})
         pruefe(sb.gesendet == ["Presenter_NextPage"] * 3 and a.cue_taste_text() == "▶ Vers 2", "blaettert normal, naechstes: Vers 2")
-        pruefe(a.schnappschuss()["punkte"][1]["folge"]["quelle"] == "songbeamer", "Quelle: SongBeamer")
+        sn1 = a.schnappschuss()["punkte"][1]["folge"]
+        pruefe(sn1["quelle"] == "refrain" and sn1["teile"] == ["1", "R", "2", "R", "3", "R", "4", "R"],
+               f"nur ein Refrain im Lied: nach jeder Strophe {sn1['teile']}")
 
         print("4) Folge eintippen")
         a.befehl({"aktion": "ablauf_folge", "index": 1, "wert": "4 R", "nr": a.nr})
