@@ -3,6 +3,7 @@ Aufruf: .venv\\Scripts\\python.exe test_mikros.py"""
 
 from __future__ import annotations
 
+import json
 import sys
 import tempfile
 import threading
@@ -30,9 +31,34 @@ class FalschesPult:
         self.abgefragt: list[str] = []
         self.ein_name = "Yamaha 01V96-1"
         self.naechste_taste: str | None = None
+        self.diagnose = None
+        self.empfangen = 0
+        self.aus = True
+        self.werte: dict[str, int] = {}  # Fader u. ae.
+        self.da = True  # False = USB-Kabel gezogen
+        self.gelernt_als: list[str] = []
 
     def verbinden(self):
+        if not self.da:
+            self.diagnose = ("kein_midi", "")
+            return False
+        self.diagnose = None
         return True
+
+    def noch_da(self):
+        return self.da
+
+    def getrennt(self):
+        self.diagnose = ("getrennt", "10:23")
+
+    def wert(self, k):
+        return self.werte.get(k)
+
+    def melde(self, k, w):  # beliebige Meldung vom Pult (User-Taste, Szene, Fader)
+        self.empfangen += 1
+        self.werte[k] = w
+        for b in self.beobachter:
+            b(k, w, b"")
 
     def schliessen(self):
         pass
@@ -49,8 +75,9 @@ class FalschesPult:
     def ist_an(self, k):
         return self.zustand.get(k)
 
-    def lernen(self, warten_s):
+    def lernen(self, warten_s, art="schalter"):
         time.sleep(0.2)
+        self.gelernt_als.append(art)
         return self.naechste_taste
 
     def taste(self, k, an):  # jemand drueckt am Pult
@@ -178,7 +205,7 @@ def main() -> None:
         gemeldet = []
 
         class Zeuge:
-            def punkt(self, k, t=""):
+            def punkt(self, k, t="", naechste=None, **_):
                 gemeldet.append(k)
 
             def schnappschuss(self):
@@ -198,6 +225,238 @@ def main() -> None:
             a._geaendert(speichern=False)
         a.befehl({"aktion": "mikro_auto", "wert": True})
         pruefe(gemeldet == ["predigt", "lied", "mikro_auto"], f"Ablauf meldet je Wechsel einmal ({gemeldet})")
+
+        # --- Stand 21.12.2026: Tasten, Szene, Fader, Verbindung ---------------------------
+        import mikros as mk
+        mk.PRUEFEN_S, mk.NEU_VERBINDEN_NACH_TRENNUNG_S = 0.2, 0.3
+        pult = FalschesPult()
+        m = Mikros(Path(tmp) / "pult2.json", pult, KATEGORIEN)
+        gedrueckt: list[str] = []
+        m.bei_taste = gedrueckt.append
+        m.start()
+        warte(lambda: m.verbunden)
+        m.befehl({"aktion": "mikro_kanal_neu", "name": "Kanzel", "kanal": "17"})
+        pult.naechste_taste = "cc:1:68"
+        m.befehl({"aktion": "mikro_lernen", "name": "Kanzel"})
+        warte(lambda: m._kanal("Kanzel")["midi"] == "cc:1:68")
+
+        print("9) Tasten am Pult (User-Tasten 7/8)")
+        pruefe(m.hinweise() == [], "verbunden, Szene unbekannt: kein Hinweis oben")
+        pult.naechste_taste = "cc:1:90"
+        m.befehl({"aktion": "mikro_taste_lernen", "wert": "zurueck"})
+        pruefe(m.schnappschuss()["lernen"] == "taste:zurueck", "Dock zeigt: Taste druecken")
+        pruefe(warte(lambda: m.tasten["zurueck"] == "cc:1:90") and pult.gelernt_als[-1] == "taste",
+               "Zurueck-Taste gelernt (Lernart 'taste')")
+        pult.naechste_taste = "pc:1:50"  # eine User-Taste, die einen Program Change sendet
+        m.befehl({"aktion": "mikro_taste_lernen", "wert": "weiter"})
+        pruefe(warte(lambda: m.tasten["weiter"] == "pc:1:50"), "Weiter-Taste gelernt (Program Change)")
+        pult.naechste_taste = "cc:1:68"  # die ON-Taste der Kanzel
+        m.befehl({"aktion": "mikro_taste_lernen", "wert": "weiter"})
+        pruefe(warte(lambda: m._lernen is None) and m.tasten["weiter"] == "pc:1:50" and m.meldung["fehler"],
+               "ON-Taste eines Mikros wird nicht als Weiter-Taste genommen")
+        pult.melde("cc:1:90", 127)
+        pult.melde("cc:1:90", 0)    # Loslassen
+        pult.melde("cc:1:90", 127)  # geprellt
+        pruefe(gedrueckt == ["zurueck"], f"Druecken = einmal Zurueck, Loslassen/Prellen nicht ({gedrueckt})")
+        time.sleep(0.5)
+        pult.melde("pc:1:50", 127)
+        pruefe(gedrueckt == ["zurueck", "weiter"] and m.szene_ist is None,
+               "Weiter-Taste wirkt und gilt nicht als Szenenwechsel")
+        pult.melde("cc:1:68", 127)
+        pruefe(gedrueckt == ["zurueck", "weiter"], "ON-Taste loest keine Ablauf-Taste aus")
+        m2 = Mikros(Path(tmp) / "pult2.json", None, KATEGORIEN)
+        pruefe(m2.tasten == {"zurueck": "cc:1:90", "weiter": "pc:1:50"}, "Tasten werden gespeichert")
+
+        print("10) Pult-Szene (Soll 02)")
+        pruefe(mischpult.szene_aus_programm(1) == 2 and mischpult.szene_aus_programm(99) == 0
+               and mischpult.szene_aus_programm(120) is None, "Program Change -> Szene (Werkseinstellung)")
+        pult.melde("pc:1:1", 127)
+        pruefe(m.szene_ist == 2 and m.hinweise() == [], "Szene 02: kein Hinweis")
+        pult.melde("pc:1:4", 127)
+        h = m.hinweise()
+        pruefe(m.szene_ist == 5 and len(h) == 1 and "Szene 05 statt 02" in h[0]["text"] and not h[0]["rot"],
+               f"Szene 05: gelber Hinweis ({h})")
+        m.befehl({"aktion": "mikro_szene_soll", "wert": 5})
+        pruefe(m.hinweise() == [] and Mikros(Path(tmp) / "pult2.json", None, KATEGORIEN).szene_soll == 5,
+               "Soll-Szene im Dock aenderbar und gespeichert")
+        m.befehl({"aktion": "mikro_szene_soll", "wert": 2})
+
+        print("11) Fader ganz unten")
+        pruefe(mischpult.fader_schluessel(["cc:1:35", "cc:1:3", "cc:1:35", "cc:1:3"]) == "cc:1:3",
+               "Faderfahrt (grob/fein): der grobe CC wird gelernt")
+        pult.naechste_taste = "cc:1:3"
+        m.befehl({"aktion": "mikro_fader_lernen", "name": "Kanzel"})
+        pruefe(warte(lambda: m._kanal("Kanzel")["fader"] == "cc:1:3") and pult.gelernt_als[-1] == "fader",
+               "Kanzel-Fader gelernt")
+        m.befehl({"aktion": "mikro_zuordnung", "kategorie": "predigt", "name": "Kanzel", "wert": "an"})
+        m.punkt("predigt", "Predigt")
+        pruefe(m.warnungen() == [], "Faderstellung unbekannt: keine Warnung")
+        pult.melde("cc:1:3", 0)
+        pult.zustand["cc:1:68"] = True
+        pruefe(m.warnungen() == ["Kanzel: Fader fast ganz unten (0 %) – das Mikro ist kaum zu hören"], f"{m.warnungen()}")
+        pult.melde("cc:1:3", 90)
+        pruefe(m.warnungen() == [], "Fader hoch: keine Warnung")
+        pult.melde("cc:1:3", 0)
+        m.punkt("lied", "Lied", "predigt")
+        pruefe(m.warnungen() == ["Als Nächstes Predigt: Kanzel-Fader steht fast ganz unten (0 %)"], f"vorab: {m.warnungen()}")
+        m.punkt("lied", "Lied", "lied")
+        pruefe(m.warnungen() == [], "naechster Punkt braucht die Kanzel nicht: keine Warnung")
+
+        print("12) Verbindung weg und wieder da")
+        pult.da = False
+        pruefe(warte(lambda: not m.verbunden), "gezogenes Kabel wird bemerkt")
+        h = m.hinweise()
+        pruefe(len(h) == 1 and h[0]["rot"] and "USB-Kabel herausgezogen" in h[0]["text"], f"roter Hinweis oben: {h}")
+        pruefe(m.szene_ist is None, "Szene nach der Trennung wieder unbekannt")
+        pruefe("USB" in (m.schnappschuss()["diagnose"] or ""), "Dock nennt den Grund")
+        pult.da = True
+        pruefe(warte(lambda: m.verbunden, 3) and m.hinweise() == [] and "wieder verbunden" in m.meldung["text"],
+               "verbindet sich selbst wieder")
+        m.schliessen()
+
+        leer = Mikros(Path(tmp) / "leer.json", FalschesPult(), KATEGORIEN)
+        leer.pult.da = False
+        leer.pult.verbinden()
+        pruefe(leer.hinweise() == [], "Rechner ohne eingerichtetes Pult (Laptop): kein roter Hinweis oben")
+        for art, info in (("belegt", "Yamaha 01V96-1"), ("kein_midi", ""), ("treiber", "Yamaha USB-MIDI")):
+            pruefe(len(mischpult.diagnose_text(art, info)) > 30, f"Klartext '{art}': {mischpult.diagnose_text(art, info)[:60]} …")
+        echt = mischpult.Mischpult()
+        ok = echt.verbinden()
+        print(f"        (dieser Rechner: {'verbunden' if ok else mischpult.diagnose_text(*echt.diagnose)})")
+        if ok:
+            echt.schliessen()
+
+        print("13) Ablauf: Pult-Taste wirkt wie der OBS-Hotkey")
+        a = ab.Ablauf(Path(tmp), Path(tmp) / "stand2.json", {})
+        a.punkte = [{"text": "Lesung", "kategorie": "pult", "kamera": "", "erledigt": False, "titel": []},
+                    {"text": "Predigt", "kategorie": "predigt", "kamera": "", "erledigt": False, "titel": []}]
+        with a.lock:
+            a._setze_aktuell(1, "Test")
+        threading.Thread(target=a.taste, args=("zurueck",)).start()
+        time.sleep(0.1)
+        a.hotkeys_pruefen()
+        pruefe(a.aktuell == 0, "Zurueck-Taste: einen Punkt zurueck")
+        gemeldet.clear()
+        a.mikros = Zeuge()
+        a.mikros.punkt = lambda k, t="", naechste=None, **_: gemeldet.append((k, naechste))
+        with a.lock:
+            a._geaendert(speichern=False)
+        pruefe(gemeldet == [("pult", "predigt")], f"Mikros erfahren auch den naechsten Punkt ({gemeldet})")
+
+        # --- Stand 21.12.2026 abends: An-/Aus-Mikros, zurueckstellen, eigene Listen je Punkt ----------
+        print("14) An-Mikros und Aus-Mikros, danach zurueck wie vorher")
+        pult = FalschesPult()
+        m = Mikros(Path(tmp) / "pult3.json", pult, KATEGORIEN)
+        m.aus_verzoegerung_s = 0.3
+        m.start()
+        warte(lambda: m.verbunden)
+        for name, taste in (("Kanzel", "cc:1:68"), ("Chor", "cc:1:69"), ("Orgel", "cc:1:71")):
+            m.befehl({"aktion": "mikro_kanal_neu", "name": name})
+            pult.naechste_taste = taste
+            m.befehl({"aktion": "mikro_lernen", "name": name})
+            warte(lambda: m._kanal(name)["midi"] == taste)
+        for name, wert in (("Kanzel", "an"), ("Chor", "aus"), ("Orgel", "aus")):
+            m.befehl({"aktion": "mikro_zuordnung", "kategorie": "predigt", "name": name, "wert": wert})
+        m.befehl({"aktion": "mikro_zuordnung", "kategorie": "pult", "name": "Kanzel", "wert": "an"})
+        m.befehl({"aktion": "mikro_auto", "wert": True})
+        pult.zustand.update({"cc:1:68": False, "cc:1:69": True, "cc:1:71": False})  # Orgel ist schon aus
+        pult.geschaltet.clear()
+        m.punkt("predigt", "Predigt")
+        pruefe(warte(lambda: ("cc:1:68", True) in pult.geschaltet, 0.5), "Kanzel (an-Mikro) sofort an")
+        pruefe(warte(lambda: ("cc:1:69", False) in pult.geschaltet, 1.5), "Chor (aus-Mikro) nach der Verzoegerung aus")
+        pruefe(not any(k == "cc:1:71" for k, _ in pult.geschaltet), "Orgel war schon aus: nicht geschaltet")
+        pult.geschaltet.clear()
+        m.punkt("lied", "Lied")  # Lied verlangt nichts: zurueck wie vor der Predigt
+        pruefe(warte(lambda: ("cc:1:69", True) in pult.geschaltet, 0.5), "danach: Chor wieder an")
+        pruefe(warte(lambda: ("cc:1:68", False) in pult.geschaltet, 1.5), "danach: Kanzel wieder aus")
+        time.sleep(0.4)
+        pruefe(not any(k == "cc:1:71" for k, _ in pult.geschaltet), "Orgel bleibt aus (war vorher aus)")
+
+        pult.zustand["cc:1:68"] = True  # Kanzel war schon vor dem Punkt an
+        pult.geschaltet.clear()
+        m.punkt("predigt", "Predigt")
+        time.sleep(0.5)
+        m.punkt("lied", "Lied")
+        time.sleep(0.6)
+        pruefe(("cc:1:68", False) not in pult.geschaltet, f"Kanzel war vorher an: bleibt an ({pult.geschaltet})")
+
+        pult.zustand["cc:1:68"] = False
+        pult.geschaltet.clear()
+        m.punkt("predigt", "Predigt")
+        warte(lambda: ("cc:1:68", True) in pult.geschaltet, 0.5)
+        m.punkt("pult", "Fürbitten")  # will auch die Kanzel: bleibt an; Chor wieder an
+        time.sleep(0.6)
+        pruefe(("cc:1:68", False) not in pult.geschaltet and ("cc:1:69", True) in pult.geschaltet,
+               f"Folgepunkt will die Kanzel auch: bleibt an, Chor zurueck ({pult.geschaltet})")
+        m.punkt("sonstiges", "Segen")
+        pruefe(warte(lambda: ("cc:1:68", False) in pult.geschaltet, 1.5), "erst danach: Kanzel aus")
+
+        print("15) Eigene Mikros am Punkt (wie die Kamera)")
+        pult.geschaltet.clear()
+        pult.zustand.update({"cc:1:68": False, "cc:1:69": True})
+        m.punkt("predigt", "Predigt", eigen={"an": [], "aus": ["Chor"]})
+        time.sleep(0.6)
+        pruefe(("cc:1:69", False) in pult.geschaltet and not any(k == "cc:1:68" for k, _ in pult.geschaltet),
+               f"Punkt ohne Kanzel: nur Chor aus ({pult.geschaltet})")
+        pruefe(m.zuordnung("predigt") == {"an": ["Kanzel"], "aus": ["Chor", "Orgel"]}
+               and m.zuordnung("predigt", {"an": ["Orgel"], "aus": []}) == {"an": ["Orgel"], "aus": []},
+               "Standard der Kategorie vs. eigene Liste")
+        m.punkt(None)
+        pruefe(warte(lambda: ("cc:1:69", True) in pult.geschaltet, 0.5), "Ablauf vorbei: zurueck wie vorher")
+        m.befehl({"aktion": "mikro_auto", "wert": False})
+
+        a = ab.Ablauf(Path(tmp), Path(tmp) / "stand3.json", {})
+        a.mikros = m
+        a.datei = "test.txt"
+        a.punkte = [{"text": "Predigt", "kategorie": "predigt", "kamera": "", "erledigt": False, "titel": []},
+                    {"text": "Lied", "kategorie": "lied", "kamera": "", "erledigt": False, "titel": []}]
+        s = a.schnappschuss()["punkte"][0]
+        pruefe(s["mikros"] == {"an": ["Kanzel"], "aus": ["Chor", "Orgel"]} and not s["mikros_eigen"],
+               "Dock zeigt am Punkt den Standard der Kategorie")
+        a.befehl({"nr": a.nr, "aktion": "ablauf_mikro", "index": 0, "name": "Orgel", "wert": ""})  # x
+        a.befehl({"nr": a.nr, "aktion": "ablauf_mikro", "index": 0, "name": "Orgel", "wert": "an"})  # + Orgel an
+        a.befehl({"nr": a.nr, "aktion": "ablauf_mikro", "index": 1, "name": "Chor", "wert": "aus"})
+        s = a.schnappschuss()["punkte"]
+        pruefe(s[0]["mikros"] == {"an": ["Kanzel", "Orgel"], "aus": ["Chor"]} and s[0]["mikros_eigen"]
+               and s[1]["mikros"] == {"an": [], "aus": ["Chor"]}, f"x und + am Punkt: {s[0]['mikros']}, {s[1]['mikros']}")
+        pruefe(m.zuordnung("predigt") == {"an": ["Kanzel"], "aus": ["Chor", "Orgel"]}, "Standard bleibt unveraendert")
+        a.befehl({"aktion": "mikro_kanal_aendern", "alt": "Orgel", "name": "Orgelmikro"})
+        pruefe(a.punkte[0]["mikros"]["an"] == ["Kanzel", "Orgelmikro"], "Umbenennen gilt auch am Punkt")
+        a.befehl({"aktion": "mikro_kanal_aendern", "alt": "Orgelmikro", "name": "Orgel"})
+        gemerkt = json.loads((Path(tmp) / "ablauf_listen" / "test.txt.json").read_text(encoding="utf-8"))
+        pruefe(gemerkt["punkte"][0]["mikros"] == {"an": ["Kanzel", "Orgel"], "aus": ["Chor"]},
+               "eigene Mikros werden in der Liste gemerkt")
+        gemeldet.clear()
+        m.punkt = lambda k, t="", naechste=None, **kw: gemeldet.append((k, kw))
+        with a.lock:
+            a._setze_aktuell(0, "Test")
+            a._geaendert(speichern=False)
+        pruefe(gemeldet and gemeldet[-1][1] == {"eigen": {"an": ["Kanzel", "Orgel"], "aus": ["Chor"]},
+                                                "naechste_eigen": {"an": [], "aus": ["Chor"]}},
+               f"Ablauf gibt die eigenen Listen weiter ({gemeldet[-1:]})")
+        a.befehl({"nr": a.nr, "aktion": "ablauf_mikros_standard", "index": 0})
+        pruefe(not a.schnappschuss()["punkte"][0]["mikros_eigen"], "↺: wieder Standard der Kategorie")
+        del m.punkt
+
+        print("16) Fader: normaler Stand, nahe -unendlich")
+        pult.melde("cc:1:3", 100)
+        pult.naechste_taste = "cc:1:3"
+        m.befehl({"aktion": "mikro_fader_lernen", "name": "Kanzel"})
+        pruefe(warte(lambda: m._kanal("Kanzel")["fader"] == "cc:1:3") and m._kanal("Kanzel")["fader_normal"] == 100,
+               "beim Lernen gilt der Stand als normal")
+        m.punkt("predigt", "Predigt")
+        pult.melde("cc:1:3", 90)
+        pruefe(m.fader_stand("Kanzel")["tief"] is False and not any("Fader" in w for w in m.warnungen()),
+               "etwas unter normal: kein Hinweis")
+        pult.melde("cc:1:3", 50)
+        w = [w for w in m.warnungen() if "Fader" in w]
+        pruefe(w == ["Kanzel: Fader deutlich unter dem normalen Stand (39 %, normal 79 %)"], f"deutlich darunter: {w}")
+        pult.melde("cc:1:3", 12)
+        w = [w for w in m.warnungen() if "Fader" in w]
+        pruefe(len(w) == 1 and "fast ganz unten (9 %" in w[0], f"nahe -unendlich (unter 12 %): {w}")
+        m.befehl({"aktion": "mikro_fader_normal", "name": "Kanzel"})
+        pruefe(m._kanal("Kanzel")["fader_normal"] == 12, "„normal“-Knopf merkt den jetzigen Stand")
+        m.schliessen()
 
     print()
     print("Alles in Ordnung" if not fehler else f"{fehler} FEHLER")

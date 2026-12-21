@@ -102,7 +102,7 @@ Recherche 19.12.2026, nur Forum, nicht selbst geprüft:
   Texterkennung ist das schwer zu unterscheiden. Mit direktem Zugriff auf SongBeamer
   (aktuelle Folie oder Dateityp) wäre es sauber lösbar.
 
-## 5. Mikrofone über MIDI vom 01V96 (Idee vom 20.12.2026 – nur notiert, noch nicht bauen)
+## 5. Mikrofone über MIDI vom 01V96 (gebaut: Mikros je Kategorie 20.12., Tasten/Szene/Fader 21.12.2026)
 - Idee: Das Mischpult (Yamaha 01V96) meldet per MIDI, welche Kanäle an sind / wo die Fader stehen.
   - Python: `mido` + `python-rtmidi` (oder ohne Installation über winmm per ctypes, siehe Test unten).
   - Mikro an → Quelle in einer Szene/Gruppe einblenden; aus → erst nach ca. 3 s ausblenden
@@ -122,3 +122,54 @@ Recherche 19.12.2026, nur Forum, nicht selbst geprüft:
   - Treiber: Yamaha USB-MIDI 3.1.4 (2015). Aktuell wäre 3.1.5 (Windows 11). Läuft auch so;
     Windows' neuer MIDI-Dienst (midisrv) ist aktiv – bei Aussetzern zuerst Treiber aktualisieren.
   - Test-Skript: `midi_lauschen.py` (hört 60 s auf allen MIDI-Eingängen mit, ändert nichts).
+
+### 5b. Pult als Fernbedienung, Szene, Fader, Verbindung (gebaut am 21.12.2026 auf dem Laptop)
+Gebaut und mit `test_mikros.py` geprüft, **mit dem echten 01V96 noch nicht**. Code:
+`mischpult.py` (MIDI, Diagnose), `mikros.py` (Logik), `ablauf.py` (`Ablauf.taste`),
+`ablauf.html` (Bereich „Mikrofone (Pult)“). Erst OBS neu starten, damit der neue Code läuft.
+
+In der Kirche fertig machen (der Reihe nach):
+1. **Verbindung / Fehlertexte:** Im Dock unter „Mikrofone (Pult)“ muss „Pult verbunden“ stehen.
+   - USB-Kabel ziehen → nach ca. 2 s roter Hinweis oben „Verbindung … verloren – USB-Kabel …“.
+     Ungeprüft: ob Windows den Eingang beim Ziehen wirklich aus der Liste nimmt
+     (`Mischpult.noch_da`). Falls nicht: Hinweis kommt nicht → im Protokoll nachsehen, ob noch
+     Meldungen kommen, und ggf. auf „seit X s nichts empfangen“ umbauen.
+   - Wieder einstecken → nach ca. 5 s „Mischpult wieder verbunden“.
+   - Pult aus, Kabel drin: welcher Text kommt? (Treiber-Prüfung über `Get-PnpDevice`.)
+2. **User-Tasten 7/8 = Zurück/Weiter:** Am Pult UTILITY → USER DEFINED KEYS (Bank wählen):
+   Taste 7 und 8 eine Funktion geben, die **eine MIDI-Meldung sendet und sonst nichts am Pult
+   verändert** (im Handbuch „USER DEFINED KEYS“-Liste ansehen; z. B. Control Change auf eine
+   freie Nummer oder Program Change. **Kein Szenenaufruf!**). Dann im Dock
+   „Zurück: lernen“ → Taste 7, „Weiter: lernen“ → Taste 8. Wirkt wie die OBS-Hotkeys.
+   Ein Druck = ein Schritt (Loslassen und Prellen innerhalb 0,4 s werden ignoriert).
+3. **Szene 02:** MIDI → SETUP → **Program Change Tx** an. Dann am Pult Szene 02 aufrufen →
+   im Dock „Pult-Szene 02“ (grün). Eine andere Szene aufrufen → gelber Hinweis oben.
+   Ungeprüft: die Zuordnung Szene ↔ Program-Change-Nummer (Werkseinstellung angenommen:
+   Szene 1–99 = Programm 1–99, Datenbyte = Programm − 1; `mischpult.szene_aus_programm`).
+   Zeigt das Dock z. B. 03 statt 02, dort korrigieren (oder MIDI → PGM ASGN am Pult ansehen).
+   Beim Start ist die Szene unbekannt, bis einmal eine Szene aufgerufen wurde.
+4. **Fader:** Je Mikro „Fader lernen“, den Fader des Kanals bewegen und **auf dem üblichen
+   Stand stehen lassen** – der gilt dann als „normal“ (später mit „normal“ neu merken).
+   Gelernt wird die kleinste CC-Nummer < 32 (grob, 0–127); per Parameter Change (SysEx) 0–1023.
+   Warnung, wenn ein Mikro, das jetzt oder beim nächsten Punkt an sein soll, nahe −∞ steht
+   (unter 12 % des Wegs, `FADER_UNTEN` in `mikros.py`); leiserer Hinweis, wenn er 30 % des Wegs
+   unter „normal“ steht. Prüfen, ob die Prozentzahl im Dock zur Faderstellung passt.
+5. Treiber auf Yamaha USB-MIDI **3.1.5** aktualisieren (3.1.4 ist von 2015).
+6. **Mikros je Punkt** (gebaut 21.12.2026 abends): unter „Standard je Kategorie“ je Kategorie
+   🎤 An-Mikros (für den Punkt an, danach wieder aus) und 🔇 Aus-Mikros (für den Punkt aus, z. B.
+   Raum-/Musikmikros bei der Predigt, danach wieder an) eintragen; am einzelnen Punkt mit × / +
+   abweichend, ↺ = wieder Standard. Erst „von Hand“ (nur Warnungen) einen Gottesdienst laufen
+   lassen, dann auf „automatisch“.
+7. Danach `mischpult.json` committen (Kanäle, Tasten, Soll-Szene, Kategorien gelten fürs Pult der Kirche).
+
+### 5c. Stream-Ton (gebaut 21.12.2026 auf dem Laptop, `ton.py`, Test `test_ton.py`)
+- Ursache für „im Raum gut, online scheppert“ (Nutzer, 21.12.2026): die **Rauschunterdrückung
+  in OBS**. Das Dock meldet jetzt jede aktive Rauschunterdrückung auf einer nicht stummen
+  Audioquelle („In OBS ausschalten“ / „So lassen“). Idee für später: nur bei Sprache
+  (Predigt, Lesung) einschalten, bei Liedern aus – je Kategorie wie die Mikros.
+- Live-Warnung bei Übersteuerung: hört das Gerät der OBS-Audioquelle mit (winmm, kein Paket)
+  und erkennt abgeschnittene Spitzen pegelunabhängig. Erkennt nur Abschneiden am PC-Wandler
+  (oder digital), nicht Verzerrung schon im Pult-Vorverstärker.
+- In der Kirche prüfen: Steht im Dock unten „Stream-Ton: hört mit auf …“ mit dem richtigen
+  Gerät? Sonst `[ton] quelle` (OBS-Quelle) oder `[ton] geraet` in `einstellungen.lokal.toml`.
+  Testweise den Eingangspegel der Soundkarte hochdrehen, bis es verzerrt → roter Hinweis?

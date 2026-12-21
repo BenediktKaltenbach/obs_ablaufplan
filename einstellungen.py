@@ -123,6 +123,7 @@ class Einstellungen:
     ablauf: dict = field(default_factory=dict)  # Abschnitt [ablauf] wie in der Datei
     songbeamer: dict = field(default_factory=dict)  # Abschnitt [songbeamer] wie in der Datei
     mischpult: dict = field(default_factory=dict)  # Abschnitt [mischpult] wie in der Datei
+    ton: dict = field(default_factory=dict)  # Abschnitt [ton] wie in der Datei
 
 
 def lade_einstellungen(pfad: str | Path | None = None) -> Einstellungen:
@@ -167,4 +168,5 @@ def lade_einstellungen(pfad: str | Path | None = None) -> Einstellungen:
         ablauf=d.get("ablauf", {}),
         songbeamer=d.get("songbeamer", {}),
         mischpult=d.get("mischpult", {}),
+        ton=d.get("ton", {}),
     )

@@ -89,7 +89,8 @@ UHR_RE = re.compile(r"(?<![\d.:])(\d{1,2})\s*Uhr", re.IGNORECASE)
 DATUM_RE = re.compile(r"(?<!\d)(\d{1,2})\.\s?(\d{1,2})\.\s?(\d{4}|\d{2})(?!\d)")
 # Liedbuch-Angabe im normalisierten Text: "eg 13", "fj2 65", "eg13"
 BUCH_RE = re.compile(r"\b([a-z]{1,5}\d?)\s?(\d{1,4})\b")
-KAMERA_STANDARD = ""   # Punkt nutzt die Standardkamera seiner Kategorie
+KAMERA_STANDARD = ""
+LISTE_PREFIX = "liste:"  # im Laden-Menue: gemerkte Liste, deren Ablauf-Datei es nicht mehr gibt   # Punkt nutzt die Standardkamera seiner Kategorie
 KAMERA_KEINE = "-"     # Punkt schaltet keine Kamera
 def _anzeige(name: str) -> str:
     """Dateiname fuer die Anzeige (SongBeamer-Zeichensalat wie "T³r" -> "Tür")."""
@@ -171,6 +172,13 @@ def lese_zeilen(pfad: Path) -> list[str]:
     return [" ".join(z.split()) for z in zeilen if z.strip()]
 
 
+def _mikro_listen(z) -> dict | None:
+    """Eigene Mikro-Listen eines Punkts aus einer Datei lesen (None = Standard der Kategorie)."""
+    if not isinstance(z, dict):
+        return None
+    return {s: [str(n) for n in z.get(s, []) if isinstance(n, str)] for s in ("an", "aus")}
+
+
 class Ablauf:
     def __init__(self, ordner: Path, stand_datei: Path, einstellungen: dict | None = None):
         e = einstellungen or {}
@@ -243,6 +251,8 @@ class Ablauf:
         # Im Dock bearbeitete Liste je Ablauf-Datei (Kameras, Bilder, geloeschte Punkte) - wird beim
         # naechsten Laden derselben Datei wieder angewendet, auch wenn die Datei inzwischen geaendert wurde
         self.listen_ordner = stand_datei.with_name("ablauf_listen")
+        self._listen_cache: dict[str, tuple[float, dict]] = {}
+        self._startzeit_von_hand = False  # Startzeit im Dock geaendert (gilt dann auch beim naechsten Laden)
         # Abgleich mit dem SongBeamer-Ablaufplan (Autosave.col): genaue Lieddateien, Strophen,
         # Warnungen. Laeuft im Hintergrund, blockiert nie den Weiter-Knopf.
         self.pruefung: dict = {"global": [], "zeit": None, "plan": ""}
@@ -254,6 +264,7 @@ class Ablauf:
         self._geloescht: set[str] = set()
         self._quittiert_global: set[str] = set()  # weggeklickte allgemeine Hinweise der Pruefung
         self.mikros = None  # mikros.Mikros: Pult-Kanaele je Kategorie (optional)
+        self.ton = None  # ton.TonWaechter: Uebersteuerung, Rauschunterdrueckung (optional)
         self._mikros_fuer: tuple | None = None
         # Kamera des naechsten Punkts in die OBS-Vorschau (Studiomodus); live geschaltet wird
         # trotzdem direkt, damit Handgriffe an der Vorschau nichts kaputt machen
@@ -263,6 +274,8 @@ class Ablauf:
         self.ordner_aus_dock = False  # True: im Dock gewaehlt (statt aus einstellungen.toml)
         self.hotkey_datei = stand_datei.with_name("ablauf_befehl.txt")
         self.hotkey_datei.unlink(missing_ok=True)  # Tastendruecke von vor dem Start gelten nicht
+        self._tasten: list[tuple[str, float]] = []  # Tasten vom Mischpult (beliebiger Faden)
+        self._tasten_lock = threading.Lock()
         self._laden_stand()
 
     # --- Liedbibliothek: welche Punkte sind welche Lieder? ---------------------
@@ -356,7 +369,37 @@ class Ablauf:
         haupt = self.ordner.resolve() if self.ordner.is_dir() else None
         return [p.name if haupt and p.parent.resolve() == haupt else str(p) for p in self._ablauf_pfade()]
 
-    def laden(self, name: str) -> None:
+    def gespeicherte_listen(self) -> list[dict]:
+        """Mit "Liste speichern" gemerkte Ablaeufe (neueste zuerst); da = die Ablauf-Datei gibt es noch."""
+        dateien = set(self.dateien())
+        aus = []
+        try:
+            pfade = list(self.listen_ordner.glob("*.json"))
+        except OSError:
+            pfade = []
+        for q in pfade:
+            try:
+                zeit = q.stat().st_mtime
+                d = self._listen_cache.get(q.name)
+                if d is None or d[0] != zeit:  # nur neu lesen, wenn sich die Datei geaendert hat
+                    d = (zeit, json.loads(q.read_text(encoding="utf-8")))
+                    self._listen_cache[q.name] = d
+                d = d[1]
+            except (OSError, ValueError):
+                continue
+            if not isinstance(d, dict) or not d.get("datei") or not isinstance(d.get("punkte"), list):
+                continue
+            aus.append({"datei": d["datei"], "gespeichert": str(d.get("gespeichert", "")),
+                        "ueberschrift": str(d.get("ueberschrift") or Path(d["datei"]).stem),
+                        "da": d["datei"] in dateien})
+        return sorted(aus, key=lambda x: x["gespeichert"], reverse=True)
+
+    def laden(self, name: str, ohne_liste: bool = False) -> None:
+        """Ablauf-Datei laden (mit den gemerkten Aenderungen, ausser ohne_liste) oder, mit
+        name "liste:<datei>", eine gemerkte Liste, deren Datei es nicht mehr gibt."""
+        if name.startswith(LISTE_PREFIX):
+            self._gespeicherte_laden(name[len(LISTE_PREFIX):])
+            return
         pfad = (self.ordner / name).resolve()
         if pfad.parent != self.ordner.resolve() and not (
                 Path(name).is_absolute() and any(pfad == q.resolve() for q in self._ablauf_pfade())):
@@ -372,12 +415,31 @@ class Ablauf:
         if not zeilen:
             self._melden(f"„{name}“ ist leer", fehler=True)
             return
+        self._aus_zeilen(name, zeilen, ohne_liste)
+
+    def _gespeicherte_laden(self, datei: str) -> None:
+        """Gemerkte Liste ohne ihre Ablauf-Datei laden: die Punkte stehen in der Liste."""
+        q = self.listen_ordner / (Path(datei).name + ".json")
+        try:
+            d = json.loads(q.read_text(encoding="utf-8"))
+            texte = [str(g["text"]) for g in d["punkte"] if isinstance(g, dict) and not g.get("anfang")]
+        except (OSError, ValueError, KeyError, TypeError) as fehler:
+            self._melden(f"Gespeicherte Liste „{Path(datei).name}“ nicht lesbar: {fehler}", fehler=True)
+            return
+        ueberschrift = str(d.get("ueberschrift") or Path(datei).stem)
+        log.info("ABLAUF: gespeicherte Liste '%s' (ohne Ablauf-Datei)", datei)
+        self._aus_zeilen(str(d["datei"]), [ueberschrift] + texte, False,
+                         startzeit=d.get("startzeit"), datum=d.get("datum"))
+
+    def _aus_zeilen(self, name: str, zeilen: list[str], ohne_liste: bool,
+                    startzeit: str | None = None, datum: str | None = None) -> None:
         with self.lock:
             self.nr += 1
             self.datei = name
             self.ueberschrift = zeilen[0]
-            self.startzeit = startzeit_finden(zeilen[:1]) or startzeit_finden(zeilen)
-            self.datum = datum_finden(zeilen[:1]) or datum_finden(zeilen)
+            self.startzeit = startzeit or startzeit_finden(zeilen[:1]) or startzeit_finden(zeilen)
+            self.datum = datum or datum_finden(zeilen[:1]) or datum_finden(zeilen)
+            self._startzeit_von_hand = bool(startzeit)
             self.punkte = []
             if self.anfang_szene:
                 # erster Punkt: die Anfangsszene - 5 min vor Beginn von selbst, sonst mit Weiter
@@ -392,7 +454,12 @@ class Ablauf:
                                     "erledigt": False, "titel": titel, "medien": []})
             self.aktuell = None
             self._startzeit_offen = self.startzeit is not None
-            uebernommen = self._liste_anwenden()
+            if ohne_liste:  # Original: gemerkte Aenderungen verwerfen (werden beim naechsten Aendern ueberschrieben)
+                self._geloescht, self._quittiert_global = set(), set()
+                uebernommen = ""
+                log.info("ABLAUF: '%s' als Original geladen (gemerkte Änderungen gelten nicht)", name)
+            else:
+                uebernommen = self._liste_anwenden()
             ohne = sum(1 for p in self.punkte if not p["kategorie"])
             log.info("ABLAUF geladen: %s (%d Punkte, Beginn %s%s)", name, len(self.punkte),
                      self.startzeit or "unbekannt", f", {ohne} ohne Kategorie" if ohne else "")
@@ -914,16 +981,26 @@ class Ablauf:
             return
         self._setze_aktuell(j, "zurueck")  # rueckwaerts: nur dieser Punkt wird wieder offen
 
+    def taste(self, befehl: str) -> None:
+        """Taste am Mischpult (User-Taste, MIDI-Faden): wirkt wie der OBS-Hotkey gleichen Namens
+        und wird wie dieser im Hauptfaden abgearbeitet (hotkeys_pruefen)."""
+        with self._tasten_lock:
+            self._tasten.append((befehl, time.time()))
+
     def hotkeys_pruefen(self) -> None:
-        """Tastendruecke aus OBS (liedfilter_obs.lua) abarbeiten - Hauptfaden."""
-        if not self.hotkey_datei.exists():
-            return
-        arbeit = self.hotkey_datei.with_suffix(".wird_gelesen")
-        try:
-            self.hotkey_datei.replace(arbeit)  # OBS schreibt gerade? Dann beim naechsten Durchlauf
-            zeilen = arbeit.read_text(encoding="utf-8", errors="replace").split()
-            arbeit.unlink()
-        except OSError:
+        """Tastendruecke aus OBS (liedfilter_obs.lua) und vom Mischpult abarbeiten - Hauptfaden."""
+        with self._tasten_lock:
+            zeilen = [w for befehl, zeit in self._tasten for w in (befehl, str(zeit))]
+            self._tasten.clear()
+        if self.hotkey_datei.exists():
+            arbeit = self.hotkey_datei.with_suffix(".wird_gelesen")
+            try:
+                self.hotkey_datei.replace(arbeit)  # OBS schreibt gerade? Dann beim naechsten Durchlauf
+                zeilen += arbeit.read_text(encoding="utf-8", errors="replace").split()
+                arbeit.unlink()
+            except OSError:
+                pass
+        if not zeilen:
             return
         jetzt = time.time()
         for befehl, zeit in zip(zeilen[0::2], zeilen[1::2]):
@@ -1171,16 +1248,21 @@ class Ablauf:
     # --- Befehle aus dem Dock (HTTP-Faden) --------------------------------------
     def befehl(self, b: dict) -> None:
         aktion = b.get("aktion", "")
+        if aktion.startswith("ton_"):
+            if self.ton is not None:
+                self.ton.befehl(b)
+            return
         if aktion.startswith("mikro_"):
             if self.mikros is not None:
                 self.mikros.befehl(b)
+                self._mikro_namen_nachziehen(b)
             return
         if aktion == "ablauf_ordner_waehlen":
             self.ordner_waehlen()
             return
         with self.lock:
             if aktion == "ablauf_laden":
-                self.laden(str(b.get("datei", "")))
+                self.laden(str(b.get("datei", "")), ohne_liste=bool(b.get("original")))
                 return
             if aktion == "ablauf_automatik":
                 self.automatik = bool(b.get("wert"))
@@ -1196,7 +1278,9 @@ class Ablauf:
                     return
                 self.startzeit = wert
                 self._startzeit_offen = True
+                self._startzeit_von_hand = True
                 log.info("ABLAUF: Startzeit %s", wert)
+                self._liste_speichern()
             elif aktion == "ablauf_standardkamera":
                 if b.get("kategorie") in self.standard_kameras:
                     self.standard_kameras[b["kategorie"]] = str(b.get("wert", ""))
@@ -1258,6 +1342,23 @@ class Ablauf:
                         p["erledigt"] = bool(b.get("wert"))
                 elif aktion == "ablauf_kategorie" and (b.get("wert") in KATEGORIE_NAMEN or b.get("wert") == ""):
                     p["kategorie"] = b["wert"]
+                    self._liste_speichern()
+                elif aktion == "ablauf_mikro" and self.mikros is not None:
+                    # Mikro am Punkt: wert "an" / "aus" = hinzufuegen, "" = entfernen (x)
+                    name, wert = str(b.get("name", "")), str(b.get("wert", ""))
+                    if self.mikros._kanal(name) is None or wert not in ("an", "aus", ""):
+                        return
+                    z = p.get("mikros")
+                    if z is None:  # bisher Standard der Kategorie: als eigene Liste uebernehmen
+                        z = self.mikros.zuordnung(p["kategorie"])
+                    z = {s: [n for n in z.get(s, []) if n != name] for s in ("an", "aus")}
+                    if wert:
+                        z[wert].append(name)
+                    p["mikros"] = z
+                    log.info("ABLAUF: '%s' Mikros an %s, aus %s", p["text"], z["an"] or "-", z["aus"] or "-")
+                    self._liste_speichern()
+                elif aktion == "ablauf_mikros_standard":
+                    p.pop("mikros", None)
                     self._liste_speichern()
                 elif aktion == "ablauf_kamera":
                     p["kamera"] = str(b.get("wert", ""))
@@ -1459,10 +1560,35 @@ class Ablauf:
         if self.mikros is None:
             return
         p = self.punkte[self.aktuell] if self.aktuell is not None and self.aktuell < len(self.punkte) else None
-        fuer = (self.aktuell, p["text"], p["kategorie"]) if p else None
+        n = self.naechster_index()
+        q = self.punkte[n] if n is not None and n < len(self.punkte) else None
+        naechste = q["kategorie"] if q else None
+        eigen, naechste_eigen = (p.get("mikros") if p else None), (q.get("mikros") if q else None)
+        fuer = (self.aktuell, p["text"] if p else None, p["kategorie"] if p else None, naechste,
+                json.dumps(eigen), json.dumps(naechste_eigen))
         if fuer != self._mikros_fuer:
             self._mikros_fuer = fuer
-            self.mikros.punkt(p["kategorie"] if p else None, p["text"] if p else "")
+            self.mikros.punkt(p["kategorie"] if p else None, p["text"] if p else "", naechste,
+                              eigen=eigen, naechste_eigen=naechste_eigen)
+
+    def _mikro_namen_nachziehen(self, b: dict) -> None:
+        """Kanal im Dock umbenannt oder geloescht: eigene Mikro-Listen der Punkte anpassen."""
+        a = b.get("aktion")
+        if a not in ("mikro_kanal_aendern", "mikro_kanal_loeschen"):
+            return
+        alt = str(b.get("alt" if a == "mikro_kanal_aendern" else "name", "")).strip()
+        neu = str(b.get("name", "")).strip() if a == "mikro_kanal_aendern" else ""
+        if not alt or (a == "mikro_kanal_aendern" and (not neu or self.mikros._kanal(neu) is None
+                                                         or self.mikros._kanal(alt) is not None)):
+            return  # nichts umbenannt (Name vergeben, nur Kanalnummer geaendert ...)
+        with self.lock:
+            for p in self.punkte:
+                z = p.get("mikros")
+                if z:
+                    for s in ("an", "aus"):
+                        z[s] = [neu if x == alt else x for x in z[s] if neu or x != alt]
+            self._liste_speichern()
+            self._geaendert()
 
     def _geaendert(self, speichern: bool = True) -> None:
         self.version += 1
@@ -1474,6 +1600,9 @@ class Ablauf:
         with self.lock:
             punkte = [{"text": p["text"], "kategorie": p["kategorie"], "kamera": p["kamera"],
                        "kamera_wirkt": self.kamera_von(p), "kamera_standard": self.standard_kamera(p),
+                       "mikros": (self.mikros.zuordnung(p["kategorie"], p.get("mikros"))
+                                  if self.mikros is not None else None),
+                       "mikros_eigen": p.get("mikros") is not None,
                        "anfang": bool(p.get("anfang")), "erledigt": p["erledigt"],
                        "lied": bool(p["titel"]) or bool(p.get("sb")),
                        "warnungen": self._offene_warnungen(p),
@@ -1497,11 +1626,13 @@ class Ablauf:
                 "kameras": list(self.kameras), "live": self.live, "verbunden": self.verbunden,
                 "liedbibliothek": self._abgleich is not None,
                 "dateien": self.dateien(), "ordner": str(self.ordner),
+                "listen": self.gespeicherte_listen(),
                 "ordner_da": self.ordner.is_dir(), "dialog_offen": self._dialog_offen,
                 "vorschau": self.vorschau if self.kameras_schalten() else "",
                 "naechster": self.naechster_index(),
                 "kameras_auto": self.kameras_auto,
                 "mikros": self.mikros.schnappschuss() if self.mikros is not None else None,
+                "ton": self.ton.schnappschuss() if self.ton is not None else None,
                 "pruefung": {**self.pruefung,
                              "global": [g for g in self.pruefung.get("global", []) if g not in self._quittiert_global],
                              "global_quittiert": sum(1 for g in self.pruefung.get("global", [])
@@ -1539,8 +1670,11 @@ class Ablauf:
         if not self.datei:
             return
         daten = {"datei": self.datei, "gespeichert": datetime.datetime.now().isoformat(timespec="seconds"),
+                 "ueberschrift": self.ueberschrift, "startzeit": self.startzeit, "datum": self.datum,
+                 "startzeit_von_hand": self._startzeit_von_hand,
                  "geloescht": sorted(self._geloescht), "hinweise_quittiert": sorted(self._quittiert_global),
                  "punkte": [{"text": p["text"], "kategorie": p["kategorie"], "kamera": p["kamera"],
+                             "mikros": p.get("mikros"),
                              "medien": p.get("medien", []), "anfang": bool(p.get("anfang")),
                              "quittiert": list(p.get("quittiert") or [])}
                             for p in self.punkte]}
@@ -1572,6 +1706,9 @@ class Ablauf:
             return ""
         self._geloescht = set(d.get("geloescht", []))
         self._quittiert_global = set(d.get("hinweise_quittiert", []))
+        if d.get("startzeit_von_hand") and re.fullmatch(r"\d{2}:\d{2}", str(d.get("startzeit", ""))):
+            self.startzeit, self._startzeit_von_hand = d["startzeit"], True  # im Dock korrigiert
+            self._startzeit_offen = True  # auch in die Anfangsszene eintragen
         vorher = len(self.punkte)
         self.punkte = [p for p in self.punkte if p.get("anfang") or p["text"] not in self._geloescht]
         frei = [g for g in d.get("punkte", []) if isinstance(g, dict)]
@@ -1585,6 +1722,7 @@ class Ablauf:
             if g.get("quittiert"):
                 p["quittiert"] = [str(w) for w in g["quittiert"]]
             neu = {"kategorie": g.get("kategorie", p["kategorie"]), "kamera": g.get("kamera", p["kamera"]),
+                   "mikros": _mikro_listen(g.get("mikros")),
                    "medien": [{"datei": str(m["datei"]), "vorschlag": bool(m.get("vorschlag"))}
                               for m in g.get("medien", []) if isinstance(m, dict) and m.get("datei")]}
             if any(neu[k] != p.get(k) for k in neu):
@@ -1619,6 +1757,7 @@ class Ablauf:
                                       if k in self.standard_kameras and v})
         self.punkte = [{"text": p.get("text", ""), "kategorie": p.get("kategorie", ""),
                         "kamera": p.get("kamera", ""), "erledigt": bool(p.get("erledigt")), "titel": [],
+                        "mikros": _mikro_listen(p.get("mikros")),
                         "anfang": bool(p.get("anfang")), "quittiert": list(p.get("quittiert") or []),
                         "medien": [{"datei": str(m["datei"]), "vorschlag": bool(m.get("vorschlag"))}
                                    for m in p.get("medien", []) if isinstance(m, dict) and m.get("datei")]}

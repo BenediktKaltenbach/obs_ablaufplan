@@ -126,6 +126,19 @@ Der Nutzer startet `einrichten.cmd`, oder du führst die Schritte selbst aus. De
     3 s Verzögerung. ON-Taste sendet CC (Kanal 1, z. B. CC 70: 127 an / 0 aus). Mitlesen und
     Schalten mit echtem Pult geprüft (20.12.2026). Schalten geht erst, seit am Pult MIDI → SETUP
     Control Change **Rx** an ist (vorher nur Tx). Im Dock mit echtem OBS noch nicht ausprobiert.
+  - **Stand 21.12.2026 (auf dem Laptop gebaut, nur mit `test_mikros.py` geprüft):**
+    - Pult-User-Tasten 7/8 lernen sich als Zurück/Weiter (`Ablauf.taste`, wie OBS-Hotkeys).
+    - Soll-Szene 02 über Program Change; Fader „ganz unten“ warnt jetzt und für den nächsten Punkt.
+    - Verbindungsdiagnose mit Klartext (Kabel gezogen, Treiber, belegt …), roter Hinweis oben.
+    - Am echten Pult prüfen: `KIRCHENRECHNER_TODO.md` Abschnitt 5b.
+  - **Stand 21.12.2026 abends (Laptop, Tests grün, mit echtem Pult/OBS noch nicht):**
+    - Mikros je Punkt wie Kameras: je Kategorie Standard (An-/Aus-Mikros), am Punkt × / + / ↺.
+      An-Mikro: für den Punkt an, danach wieder aus (wenn vorher aus); Aus-Mikro umgekehrt.
+    - Fader: „normal“ wird beim Lernen gemerkt; Warnung nahe −∞, Hinweis deutlich unter normal.
+    - `ton.py`: Live-Warnung bei Übersteuerung, Hinweis bei aktiver Rauschunterdrückung in OBS.
+      **Die Rauschunterdrückung war die Ursache für das Scheppern im Stream** (Nutzer, 21.12.2026).
+    - Laden-Menü: Abläufe mit gespeicherter Liste (✎), Listen ohne Datei, „Original laden“ (`test_listen.py`).
+    - Prüfen in der Kirche: `KIRCHENRECHNER_TODO.md` Abschnitt 5b und 5c.
   - **Offen:** eingerückte Unterpunkte im Ablauf (`gliederung.py`, `test_gliederung.py`, LLM
     entscheidet Punkt/Unterpunkte, Abendmahl immer alle). Ein Subagent hat angefangen; Dateien
     sind ungeprüft und nicht im Repo, noch nicht in `ablauf.py` eingebunden.

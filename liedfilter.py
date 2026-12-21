@@ -80,8 +80,20 @@ def _lauf(e, mit_obs: bool) -> None:
         from ablauf import KATEGORIEN
         mikros = Mikros(Path(__file__).with_name("mischpult.json"), Mischpult(e.mischpult.get("name", "01V96")),
                         KATEGORIEN)
+        mikros.bei_taste = ablauf.taste  # User-Tasten am Pult = Ablauf Zurueck/Weiter
         mikros.start()
         ablauf.mikros = mikros
+    # Stream-Ton: Uebersteuerung live erkennen, Rauschunterdrueckung in OBS melden
+    ton = None
+    if e.ton.get("aktiv", True):
+        try:
+            from ton import TonWaechter
+            ton = TonWaechter(e.ton, Path(__file__).with_name("ton_quittiert.json"))
+            ton.start()
+            ablauf.ton = ton
+        except Exception as fehler:  # nie den Liedfilter verhindern
+            log.warning("TON: nicht gestartet: %s", fehler)
+            ton = None
     ablauf.medien_ordner = e.bibliothek_ordner.parent  # SongBeamer-Ordner (ohne Songs/Hintergrund)
     frei_typen = set(e.songbeamer.get("kein_lied_zeigen", ["bild", "praesentation"])) if songbeamer else set()
     if panel and not mit_obs and not obs_laeuft():
@@ -124,6 +136,8 @@ def _lauf(e, mit_obs: bool) -> None:
                     st.schritt()
                     ablauf.hotkeys_pruefen()
                     ablauf.obs_ausfuehren(obs)
+                    if ton is not None:
+                        ton.obs_pruefen(obs)  # Rauschunterdrueckung, Geraet der Audioquelle
                     obs.nachlauf()
                     ablauf.anzeige_schreiben()
                     time.sleep(max(0.0, e.intervall_ms / 1000 - (time.monotonic() - t)))

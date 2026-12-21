@@ -117,6 +117,15 @@ start_warten_s = 180
 # Vor dem Start den SongBeamer-Knopf "Netzwerk" einschalten (ohne ihn meldet SongBeamer nichts)
 netzwerk_einschalten = true
 
+[ton]
+# Stream-Ton live pruefen (ton.py): Warnung im Ablauf-Dock bei abgeschnittenen Spitzen
+# (Uebersteuerung vor dem PC) und wenn in OBS eine Rauschunterdrueckung aktiv ist.
+aktiv = true
+# OBS-Audioquelle, deren Geraet mitgehoert wird. Leer = die erste nicht stumme Eingabe-Aufnahme.
+quelle = ""
+# Windows-Aufnahmegeraet fest vorgeben (Name oder Anfang davon). Leer = das Geraet der Quelle oben.
+geraet = ""
+
 [ablauf.kameras]
 # Standardkamera (OBS-Szene) je Kategorie - gilt, wenn bei einem Punkt keine eigene
 # gewaehlt ist. Leer = nicht umschalten. Laesst sich auch im Dock einstellen.

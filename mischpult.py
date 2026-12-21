@@ -87,18 +87,89 @@ def ausgaenge() -> list[str]:
 def meldung_schluessel(daten: bytes) -> tuple[str, int] | None:
     """(Schluessel, Wert) einer Schalt-/Regler-Meldung, sonst None.
     Control Change: "cc:<kanal 1-16>:<controller>", Wert 0-127.
+    Program Change: "pc:<kanal>:<programm 0-127>", Wert 127 (ein Ereignis, kein Zustand).
+    Note On/Off: "no:<kanal>:<note>", Wert = Anschlagstaerke (Note Off = 0).
     Yamaha-SysEx Parameter Change (F0 43 1n 3E ...): Schluessel = alles bis vor die
-    Wert-Bytes (die letzten 4 Datenbytes vor F7), Wert = letztes Datenbyte."""
+    Wert-Bytes (die letzten 4 Datenbytes vor F7), Wert = diese 4 x 7 bit (an/aus: 0/1,
+    Fader: 0-1023)."""
     if not daten:
         return None
     st = daten[0]
+    kanal = (st & 0x0F) + 1
     if 0xB0 <= st <= 0xBF and len(daten) >= 3:
-        return f"cc:{(st & 0x0F) + 1}:{daten[1]}", daten[2]
+        return f"cc:{kanal}:{daten[1]}", daten[2]
+    if 0xC0 <= st <= 0xCF and len(daten) >= 2:
+        return f"pc:{kanal}:{daten[1]}", 127
+    if 0x80 <= st <= 0x9F and len(daten) >= 3:
+        return f"no:{kanal}:{daten[1]}", daten[2] if st >= 0x90 else 0
     if st == 0xF0 and len(daten) >= 9 and daten[1] == 0x43 and daten[-1] == 0xF7:
         inhalt = daten[1:-1]
         if (inhalt[1] & 0xF0) == 0x10:  # Parameter Change (nicht Request/Bulk)
-            return "sx:" + inhalt[:-4].hex(), inhalt[-1]
+            w = inhalt[-4:]
+            return "sx:" + inhalt[:-4].hex(), (w[0] << 21) | (w[1] << 14) | (w[2] << 7) | w[3]
     return None
+
+
+def szene_aus_programm(programm: int) -> int | None:
+    """Szenennummer am Pult zu einer empfangenen Program-Change-Nummer (Datenbyte 0-127).
+    Werkseinstellung des 01V96 (MIDI -> PGM ASGN): Programm 1-99 = Szene 1-99, Programm 100
+    = Szene 0. Im Datenbyte ist Programm 1 die 0.  AM PULT PRUEFEN (KIRCHENRECHNER_TODO 5)."""
+    if 0 <= programm <= 98:
+        return programm + 1
+    if programm == 99:
+        return 0
+    return None
+
+
+def fader_schluessel(gesehen: list[str]) -> str | None:
+    """Aus den Meldungen einer Faderfahrt den Fader-Schluessel waehlen. Das 01V96 schickt Fader
+    als Paar grob/fein (CC n und n+32, 14 bit) - gelernt wird der grobe Teil."""
+    if not gesehen:
+        return None
+    ccs = {s for s in gesehen if s.startswith("cc:")}
+    for s in sorted(ccs, key=lambda s: int(s.split(":")[2])):
+        _, kanal, cc = s.split(":")
+        if int(cc) < 32:
+            return s
+    return max(set(gesehen), key=gesehen.count)
+
+
+# winmm-Fehlercodes beim Oeffnen
+MMSYSERR_ALLOCATED = 4
+MMSYSERR_BADDEVICEID = 2
+MMSYSERR_NODRIVER = 6
+
+_OHNE_FENSTER = 0x08000000  # CREATE_NO_WINDOW: kein aufblitzendes Fenster (SongBeamer behaelt den Fokus)
+
+
+def geraete_in_windows(muster: str = "yamaha|01v96") -> list[tuple[str, str]]:
+    """(Status, Name) der angeschlossenen Geraete, deren Name zum Muster passt - nur zur
+    Fehlersuche, wenn kein MIDI-Eingang da ist (dauert 1-2 s)."""
+    import subprocess
+    befehl = ("Get-PnpDevice -PresentOnly | Where-Object { $_.FriendlyName -match '" + muster + "' } | "
+              "ForEach-Object { $_.Status + '|' + $_.FriendlyName }")
+    try:
+        aus = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", befehl],
+                             capture_output=True, text=True, timeout=15, creationflags=_OHNE_FENSTER)
+    except (OSError, subprocess.SubprocessError):
+        return []
+    return [tuple(z.split("|", 1)) for z in aus.stdout.splitlines() if "|" in z]
+
+
+def diagnose_text(art: str, info: str = "") -> str:
+    """Klartext fuer das Dock: was fehlt und was man tun kann."""
+    return {
+        "kein_midi": "Windows sieht kein MIDI-Gerät. USB-Kabel vom Pult (Buchse TO HOST USB) prüfen "
+                     "und ob das Pult eingeschaltet ist.",
+        "treiber": f"Das Pult ist per USB da, aber ohne funktionierenden Treiber ({info}). "
+                   "Yamaha USB-MIDI-Treiber (neu) installieren, dann Kabel ab- und wieder anstecken.",
+        "anderes": f"Kein 01V96 unter den MIDI-Geräten ({info}). Ist das richtige Kabel eingesteckt?",
+        "belegt": f"„{info}“ ist von einem anderen Programm belegt (z. B. Studio Manager, MIDI-OX, "
+                  "eine DAW). Das Programm schließen – der Liedfilter verbindet sich dann selbst.",
+        "oeffnen": f"„{info}“ lässt sich nicht öffnen. Kabel ab- und wieder anstecken.",
+        "getrennt": f"Verbindung zum Pult um {info} verloren – USB-Kabel herausgezogen oder Pult "
+                    "ausgeschaltet? Wieder einstecken, der Liedfilter verbindet sich selbst.",
+    }.get(art, info or art)
 
 
 class Mischpult:
@@ -113,8 +184,13 @@ class Mischpult:
         self.letzte: dict[str, tuple[int, float]] = {}  # Schluessel -> (Wert, Zeit)
         self.roh: dict[str, bytes] = {}  # Schluessel -> zuletzt gesehene Meldung (Vorlage zum Senden)
         self.beobachter: list = []
-        self._lernen: tuple[threading.Event, list] | None = None
+        self._lernen: tuple[threading.Event, list, str] | None = None
         self._q: queue.Queue = queue.Queue()
+        # Fehlersuche: warum keine Verbindung (art fuer diagnose_text, info = Geraetename o. ae.)
+        self.diagnose: tuple[str, str] | None = None
+        self.empfangen = 0              # Meldungen seit dem Verbinden
+        self.letzte_meldung = 0.0       # time.time() der letzten Meldung
+        self._windows_geprueft = 0.0
         self._cb = _CB(self._rueckruf)
         self._puffer: list[tuple[_MIDIHDR, ctypes.Array]] = []
         self._lauf = False
@@ -123,15 +199,24 @@ class Mischpult:
     # --- Verbinden -------------------------------------------------------------
     def verbinden(self) -> bool:
         """Ersten Eingang/Ausgang oeffnen, dessen Name self.name enthaelt (z. B. "Yamaha 01V96-1")."""
-        ein = [i for i, n in enumerate(eingaenge()) if self.name.lower() in n.lower()]
+        alle = eingaenge()
+        ein = [i for i, n in enumerate(alle) if self.name.lower() in n.lower()]
         aus = [i for i, n in enumerate(ausgaenge()) if self.name.lower() in n.lower()]
         if not ein:
+            self._diagnose_ohne_eingang(alle)
             return False
+        self._q = queue.Queue()  # je Verbindung eine eigene Schlange (alter Faden endet mit der alten)
+        self._puffer = []
         h = wintypes.HANDLE()
-        if self.w.midiInOpen(ctypes.byref(h), ein[0], ctypes.cast(self._cb, ctypes.c_void_p), 0, CALLBACK_FUNCTION):
-            log.warning("MIDI: Eingang %s nicht zu oeffnen (von anderem Programm belegt?)", eingaenge()[ein[0]])
+        fehler = self.w.midiInOpen(ctypes.byref(h), ein[0], ctypes.cast(self._cb, ctypes.c_void_p), 0,
+                                   CALLBACK_FUNCTION)
+        if fehler:
+            art = "belegt" if fehler == MMSYSERR_ALLOCATED else "oeffnen"
+            self._setze_diagnose(art, alle[ein[0]])
             return False
-        self.ein, self.ein_name = h, eingaenge()[ein[0]]
+        self.ein, self.ein_name = h, alle[ein[0]]
+        self.diagnose = None
+        self.empfangen = 0
         for _ in range(PUFFER):  # Puffer fuer SysEx
             daten = ctypes.create_string_buffer(PUFFER_GROESSE)
             hdr = _MIDIHDR()
@@ -141,7 +226,7 @@ class Mischpult:
             self.w.midiInAddBuffer(h, ctypes.byref(hdr), ctypes.sizeof(hdr))
             self._puffer.append((hdr, daten))
         self._lauf = True
-        threading.Thread(target=self._verarbeiten, name="midi", daemon=True).start()
+        threading.Thread(target=self._verarbeiten, args=(self._q,), name="midi", daemon=True).start()
         self.w.midiInStart(h)
         if aus:
             ha = wintypes.HANDLE()
@@ -149,6 +234,34 @@ class Mischpult:
                 self.aus = ha
         log.info("MIDI: verbunden mit %s (%s)", self.ein_name, "lesen und schalten" if self.aus else "nur lesen")
         return True
+
+    def _setze_diagnose(self, art: str, info: str = "") -> None:
+        if self.diagnose != (art, info):
+            log.warning("MIDI: %s", diagnose_text(art, info))
+        self.diagnose = (art, info)
+
+    def _diagnose_ohne_eingang(self, alle: list[str]) -> None:
+        if alle:
+            self._setze_diagnose("anderes", ", ".join(alle))
+            return
+        # Kein MIDI-Eingang: Kabel weg - oder Pult da, aber Treiber kaputt? (hoechstens alle 60 s nachsehen)
+        if time.monotonic() - self._windows_geprueft < 60 and self.diagnose:
+            return
+        self._windows_geprueft = time.monotonic()
+        kaputt = [name for status, name in geraete_in_windows() if status.strip().upper() != "OK"]
+        if kaputt:
+            self._setze_diagnose("treiber", ", ".join(kaputt))
+        else:
+            self._setze_diagnose("kein_midi")
+
+    def noch_da(self) -> bool:
+        """Ist der geoeffnete Eingang noch in Windows vorhanden? (USB-Kabel gezogen = nein)"""
+        return bool(self.ein_name) and self.ein_name in eingaenge()
+
+    def getrennt(self) -> None:
+        """Verbindung ist weg (Kabel gezogen): aufraeumen und den Grund merken."""
+        self.schliessen()
+        self._setze_diagnose("getrennt", time.strftime("%H:%M"))
 
     def schliessen(self) -> None:
         self._lauf = False
@@ -176,9 +289,9 @@ class Mischpult:
         elif msg == MIM_LONGDATA:
             self._q.put(("lang", p1))
 
-    def _verarbeiten(self) -> None:
+    def _verarbeiten(self, q: queue.Queue) -> None:
         while self._lauf:
-            e = self._q.get()
+            e = q.get()
             if e is None:
                 return
             art, wert = e
@@ -201,10 +314,19 @@ class Mischpult:
         with self.lock:
             self.letzte[schluessel] = (wert, time.time())
             self.roh[schluessel] = daten
+            self.empfangen += 1
+            self.letzte_meldung = time.time()
             lernen = self._lernen
-        if lernen and wert in (0, 1, 127):  # Schalt-Meldung (an/aus), keine Faderfahrt
-            ereignis, ziel = lernen
-            if not ereignis.is_set():
+        if lernen:
+            ereignis, ziel, art = lernen
+            if art == "schalter":
+                # ON-Taste: an/aus-Wert, keine Faderfahrt, kein Szenenwechsel
+                passt = wert in (0, 1, 127) and not schluessel.startswith("pc:")
+            elif art == "taste":
+                passt = wert > 0  # irgendeine Meldung beim Druecken (User-Taste), nicht beim Loslassen
+            else:  # "fader": alles sammeln, ausgewertet wird nach der Fahrt
+                passt = schluessel.startswith(("cc:", "sx:"))
+            if passt and (art == "fader" or not ereignis.is_set()):
                 ziel.append(schluessel)
                 ereignis.set()
         for b in list(self.beobachter):
@@ -213,17 +335,28 @@ class Mischpult:
             except Exception as fehler:  # ein Beobachter darf das Mitlesen nicht stoppen
                 log.warning("MIDI-Beobachter: %s", fehler)
 
-    def lernen(self, warten_s: float = 15) -> str | None:
-        """Wartet auf die naechste Schalt-Meldung (z. B. ON-Taste) und gibt ihren Schluessel."""
+    def lernen(self, warten_s: float = 15, art: str = "schalter") -> str | None:
+        """Wartet auf die naechste passende Meldung und gibt ihren Schluessel.
+        art: "schalter" = ON-Taste (an/aus), "taste" = beliebige Meldung beim Druecken
+        (User-Taste), "fader" = Faderfahrt (sammelt 1,5 s, nimmt den groben Teil)."""
         ereignis, ziel = threading.Event(), []
         with self.lock:
-            self._lernen = (ereignis, ziel)
+            self._lernen = (ereignis, ziel, art)
         try:
-            ereignis.wait(warten_s)
+            if ereignis.wait(warten_s) and art == "fader":
+                time.sleep(1.5)  # die ganze Fahrt mitnehmen (grob/fein kommen abwechselnd)
         finally:
             with self.lock:
                 self._lernen = None
+        if art == "fader":
+            return fader_schluessel(ziel)
         return ziel[0] if ziel else None
+
+    def wert(self, schluessel: str) -> int | None:
+        """Zuletzt gehoerter Wert (Fader: grob 0-127 bzw. SysEx 0-1023), None = unbekannt."""
+        with self.lock:
+            w = self.letzte.get(schluessel)
+        return None if w is None else w[0]
 
     # --- Schalten ----------------------------------------------------------------
     def schalten(self, schluessel: str, an: bool) -> bool:
