@@ -153,7 +153,12 @@ def _lauf(e, mit_obs: bool) -> None:
             except Exception as fehler:  # Verbindung weg, OBS neu gestartet, ...
                 sitzung.verbunden = False
                 ablauf.getrennt()
-                log.warning("OBS-Verbindung: %s - neuer Versuch in 5 s", fehler)
+                # Code 207 = OBS ist nicht bereit, meist weil es gerade beendet wird. Dann nicht
+                # nach 5 s neu verbinden: Das OBS-Skript beendet den Liedfilter ohnehin ca. 5 s
+                # nach Beginn des Herunterfahrens, und jede Verbindung in dieser Zeit ging in den
+                # OBS-Protokollen mit 15-120 s Haengen beim Stoppen des WebSocket-Servers einher.
+                pause = 15 if "code 207" in str(fehler).lower() else 5
+                log.warning("OBS-Verbindung: %s - neuer Versuch in %d s", fehler, pause)
                 if obs is not None:
                     obs.schliessen()
                     obs = st = None
@@ -161,7 +166,7 @@ def _lauf(e, mit_obs: bool) -> None:
                 if mit_obs and getrennt_seit and time.monotonic() - getrennt_seit > 60:
                     log.info("OBS seit 60 s nicht erreichbar - Liedfilter endet mit OBS.")
                     break
-                ende.wait(5)
+                ende.wait(pause)
     except KeyboardInterrupt:
         pass
     sitzung.speichern(sofort=True)

@@ -249,6 +249,15 @@ Kirchenrechner 21.12.2026: Pull, Pakete (segno) und Plugin 1.1 erledigt, alle Te
   `C:\Program Files\obs-studio` nach `C:\OBS-Plugin-Sicherung` verschieben (Befehl in der
   Sitzung vom 21.12.2026; Zurücklegen = zurückverschieben). Danach prüfen: OBS beendet sich
   ohne Hängen, nächster Start ohne Frage nach dem abgesicherten Modus.
+- **Erledigt 21.12.2026 15:5x:** Advanced Scene Switcher nach `C:\OBS-Plugin-Sicherung` verschoben
+  (4 Dateien, `adv-ss-plugins` 19 Dateien, `data\…\advanced-scene-switcher` 38 Dateien). OBS lädt ihn
+  nicht mehr (kein „adv-ss“ im Protokoll).
+- **Danach noch:** OBS brauchte trotzdem 80 s zum Beenden: der WebSocket-Server 15–120 s (alle
+  Läufe mit Liedfilter-Verbindung), dazu obs-ndi bis 30 s. In jedem dieser Läufe hatte sich der
+  Liedfilter 5 s nach Beginn des Herunterfahrens neu verbunden. Seit 21.12.2026 wartet er nach
+  Code 207 15 s. Prüfen: OBS schließen, im neuesten Protokoll unter `%APPDATA%\obs-studio\logs`
+  „[obs_module_unload] Shutting down“ → „IO thread exited“ – jetzt nur noch Sekunden? Und
+  weiter: OBS erst wieder starten, wenn `obs64` im Task-Manager weg ist.
 - Beim ersten Gottesdienst prüfen: Startet der Stream 20 min vorher, startet die Aufnahme mit,
   und kommt kein YouTube-Dialog „Übertragung verwalten“ dazwischen?
 
