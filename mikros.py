@@ -51,6 +51,11 @@ TASTE_SPERRE_S = 0.4                # Doppelmeldungen einer Taste (Prellen) zusa
 TASTEN = ("zurueck", "weiter")
 FADER_UNTEN = 0.12        # Anteil des Faderwegs: darunter "nahe -unendlich" (verdaechtig)
 FADER_DEUTLICH_UNTER = 0.30  # so viel (Anteil des Wegs) unter "normal" gibt einen Hinweis
+# Video ("film"): die An-Mikros der Kategorie Film werden immer geschaltet (auch "von Hand"),
+# ihr Fader geht auf FILM_FADER_ZIEL, wenn er bei FILM_FADER_MIN oder darunter steht.
+FILM = "film"
+FILM_FADER_MIN = 0.05
+FILM_FADER_ZIEL = 0.24
 
 
 def _fader_max(schluessel: str) -> int:
@@ -87,6 +92,7 @@ class Mikros:
         self._vorher: dict[str, bool] = {}  # von uns umgestellte Mikros -> Zustand davor (zum Zurueckstellen)
         self._aus_um: dict[str, float] = {}  # Alias -> wann ausschalten
         self._an_offen: list[str] = []  # sofort einzuschalten
+        self._fader_offen: list[str] = []  # Video: Fader dieser Mikros pruefen (zu weit unten -> hochziehen)
         self._lernen: str | None = None   # Alias, "fader:<Alias>" oder "taste:<zurueck|weiter>"
         self._lernen_bis = 0.0
         self._lauf = False
@@ -264,6 +270,28 @@ class Mikros:
             self.version += 1
         self._wecker.set()
 
+    def _film_fader(self) -> None:
+        """Video: Fader der Film-Mikros hochziehen, wenn sie (fast) ganz unten stehen."""
+        with self.lock:
+            namen, self._fader_offen = self._fader_offen, []
+        for name in namen:
+            with self.lock:
+                k = self._kanal(name)
+                schluessel = (k or {}).get("fader", "")
+            if not schluessel:
+                continue
+            f = self.fader_stand(name)
+            if f is None:
+                log.info("MIKROS: Fader '%s' – Stellung unbekannt (seit dem Start nicht bewegt), nicht gesetzt", name)
+                continue
+            if f["anteil"] > FILM_FADER_MIN:
+                continue
+            ok = getattr(self.pult, "fader_setzen", lambda *_: False)(schluessel, FILM_FADER_ZIEL)
+            log.info("MIKROS: Fader '%s' stand bei %d %% – auf %d %% gestellt%s", name, round(f["anteil"] * 100),
+                     round(FILM_FADER_ZIEL * 100), "" if ok else " - FEHLGESCHLAGEN")
+            with self.lock:
+                self.version += 1
+
     def _planen(self, name: str, an: bool, jetzt: float) -> None:
         if an:
             self._aus_um.pop(name, None)
@@ -277,13 +305,18 @@ class Mikros:
     def _umstellen(self) -> None:
         """Schalten fuer den laufenden Punkt planen und zurueckstellen, was kein Punkt mehr will
         (unter Sperre)."""
-        if not self.automatisch:
+        film = self._kategorie == FILM and self._eigen is None
+        if not self.automatisch and not film and not self._vorher:
             self._aus_um.clear()
             self._an_offen.clear()
-            self._vorher.clear()  # von Hand: der Mensch entscheidet, nichts zurueckstellen
-            return
+            return  # von Hand: der Mensch entscheidet - nur ein Video schaltet trotzdem (s. u.)
         jetzt = time.monotonic()
-        soll = self.soll()
+        # von Hand: nur die Mikros von "Film" (Video laeuft), danach zurueck wie vorher
+        soll = self.soll() if self.automatisch or film else {}
+        if film:
+            for name, an in soll.items():
+                if an and name not in self._fader_offen:
+                    self._fader_offen.append(name)
         for name, an in soll.items():
             ist = self.ist(name)
             if name not in self._vorher:
@@ -406,6 +439,7 @@ class Mikros:
                 self.version += 1
                 if not ok:
                     self._melden(f"{name} konnte nicht {'ein' if wert else 'aus'}geschaltet werden", fehler=True)
+        self._film_fader()
 
     def _lernen_lauf(self, name: str) -> None:
         schluessel = self.pult.lernen(20) if self.verbunden else None
@@ -490,6 +524,10 @@ class Mikros:
         with self.lock:
             if a == "mikro_auto":
                 self.automatisch = bool(b.get("wert"))
+                if not self.automatisch:  # von Hand: nichts mehr zurueckstellen (ein Video plant neu)
+                    self._aus_um.clear()
+                    self._an_offen.clear()
+                    self._vorher.clear()
                 log.info("MIKROS: %s", "automatisch" if self.automatisch else "von Hand (nur Warnungen)")
                 self._umstellen()
             elif a == "mikro_verzoegerung":

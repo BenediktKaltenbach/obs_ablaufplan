@@ -68,6 +68,11 @@ class FalschesPult:
         self.zustand[k] = an
         return True
 
+    def fader_setzen(self, k, anteil):
+        self.fader_gesetzt = getattr(self, "fader_gesetzt", []) + [(k, anteil)]
+        self.werte[k] = round(anteil * 127)
+        return True
+
     def abfragen(self, k):
         self.abgefragt.append(k)
         return True
@@ -507,6 +512,38 @@ def main() -> None:
             a5._mikros_melden()
         pruefe(m5.soll() == {"Kanzel": True}, "Video zu Ende: wieder die Mikros des Punkts")
         m5.schliessen()
+
+        print("19) Video schaltet auch bei 'von Hand'; Fader <= 5 % geht auf 24 %")
+        pult6 = FalschesPult()
+        m6 = Mikros(Path(tmp) / "pult6.json", pult6, ab.MIKRO_KATEGORIEN)
+        for n in ("Kanzel", "PC"):
+            m6.befehl({"aktion": "mikro_kanal_neu", "name": n})
+        with m6.lock:
+            m6._kanal("Kanzel")["midi"] = "cc:1:80"
+            m6._kanal("PC").update(midi="cc:2:64", fader="cc:2:1")
+            m6.aus_verzoegerung_s = 0
+        m6.befehl({"aktion": "mikro_zuordnung", "kategorie": "film", "name": "PC", "wert": "an"})
+        m6.befehl({"aktion": "mikro_zuordnung", "kategorie": "pult", "name": "Kanzel", "wert": "an"})
+        m6.befehl({"aktion": "mikro_auto", "wert": False})
+        pult6.zustand = {"cc:2:64": False, "cc:1:80": False}
+        pult6.werte["cc:2:1"] = 4  # ca. 3 %
+        m6.start()
+        m6.punkt("pult", "Begrüßung")
+        time.sleep(0.5)
+        pruefe(pult6.geschaltet == [], "von Hand: normaler Punkt schaltet nichts")
+        m6.punkt("film", "Video: Begrüßung")
+        pruefe(warte(lambda: ("cc:2:64", True) in pult6.geschaltet), f"von Hand: Video schaltet PC an {pult6.geschaltet}")
+        pruefe(warte(lambda: getattr(pult6, "fader_gesetzt", []) == [("cc:2:1", 0.24)]),
+               "Fader stand bei 3 %: auf 24 % gestellt")
+        m6.punkt("pult", "Begrüßung")
+        pruefe(warte(lambda: pult6.geschaltet[-1] == ("cc:2:64", False)), "Video zu Ende: PC zurück auf aus")
+        pruefe(("cc:1:80", True) not in pult6.geschaltet, "Kanzel bleibt von Hand")
+        pult6.werte["cc:2:1"] = 60  # ca. 47 %
+        m6.punkt("film", "Video 2")
+        warte(lambda: pult6.geschaltet[-1] == ("cc:2:64", True))
+        time.sleep(0.5)
+        pruefe(len(pult6.fader_gesetzt) == 1, "Fader höher als 5 %: bleibt, wo er ist")
+        m6.schliessen()
 
     print()
     print("Alles in Ordnung" if not fehler else f"{fehler} FEHLER")

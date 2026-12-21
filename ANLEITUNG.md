@@ -290,7 +290,10 @@ gerade dran ist, darunter die nächsten.
   - **Video:** siehe unten („Video an einem Punkt“). Videos zeigt der Liedfilter wie Bilder (`kein_lied_zeigen`), außer er erkennt darin ein
     gesperrtes Lied.
   - **Mikros beim Video:** im Reiter Kategorien die Zeile **🎬 Film (Video)**, z. B. PC-Ton an,
-    Kanzel aus. Gilt, solange das Video läuft; danach wieder die Mikros des Punkts.
+    Kanzel aus. Gilt, solange das Video läuft; danach wieder wie vorher. Das gilt **auch, wenn die
+    Mikros auf „von Hand“ stehen**. Steht der Fader eines An-Mikros (z. B. PC) bei 5 % oder
+    darunter, stellt das Regie-Plugin ihn auf 24 %; sonst bleibt er. Den Fader dafür einmal lernen;
+    seine Stellung kennt es erst, wenn er seit dem Start einmal bewegt wurde.
 - **Strophen:** Unter jedem Lied steht die Folge als kleine Kästchen, z. B. `1 R 3 R`; der
   laufende Teil ist blau. Die Weiter-Taste (Dock und Stream Deck) nennt den nächsten Teil
   („▶ Vers 2“, „▶ Refrain“).

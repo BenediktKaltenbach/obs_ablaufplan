@@ -383,6 +383,23 @@ class Mischpult:
                 self.letzte[schluessel] = (wert, time.time())
         return ok
 
+    def fader_setzen(self, schluessel: str, anteil: float) -> bool:
+        """Fader auf einen Anteil des Wegs (0..1) stellen. Nur fuer CC-Fader: das 01V96 nimmt
+        grob (CC n) und fein (CC n+32) als 14-bit-Wert (Rx Control Change muss an sein)."""
+        if not self.aus or not schluessel.startswith("cc:"):
+            return False
+        _, kanal, cc = schluessel.split(":")
+        k, cc = int(kanal) - 1, int(cc)
+        wert = max(0, min(16383, round(anteil * 16383)))
+        grob, fein = wert >> 7, wert & 0x7F
+        ok = self.w.midiOutShortMsg(self.aus, (0xB0 | k) | (cc << 8) | (grob << 16)) == 0
+        if ok and cc < 32:
+            ok = self.w.midiOutShortMsg(self.aus, (0xB0 | k) | ((cc + 32) << 8) | (fein << 16)) == 0
+        if ok:
+            with self.lock:
+                self.letzte[schluessel] = (grob, time.time())
+        return ok
+
     def _sysex(self, daten: bytes) -> bool:
         puffer = ctypes.create_string_buffer(daten, len(daten))
         hdr = _MIDIHDR()

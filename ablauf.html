@@ -566,7 +566,7 @@ function zeichnen(s) {
         <span class="bahn"><span class="knopf"></span></span>Kameras
         <span class="zustandtext">${s.kameras_auto ? "automatisch" : "von Hand"}</span></button>
       ${s.mikros ? `<button id="b-mikros" class="schalter" role="switch" aria-checked="${s.mikros.automatisch}"
-        title="Automatisch: Kommt ein Punkt dran, schaltet das Regie-Plugin am Pult die Mikros seiner Kategorie (aus mit Verzögerung). Von Hand: nur Warnungen, wenn ein Mikro anders steht.">
+        title="Automatisch: Kommt ein Punkt dran, schaltet das Regie-Plugin am Pult die Mikros seiner Kategorie (aus mit Verzögerung). Von Hand: nur Warnungen, wenn ein Mikro anders steht – außer beim Video: die Mikros von „Film“ schaltet es immer.">
         <span class="bahn"><span class="knopf"></span></span>Mikros
         <span class="zustandtext">${s.mikros.automatisch ? "automatisch" : "von Hand"}</span>${s.mikros.verbunden ? "" : " <span class='marke rot'>Pult?</span>"}</button>` : ""}
       ${s.aktuell !== null || s.punkte.some(p => p.erledigt)
@@ -680,7 +680,7 @@ function zeichnen(s) {
         : `<input type="text" class="worte" value="${esc((k.stichworte || []).join(", "))}" data-aktion="kat_worte" data-key="${k.key}"
           placeholder="Stichworte, mit Komma getrennt" title="Stichworte, an denen ein Punkt beim Laden erkannt wird (Teil des Worts genügt; „=amen“ = nur ganzes Wort). Ändern, dann Enter.">`}
     </div>`).join("")}
-    ${mitMikros ? `<div class="kat"><div class="kopf"><b title="Gilt, solange ein Video läuft (Weiter am Video-Punkt). Danach wieder die Mikros des Punkts.">🎬 Film (Video läuft)</b></div>
+    ${mitMikros ? `<div class="kat"><div class="kopf"><b title="Gilt, solange ein Video läuft (Weiter am Video-Punkt), auch wenn die Mikros auf „von Hand“ stehen. Steht der Fader eines An-Mikros bei 5 % oder darunter, geht er auf 24 %. Danach wieder wie vorher.">🎬 Film (Video läuft)</b></div>
       <div style="display:flex;gap:4px;flex-wrap:wrap;align-items:center;margin-top:4px"><span class="leise">Szene: Film</span>
       ${mikroChips(s.mikros.kategorien.film || { an: [], aus: [] }, { kategorie: "film" }, false)}</div></div>` : ""}
     <div class="neu-punkt"><input type="text" id="neu-kat" placeholder="Neue Kategorie, z. B. „Taufe“" value="${esc(neuKat)}">
