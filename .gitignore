@@ -64,3 +64,5 @@ ki_cache.json
 
 # marker_setzen.py: Sicherung der Original-Lieder und Protokoll
 sng_sicherung/
+
+# rechtschreibung.py: Sicherungen liegen ebenfalls unter sng_sicherung/
