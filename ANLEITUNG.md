@@ -165,6 +165,15 @@ nur auf diesem Rechner erreichbar.
 Ein zweites Dock **„Ablauf“** zeigt den Gottesdienst-Ablauf. Oben steht der Punkt, der
 gerade dran ist, darunter die nächsten.
 
+- **Was ein Punkt wird:** Jede Zeile der Ablauf-Datei ist ein Punkt – außer
+  - ausformuliertem Text (ganze Sätze, z. B. Segensworte, Gebete): der hängt als einklappbarer
+    **„Text (n Zeilen)“** am Punkt davor,
+  - eingerückten Notizen (z. B. ein Name unter „Predigt“); sieht die eingerückte Zeile selbst wie
+    ein Programmpunkt aus (Liednummer, „Lesung“ …) oder steht sie unter Abendmahl, wird sie ein Punkt,
+  - allem nach dem **Nachspiel** bzw. „Ausgang…“ (`[ablauf] ende_stichworte`, % = beliebiger Text):
+    das ist Anhang. Steht dort eine Überschrift wie „Eingangsgebet“, kommt der Text danach zum
+    Punkt „Eingangsgebet“, sonst zum Nachspiel.
+  Ein Ablauf, der gerade in Word offen ist, lässt sich trotzdem laden.
 - **Kopf und Reiter:** Ganz oben bleiben immer Überschrift, Beginn und die Schalter
   (SongBeamer, Kameras, Mikros). Darunter die Reiter **Ablauf · Kategorien · Mikros · Laden**.
 - **Dock „Ablauf-Einstellungen“** (freiwillig): zeigt Laden, Standard je Kategorie und Mikros
@@ -322,7 +331,7 @@ gerade dran ist, darunter die nächsten.
     nächsten Punkts in die Vorschau.
   - **Kameras von Hand:** Der Ablauf schaltet keine Kamera.
 - **×** ganz rechts an einem Punkt (zweimal klicken) nimmt ihn aus der Liste. Die Ablauf-Datei
-  bleibt unverändert. **+ Bild** hängt ein Bild, eine PowerPoint oder ein Video an.
+  bleibt unverändert. **+ Bild/PP/V** hängt ein Bild, eine PowerPoint oder ein Video an.
 - **Gelernte Kategorien:** Wurde ein Punkt (z. B. „Musik zur Austeilung“) in mindestens zwei
   Abläufen von Hand gleich eingeordnet, bekommt er diese Kategorie beim Laden von selbst. Im
   Ablauf steht dazu kein Hinweis; die Liste steht im Reiter **Kategorien** unter „Gelernt“, jede

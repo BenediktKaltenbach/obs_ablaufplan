@@ -120,6 +120,9 @@
   .hinweis.rot { background: var(--rot-bg); border-color: var(--rot); color: #ffb3b0; }
   .hinweis.gelb { background: var(--gelb-bg); border-color: var(--gelb); color: #f3cf7a; }
   details { margin-top: 10px; }
+  details.notiz { margin-top: 3px; font-size: 12px; }
+  details.notiz summary { cursor: pointer; opacity: .75; }
+  details.notiz > div { margin: 3px 0 0 14px; white-space: normal; }
   summary { cursor: pointer; color: var(--leise); font-size: 12px; text-transform: uppercase; letter-spacing: .06em; }
   .kat { border-left: 4px solid var(--rand); padding: 4px 0 6px 8px; margin-top: 6px; }
   .kat .kopf { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
@@ -345,6 +348,15 @@ function folgeTeil(p, i) {
       ? `<button class="icon" data-aktion="folge_auto" data-i="${i}" title="Eigene Folge löschen (wieder automatisch)">↺</button>` : ""}`;
 }
 
+function notizZeilen(p, i) {
+  // Fliesstext, Eingeruecktes und Anhang aus der Ablauf-Datei: kein eigener Punkt, nur zum Nachlesen
+  const n = p.notiz || [];
+  if (!n.length) return "";
+  const k = "notiz-" + i + "-" + n.length;
+  return `<details class="notiz" data-k="${k}"${offenDetails.has(k) ? " open" : ""}><summary title="Steht in der Ablauf-Datei als Text zu diesem Punkt (ausformuliert, eingerückt oder nach dem Nachspiel) – kein eigener Schritt">Text (${n.length} ${n.length === 1 ? "Zeile" : "Zeilen"})</summary>
+    <div class="leise">${n.map(esc).join("<br>")}</div></details>`;
+}
+
 function sbZeilen(p, i) {
   let h = "";
   if (p.sb || p.folge) h += `<div class="sbinfo" title="${p.sb ? "Datei aus dem SongBeamer-Ablaufplan (wird genau so geöffnet)" : "Lied aus der Bibliothek"}">${p.sb
@@ -364,11 +376,11 @@ function zeile(p, i) {
     <div class="oben"><span class="griff" draggable="true" data-i="${i}" title="Ziehen, um den Punkt zu verschieben">⠿</span><span class="text">${esc(p.text)}${p.eigen ? ' <span class="leise" title="Im Dock angelegt, steht nicht in der Ablauf-Datei">(neu)</span>' : ""}${p.anfang && stand.anfang_ab
         ? ` <span class="leise" title="Kommt ${esc(stand.anfang_ab)} von selbst dran (Kameras oder SongBeamer automatisch), vorher mit Weiter.">· ab ${esc(stand.anfang_ab)}</span>` : ""} ${note} ${inVorschau}</span>
       <button class="klein" data-aktion="auswahl" data-i="${i}"
-        title="Bild, PowerPoint oder Video anhängen: wird geöffnet, wenn der Punkt drankommt, und mit Weiter gezeigt">+ Bild</button>
+        title="Bild, PowerPoint oder Video anhängen: wird geöffnet, wenn der Punkt drankommt, und mit Weiter gezeigt">+ Bild/PP/V</button>
       <button class="klein" data-aktion="jetzt" data-i="${i}" title="Diesen Punkt jetzt dran nehmen (Kamera geht live)">▶</button>
       <button class="weg entfernen${bestaetigen["loeschen-" + i] ? " scharf" : ""}" data-aktion="loeschen" data-i="${i}" data-key="loeschen-${i}"
         title="Punkt aus dieser Liste entfernen (zweimal klicken). Die Ablauf-Datei bleibt unverändert.">${bestaetigen["loeschen-" + i] ? "Entfernen?" : "×"}</button></div>
-    ${sbZeilen(p, i)}${medienZeilen(p, i)}${auswahlKasten(i)}
+    ${sbZeilen(p, i)}${notizZeilen(p, i)}${medienZeilen(p, i)}${auswahlKasten(i)}
     <div class="unten">${katAuswahl(p, i)} ${kameraAuswahl(p, i)} ${punktMikros(p, i)}</div></div>`;
 }
 
@@ -636,7 +648,7 @@ function zeichnen(s) {
         <div class="text">${esc(p.text)}</div>
         ${sbZeilen(p, s.aktuell)}${mikroJetzt(s.mikros)}${medienZeilen(p, s.aktuell)}${auswahlKasten(s.aktuell)}
         <div class="unten" style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap;align-items:center">${katAuswahl(p, s.aktuell)} ${kameraAuswahl(p, s.aktuell)} ${punktMikros(p, s.aktuell)}
-          <button class="klein" data-aktion="auswahl" data-i="${s.aktuell}" title="Bild, PowerPoint oder Video anhängen">+ Bild</button></div>
+          <button class="klein" data-aktion="auswahl" data-i="${s.aktuell}" title="Bild, PowerPoint oder Video anhängen">+ Bild/PP/V</button></div>
         <div class="knoepfe"><button id="b-zurueck" title="Einen Punkt zurück">◀ Zurück</button>
           <button id="b-cue" class="weiter" title="Ein Knopf für alles (auch OBS-Hotkey „Ablauf: Weiter“): Läuft in SongBeamer das Lied dieses Punkts, kommt die nächste Folie – nach der letzten Folie Schwarz und der nächste Punkt. Sonst: der nächste Punkt.">Weiter ▶<small style="display:block;font-weight:400;font-size:11px;color:#cfe2fb">${esc(s.cue)}</small></button></div>
         </div>`;

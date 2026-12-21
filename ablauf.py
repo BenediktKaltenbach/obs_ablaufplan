@@ -164,7 +164,8 @@ def lese_zeilen(pfad: Path) -> list[str]:
     weicher Zeilenumbruch (Umschalt+Enter) als neue Zeile."""
     if pfad.suffix.lower() == ".docx":
         w = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
-        with zipfile.ZipFile(pfad) as z:
+        import ordnen
+        with zipfile.ZipFile(ordnen.datei_oeffnen(pfad)) as z:  # auch wenn sie in Word offen ist
             wurzel = ElementTree.fromstring(z.read("word/document.xml"))
         zeilen: list[str] = []
         for absatz in wurzel.iter(w + "p"):
@@ -178,7 +179,8 @@ def lese_zeilen(pfad: Path) -> list[str]:
                     teile.append("")
             zeilen += teile
     else:
-        roh = pfad.read_bytes()
+        import ordnen
+        roh = ordnen.datei_bytes(pfad)
         try:
             text = roh.decode("utf-8-sig")
         except UnicodeDecodeError:
@@ -225,6 +227,10 @@ class Ablauf:
         self._stream_start_versucht: float | None = None
         self.sendung = {"stream": None, "aufnahme": None}  # laeuft gerade? (None = unbekannt)
         self.stichworte = {k: list(e.get("stichworte", {}).get(k, v)) for k, v in STICHWORTE.items()}
+        # Nach dem ersten Punkt, der hierauf passt, ist der Gottesdienst zu Ende: Rest = Anhang
+        # (% = beliebiger Text). Fliesstext und Eingeruecktes werden Text zum Punkt (ordnen.py).
+        import ordnen
+        self.ende_muster: list[str] = [str(m) for m in e.get("ende_stichworte", ordnen.ENDE_MUSTER)]
         # Kategorien (im Dock bearbeitbar, gilt fuers Ganze, nicht je Ablauf): [{key, label, farbe}]
         self.kategorien: list[dict] = [{"key": k, "label": n, "farbe": ""} for k, n in KATEGORIEN]
         self.kategorien_datei = Path(stand_datei).with_name("kategorien.json")
@@ -569,14 +575,34 @@ class Ablauf:
             self._melden(f"Datei nicht gefunden: {name}", fehler=True)
             return
         try:
-            zeilen = lese_zeilen(pfad)
+            zeilen, texte = self._zeilen_ordnen(pfad)
         except (OSError, zipfile.BadZipFile, ElementTree.ParseError, KeyError) as fehler:
             self._melden(f"„{name}“ nicht lesbar: {fehler}", fehler=True)
             return
         if not zeilen:
             self._melden(f"„{name}“ ist leer", fehler=True)
             return
-        self._aus_zeilen(name, zeilen)
+        self._aus_zeilen(name, zeilen, texte=texte)
+
+    def _zeilen_ordnen(self, pfad: Path) -> tuple[list[str], dict[int, list[str]]]:
+        """Zeilen der Datei -> (Ueberschrift + Punkte, Text je Punkt): Fliesstext, Eingeruecktes
+        und alles nach dem Nachspiel werden Text zum Punkt statt eigene Punkte."""
+        import ordnen
+        try:
+            import gliederung
+            eintraege = gliederung.lese_gliederung(pfad)  # mit Einrueckung
+        except (OSError, zipfile.BadZipFile, ElementTree.ParseError, KeyError):
+            raise
+        except Exception as fehler:  # Einrueckung nicht lesbar: dann ohne
+            log.warning("ABLAUF: Einrueckung von %s nicht gelesen: %s", pfad.name, fehler)
+            eintraege = [{"text": z, "ebene": 0} for z in lese_zeilen(pfad)]
+        eintraege = [{"text": " ".join(str(e["text"]).split()), "ebene": e.get("ebene", 0)}
+                     for e in eintraege if str(e.get("text", "")).strip()]
+        zeilen, texte = ordnen.ordnen(eintraege, self.ende_muster)
+        weg = sum(len(t) for t in texte.values())
+        if weg:
+            log.info("ABLAUF: %d Zeilen als Text zu Punkten gelegt (Fliesstext/Eingerueckt/nach dem Ende)", weg)
+        return zeilen, texte
 
     def _gespeicherte_laden(self, datei: str) -> None:
         """Gemerkte Liste ohne ihre Ablauf-Datei laden: die Punkte stehen in der Liste."""
@@ -593,7 +619,8 @@ class Ablauf:
                          startzeit=d.get("startzeit"), datum=d.get("datum"))
 
     def _aus_zeilen(self, name: str, zeilen: list[str],
-                    startzeit: str | None = None, datum: str | None = None) -> None:
+                    startzeit: str | None = None, datum: str | None = None,
+                    texte: dict[int, list[str]] | None = None) -> None:
         with self.lock:
             self.nr += 1
             self.datei = name
@@ -608,13 +635,15 @@ class Ablauf:
                                     "erledigt": False, "titel": [], "medien": [], "anfang": True})
             self.lernen.listen_ordner = self.listen_ordner
             self.lernen.neu_lesen()
-            for z in zeilen[1:]:
+            for nr, z in enumerate(zeilen[1:], 1):
                 kat = kategorie_erkennen(z, self.stichworte)
                 titel = self._lieder_zu(z)
                 if not kat and titel:
                     kat = "lied"
                 punkt = {"text": z, "kategorie": kat, "kamera": KAMERA_STANDARD,
                          "erledigt": False, "titel": titel, "medien": []}
+                if texte and texte.get(nr):
+                    punkt["notiz"] = list(texte[nr])  # Fliesstext/Eingeruecktes dazu
                 gelernt = self.lernen.kategorie(z)
                 if gelernt and gelernt != kat and gelernt in self.kategorie_namen():  # Kategorie evtl. geloescht
                     punkt["kategorie"], punkt["kategorie_gelernt"] = gelernt, True
@@ -2113,6 +2142,7 @@ class Ablauf:
                                   if self.mikros is not None else None),
                        "mikros_eigen": p.get("mikros") is not None,
                        "anfang": bool(p.get("anfang")), "erledigt": p["erledigt"], "eigen": bool(p.get("eigen")),
+                       "notiz": p.get("notiz") or [],
                        "lied": bool(p["titel"]) or bool(p.get("sb")),
                        "warnungen": self._offene_warnungen(p),
                        "warnungen_quittiert": len(p.get("warnungen") or []) - len(self._offene_warnungen(p)),
@@ -2313,6 +2343,7 @@ class Ablauf:
                         "mikros": _mikro_listen(p.get("mikros")),
                         "anfang": bool(p.get("anfang")), "quittiert": list(p.get("quittiert") or []),
                         "eigen": bool(p.get("eigen")),
+                        "notiz": [str(x) for x in (p.get("notiz") or [])],
                         "medien": [{"datei": str(m["datei"]), "vorschlag": bool(m.get("vorschlag"))}
                                    for m in p.get("medien", []) if isinstance(m, dict) and m.get("datei")]}
                        for p in d.get("punkte", [])]
