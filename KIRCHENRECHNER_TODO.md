@@ -11,7 +11,11 @@ Stand: 19.12.2026. Diese Liste reist mit dem Liedfilter-Paket mit.
 - Mit Claude: Im Ordner `liedfilter` eine Claude-Code-Sitzung öffnen. `CLAUDE.md` enthält dort den ganzen Kontext.
 
 ## 2. OneDrive „Evangelische K…“ (Konto der Kirche, nicht das private mit 65 GB)
-Der Nutzer berichtet: Es synchronisiert anscheinend nicht mehr, und unten rechts in der Taskleiste ist kein OneDrive-Symbol zu sehen.
+**Stand 21.12.2026: funktioniert laut Nutzer wieder.** Nur noch kurz prüfen, ob die Abläufe
+(`Abläufe als doxc`) und der SongBeamer-Ordner aktuell sind. Die Schritte unten nur, falls es
+wieder hakt.
+
+Früher berichtet: Es synchronisierte nicht mehr, und unten rechts in der Taskleiste war kein OneDrive-Symbol zu sehen.
 
 Nicht gleich alles neu machen, sondern der Reihe nach:
 1. **Prüfen, ob OneDrive überhaupt läuft.** Fehlt das Wolken-Symbol, auch unter dem Pfeil „^“, ist OneDrive meist nur beendet. Dann im Startmenü „OneDrive“ starten. Danach Symbol → Zahnrad → Konto: ist das Kirchenkonto noch verbunden?
@@ -193,3 +197,19 @@ In der Kirche fertig machen (der Reihe nach):
   WLAN-Passwort einmal im Dock eintragen (für den WLAN-QR-Code). Mit iPhone und Android testen:
   QR scannen, PIN, Weiter drücken. Ist der Rechner per Kabel im Netz und das Handy im
   Gäste-WLAN, geht es oft nicht (Geräte-Isolation).
+
+## 7. Kategorien verfeinern (Wunsch vom 21.12.2026)
+- **Austeilung → Szene „Abendmahl“, immer.** Nicht das ganze Abendmahl (Einsetzungsworte usw.),
+  nur die Austeilung. Heute schon so: Steht „Austeilung“ im Punkt, geht er auf die Szene
+  „Abendmahl“, auch wenn er die Kategorie Lied hat (`[ablauf] stichwort_kameras`, Standard
+  `{austeilung = "Abendmahl"}`). In echten Abläufen prüfen, wie die Austeilung heißt
+  („Austeilung“, „Musik zur Austeilung“, „Kommunion“ …) – sonst Stichwort ergänzen.
+- Überlegen: eigene Kategorie **„Austeilung“** (Szene Abendmahl, eigene Mikros, z. B.
+  Musik-Mikros an, Kanzel aus) statt Stichwort.
+- Allgemein: die Kategorien mit ein paar echten Abläufen durchgehen – passen Lied/Instrumental,
+  Liturgie, Pult, Predigt, Abendmahl, Sonstiges? Wo wird falsch eingeordnet, was fehlt?
+  Dafür die Abläufe der letzten Wochen laden und die Zuordnung im Dock ansehen.
+- Liedfilter: Die Liedtexte stecken auch in der Szene „Abendmahl“. Weil dort während der
+  Austeilung gesungen wird, muss der Liedfilter sie dort mitschalten – das tut er ohne
+  `[obs] szenen` von selbst (alle Szenen mit der Quelle). Damit ist die alte offene Frage
+  „Abendmahl mitschalten?“ beantwortet: ja.

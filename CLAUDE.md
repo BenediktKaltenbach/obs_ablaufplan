@@ -55,7 +55,7 @@ Der Nutzer startet `einrichten.cmd`, oder du führst die Schritte selbst aus. De
 - Quelle `NDI via Songbeamer`. Sie steckt in der Unterszene „Szene für NDI-Bild - Songbeamer o.
   OBS …“ und in „Abendmahl“. Lesekopien sind in beiden angelegt. Die Kamera-Szenen binden die
   Liedtexte über „Szene für NDI-Ausrichtung“ ein, die von Hand geschaltet wird.
-- Offen: ob „Abendmahl“ mitgeschaltet werden soll (sonst `[obs] szenen` setzen).
+- „Abendmahl“ wird mitgeschaltet (Austeilung läuft dort, Nutzer 21.12.2026). Kategorien verfeinern: `KIRCHENRECHNER_TODO.md` Abschnitt 7.
 - Test mit echter Folie bestanden (19.12.2026): „Tochter Zion“ mit 100 % in ca. 70 ms erkannt.
   Voraussetzung: In SongBeamer muss unter **Ausgabe → NDI** die NDI-Ausgabe an sein. Sonst gibt es
   den Sender „STREAMING_PC (SongBeamer)“ nicht, und der Filter sieht nur Schwarz.
