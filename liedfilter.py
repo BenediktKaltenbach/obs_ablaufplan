@@ -83,13 +83,13 @@ def _lauf(e, mit_obs: bool) -> None:
     if e.mischpult.get("aktiv", True):
         from mikros import Mikros
         from mischpult import Mischpult
-        from ablauf import KATEGORIEN
+        from ablauf import MIKRO_KATEGORIEN
         mikros = Mikros(Path(__file__).with_name("mischpult.json"), Mischpult(e.mischpult.get("name", "01V96")),
-                        KATEGORIEN)
+                        MIKRO_KATEGORIEN)
         mikros.bei_taste = ablauf.taste  # User-Tasten am Pult = Ablauf Zurueck/Weiter
         mikros.start()
         ablauf.mikros = mikros
-        mikros.kategorie_namen = ablauf.kategorie_namen()  # im Dock bearbeitbar (kategorien.json)
+        mikros.kategorie_namen = ablauf.mikro_kategorie_namen()  # im Dock bearbeitbar (kategorien.json)
     # Stream-Ton: Uebersteuerung live erkennen
     ton = None
     if e.ton.get("aktiv", True):
@@ -102,7 +102,7 @@ def _lauf(e, mit_obs: bool) -> None:
             log.warning("TON: nicht gestartet: %s", fehler)
             ton = None
     ablauf.medien_ordner = e.bibliothek_ordner.parent  # SongBeamer-Ordner (ohne Songs/Hintergrund)
-    frei_typen = set(e.songbeamer.get("kein_lied_zeigen", ["bild", "praesentation"])) if songbeamer else set()
+    frei_typen = set(e.songbeamer.get("kein_lied_zeigen", ["bild", "praesentation", "video"])) if songbeamer else set()
     if panel and not mit_obs and not obs_laeuft():
         try:
             dock_eintragen()

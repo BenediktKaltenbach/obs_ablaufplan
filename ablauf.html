@@ -68,6 +68,13 @@
   .medium .name { word-break: break-all; }
   .medium.vorschlag .name { font-style: italic; }
   .sbinfo { margin: 2px 0 0 14px; font-size: 11px; color: var(--leise); }
+  /* Strophenfolge: kleine Kaestchen 1 R 2 R, der laufende Teil hervorgehoben */
+  .folge { display: inline-flex; gap: 2px; flex-wrap: wrap; align-items: center; vertical-align: middle; }
+  .folge .t { border: 1px solid #8a8f98; border-radius: 3px; padding: 0 4px; font-size: 11px; line-height: 15px; color: #dde; }
+  .folge .t.jetzt { background: #2d7be5; border-color: #2d7be5; color: #fff; }
+  .folge .t.weg { text-decoration: line-through; opacity: .6; }
+  .folge-eingabe { width: 110px; font-size: 11px; }
+  .sbinfo .aufnahme { color: #e55; font-weight: 600; }
   .warnung { margin: 2px 0 0 14px; font-size: 12px; color: #f0c674; }
   button.ok { padding: 0 6px; font-size: 11px; margin-left: 4px; }
   button.entfernen.scharf { border-color: var(--rot); color: #ffb3b0; }
@@ -279,10 +286,69 @@ function medienZeilen(p, i) {
 }
 
 // Abgleich mit dem SongBeamer-Ablaufplan: welche Datei, welche Strophen, Warnungen
+// Gedruckten Ablauf fotografieren (Handy) oder Bild wählen -> Windows-Texterkennung -> prüfen -> laden
+let scanZustand = null, scanText = "", scanFehler = "";
+function scanBereich() {
+  let h = `<div class="zeile" style="margin-top:10px;display:flex;gap:6px;align-items:center;flex-wrap:wrap">
+    <button class="klein" id="b-scan" ${scanZustand === "laeuft" ? "disabled" : ""} title="Foto eines gedruckten Ablaufs: Der Text wird erkannt, du prüfst ihn und lädst ihn dann. Am besten gerade von oben, hell, ohne Schatten.">📷 Plan fotografieren …</button>
+    <input type="file" id="scan-datei" accept="image/*" style="display:none">
+    ${scanZustand === "laeuft" ? `<span class="leise">Texterkennung läuft …</span>` : ""}
+    ${scanFehler ? `<span class="marke rot">${esc(scanFehler)}</span>` : ""}</div>`;
+  if (scanZustand === "fertig")
+    h += `<div class="leise" style="margin-top:6px">Erkannter Text – bitte prüfen. Erste Zeile = Überschrift (mit Datum und Uhrzeit), jede weitere Zeile ein Punkt.</div>
+      <textarea id="scan-text" rows="12" style="width:100%;box-sizing:border-box;font-size:12px">${esc(scanText)}</textarea>
+      <div style="display:flex;gap:6px;margin-top:4px"><button id="b-scan-laden" data-key="scan-laden">Als Ablauf laden</button>
+        <button class="klein" id="b-scan-weg">Verwerfen</button></div>`;
+  return h;
+}
+
+async function verkleinern(datei) {  // groß fotografiert: auf ~2600 px verkleinern (schneller, auch HEIC am iPhone)
+  try {
+    const bild = await createImageBitmap(datei, { imageOrientation: "from-image" });
+    const f = Math.min(1, 2600 / Math.max(bild.width, bild.height));
+    const c = document.createElement("canvas");
+    c.width = Math.round(bild.width * f); c.height = Math.round(bild.height * f);
+    c.getContext("2d").drawImage(bild, 0, 0, c.width, c.height);
+    return await new Promise(ok => c.toBlob(b => ok(b || datei), "image/jpeg", 0.92));
+  } catch { return datei; }
+}
+
+async function scannen(datei) {
+  scanZustand = "laeuft"; scanFehler = ""; zeichnen(stand);
+  try {
+    const r = await fetch("/ablauf/scan", { method: "POST", headers: { "X-Liedfilter": "1" }, body: await verkleinern(datei) });
+    if (r.status === 401) { location.href = "/login"; return; }
+    const d = r.ok ? await r.json() : { fehler: r.status === 413 ? "Bild zu groß" : "Fehler " + r.status };
+    if (d.fehler) { scanZustand = null; scanFehler = d.fehler; }
+    else if (!d.zeilen.length) { scanZustand = null; scanFehler = "Kein Text erkannt – heller und gerader fotografieren"; }
+    else { scanZustand = "fertig"; scanText = d.zeilen.join("\n"); }
+  } catch { scanZustand = null; scanFehler = "Liedfilter nicht erreichbar"; }
+  zeichnen(stand);
+}
+
+// Strophenfolge eines Liedpunkts: "1 R 2 R 4" - eintippen (✎), aufnehmen (⏺, nur am laufenden Punkt)
+let folgeEdit = null, folgeText = "";
+const QUELLE = { eigen: "eigene Folge", ablauf: "aus dem Ablauf", songbeamer: "wie in SongBeamer" };
+function folgeTeil(p, i) {
+  const f = p.folge;
+  if (!f) return "";
+  if (f.aufnahme) return ` · <span class="aufnahme" title="In SongBeamer das Lied durchklicken – jeder neue Teil wird mitgeschrieben">⏺ ${esc(f.aufnahme.join(" ") || "klick in SongBeamer …")}</span>
+    <button class="klein" data-aktion="folge_fertig">fertig</button> <button class="icon" data-aktion="folge_abbrechen" title="Aufnahme abbrechen">✕</button>`;
+  if (folgeEdit === i) return ` · <input class="folge-eingabe" id="folge-eingabe" data-i="${i}" value="${esc(folgeText)}"
+      title="z. B. 1 R 2 R 4 · 1-3 · Vers 1, Refrain, Bridge (R = Refrain, B = Bridge). Leer = automatisch.">
+    <button class="icon" data-aktion="folge_ok" data-i="${i}" title="Übernehmen (Enter)">✓</button><button class="icon" data-aktion="folge_zu" title="Abbrechen (Esc)">✕</button>`;
+  const fehlt = new Set(f.nicht_da || []);
+  const kaesten = f.teile.map((t, j) => `<span class="t${j === f.jetzt ? " jetzt" : ""}${fehlt.has(f.namen[j]) ? " weg" : ""}" title="${esc(f.namen[j])}${fehlt.has(f.namen[j]) ? " – steht in SongBeamer nicht in der Strophenfolge, wird übersprungen" : ""}">${esc(t)}</span>`).join("");
+  return ` · <span class="folge" title="Strophenfolge: ${QUELLE[f.quelle] || ""}${f.abweichend ? ` – SongBeamer hätte ${esc(f.songbeamer)}, Weiter springt passend` : ""}">${kaesten}</span>${f.quelle !== "songbeamer" ? ` <span class="leise">(${QUELLE[f.quelle]})</span>` : ""}
+    <button class="icon" data-aktion="folge_edit" data-i="${i}" title="Strophenfolge ändern">✎</button>${i === stand.aktuell
+      ? `<button class="icon" data-aktion="folge_aufnehmen" data-i="${i}" title="Folge aufnehmen: klicken, dann das Lied in SongBeamer durchklicken, dann „fertig“">⏺</button>` : ""}${f.quelle === "eigen"
+      ? `<button class="icon" data-aktion="folge_auto" data-i="${i}" title="Eigene Folge löschen (wieder automatisch)">↺</button>` : ""}`;
+}
+
 function sbZeilen(p, i) {
   let h = "";
-  if (p.sb) h += `<div class="sbinfo" title="Datei aus dem SongBeamer-Ablaufplan (wird genau so geöffnet)">SongBeamer: ${esc(p.sb.name)}${p.sb.strophen
-      ? " · " + esc(p.sb.strophen) + (p.sb.stop ? " (STOP)" : "") : ""}</div>`;
+  if (p.sb || p.folge) h += `<div class="sbinfo" title="${p.sb ? "Datei aus dem SongBeamer-Ablaufplan (wird genau so geöffnet)" : "Lied aus der Bibliothek"}">${p.sb
+      ? "SongBeamer: " + esc(p.sb.name) + (p.sb.stop ? " (STOP)" : "") : "Lied"}${folgeTeil(p, i)}</div>`;
   for (const w of p.warnungen || []) h += `<div class="warnung">⚠ ${esc(w)}
     <button class="klein ok" data-aktion="warnung_weg" data-i="${i}" data-w="${esc(w)}"
       title="Warnung ausblenden – z. B. Instrumentalstück, das bewusst nicht in SongBeamer steht. Wird für diesen Ablauf gemerkt.">OK, ausblenden</button></div>`;
@@ -614,8 +680,20 @@ function zeichnen(s) {
         : `<input type="text" class="worte" value="${esc((k.stichworte || []).join(", "))}" data-aktion="kat_worte" data-key="${k.key}"
           placeholder="Stichworte, mit Komma getrennt" title="Stichworte, an denen ein Punkt beim Laden erkannt wird (Teil des Worts genügt; „=amen“ = nur ganzes Wort). Ändern, dann Enter.">`}
     </div>`).join("")}
+    ${mitMikros ? `<div class="kat"><div class="kopf"><b title="Gilt, solange ein Video läuft (Weiter am Video-Punkt). Danach wieder die Mikros des Punkts.">🎬 Film (Video läuft)</b></div>
+      <div style="display:flex;gap:4px;flex-wrap:wrap;align-items:center;margin-top:4px"><span class="leise">Szene: Film</span>
+      ${mikroChips(s.mikros.kategorien.film || { an: [], aus: [] }, { kategorie: "film" }, false)}</div></div>` : ""}
     <div class="neu-punkt"><input type="text" id="neu-kat" placeholder="Neue Kategorie, z. B. „Taufe“" value="${esc(neuKat)}">
       <button class="klein" id="b-neu-kat" title="Neue Kategorie anlegen. Danach Stichworte, Szene und Mikros eintragen.">+ Kategorie</button></div>${mitMikros ? `<div class="leise" style="margin-top:6px">🎤 an = für den Punkt einschalten, danach wieder aus · 🔇 aus = für den Punkt ausschalten (z. B. Raum-/Musikmikros bei der Predigt), danach wieder an. Am einzelnen Punkt mit × / + abweichend einstellen.</div>` : ""}`;
+  // Lernmodus: nur hier sichtbar, nicht im Ablauf selbst
+  const g = s.gelernt;
+  const gelerntInhalt = g ? `<h2 style="margin-top:12px">Gelernt <label class="leise" style="font-weight:400;margin-left:6px"><input type="checkbox" id="lernen-an" ${g.an ? "checked" : ""}> anwenden</label></h2>
+    <div class="leise" style="margin-bottom:4px">Wurde ein Punkt in mindestens ${g.mindestens} Abläufen von Hand gleich eingeordnet, bekommt er diese Kategorie beim Laden von selbst. Von Hand Gewähltes geht immer vor.</div>
+    ${g.regeln.length ? g.regeln.map(r => `<div class="zeile" style="display:flex;gap:6px;align-items:center${r.aus ? ";opacity:.5" : ""}">
+        <span style="flex:1">${esc(r.beispiel)} → <b>${esc(katName(r.kategorie))}</b> <span class="leise">(${r.anzahl}×${r.andere ? ", " + r.andere + "× anders" : ""})</span></span>
+        ${r.aus ? `<button class="klein" data-aktion="lernen_wieder" data-k="${esc(r.schluessel)}" title="Regel wieder anwenden">wieder an</button>`
+                : `<button class="weg" data-aktion="lernen_aus" data-k="${esc(r.schluessel)}" title="Diese Regel nicht mehr anwenden">×</button>`}</div>`).join("")
+      : `<div class="leer">Noch nichts gelernt.</div>`}` : "";
   let mik = mikroBereich(s);
   if (s.ton && s.ton.aktiv)
     mik += `<div class="leise" style="margin-top:8px" title="Hört das Aufnahmegerät der OBS-Audioquelle mit und warnt bei abgeschnittenen Spitzen (Übersteuerung vor dem PC).">Stream-Ton: ${s.ton.fehler
@@ -639,11 +717,11 @@ function zeichnen(s) {
         <button id="b-ordner" class="klein" ${s.dialog_offen ? "disabled" : ""}
           title="Ordner wählen, in dem die Abläufe liegen (z. B. im OneDrive der Kirche)">
           ${s.dialog_offen ? "Auswahlfenster offen …" : "📁 Ordner wählen …"}</button>
-        <span class="leise" style="word-break:break-all">${esc(s.ordner)}</span></div></div>`;
+        <span class="leise" style="word-break:break-all">${esc(s.ordner)}</span></div>${scanBereich()}</div>`;
 
   const mkWarn = s.mikros && s.mikros.warnungen.length ? " ⚠" : "";
   const teile = {
-    kategorien: { titel: `Kategorien (Name, Stichworte, Szene${mitMikros ? ", Mikros" : ""})`, reiter: "Kategorien", inhalt: katInhalt },
+    kategorien: { titel: `Kategorien (Name, Stichworte, Szene${mitMikros ? ", Mikros" : ""})`, reiter: "Kategorien", inhalt: katInhalt + gelerntInhalt },
     mikros: s.mikros || (s.ton && s.ton.aktiv) ? { titel: (s.mikros ? "Mikrofone (Pult)" : "Ton") + mkWarn,
       reiter: (s.mikros ? "Mikros" : "Ton") + mkWarn, inhalt: mik } : null,
     laden: { titel: "Ablauf laden", reiter: "Laden", inhalt: ladenInhalt },
@@ -669,6 +747,8 @@ function zeichnen(s) {
 document.addEventListener("change", ev => {
   const el = ev.target;
   if (el.id === "startzeit") { if (el.value) befehl({ aktion: "ablauf_startzeit", wert: el.value }); return; }
+  if (el.id === "scan-datei") { if (el.files && el.files[0]) scannen(el.files[0]); el.value = ""; return; }
+  if (el.id === "lernen-an") { befehl({ aktion: "ablauf_lernen_an", wert: el.checked }); return; }
   if (el.id === "mk-verz") { befehl({ aktion: "mikro_verzoegerung", wert: +el.value }); return; }
   if (el.id === "mk-szene") { befehl({ aktion: "mikro_szene_soll", wert: +el.value }); return; }
   if (el.dataset.aktion === "mk_plus" && el.value) {
@@ -778,8 +858,41 @@ document.addEventListener("click", ev => {
     befehl({ aktion: "ablauf_medium_setzen", index: auswahlFuer, pfad: el.dataset.pfad });
     auswahlFuer = null;
   }
+  else if (el.dataset.aktion === "folge_edit") {
+    folgeEdit = +el.dataset.i;
+    folgeText = stand.punkte[folgeEdit].folge.teile.join(" ");
+    zeichnen(stand);
+    const f = $("folge-eingabe"); if (f) { f.focus(); f.select(); }
+  }
+  else if (el.dataset.aktion === "folge_ok") folgeSpeichern();
+  else if (el.id === "b-scan") $("scan-datei").click();
+  else if (el.id === "b-scan-laden") {
+    const laden = () => { befehl({ aktion: "ablauf_text_laden", text: scanText }); scanZustand = null; scanText = ""; reiter = "ablauf"; };
+    if (stand.punkte.some(p => p.erledigt)) zweifach(el, "Fortschritt geht verloren – nochmal klicken", laden);
+    else laden();
+  }
+  else if (el.id === "b-scan-weg") { scanZustand = null; scanText = ""; zeichnen(stand); }
+  else if (el.dataset.aktion === "lernen_aus") befehl({ aktion: "ablauf_lernen_aus", schluessel: el.dataset.k });
+  else if (el.dataset.aktion === "lernen_wieder") befehl({ aktion: "ablauf_lernen_wieder", schluessel: el.dataset.k });
+  else if (el.dataset.aktion === "folge_zu") { folgeEdit = null; zeichnen(stand); }
+  else if (el.dataset.aktion === "folge_auto") befehl({ aktion: "ablauf_folge", index: +el.dataset.i, wert: "" });
+  else if (el.dataset.aktion === "folge_aufnehmen") befehl({ aktion: "ablauf_folge_aufnehmen", index: +el.dataset.i });
+  else if (el.dataset.aktion === "folge_fertig") befehl({ aktion: "ablauf_folge_fertig" });
+  else if (el.dataset.aktion === "folge_abbrechen") befehl({ aktion: "ablauf_folge_abbrechen" });
   else if (["medium_waehlen", "medium_ok", "medium_weg"].includes(el.dataset.aktion))
     befehl({ aktion: "ablauf_" + el.dataset.aktion, index: +el.dataset.i, j: +(el.dataset.j || 0) });
+});
+function folgeSpeichern() {
+  if (folgeEdit === null) return;
+  befehl({ aktion: "ablauf_folge", index: folgeEdit, wert: folgeText });
+  folgeEdit = null;
+  if (document.activeElement) document.activeElement.blur();  // sonst zeichnet das Dock nicht neu
+  zeichnen(stand);
+}
+document.addEventListener("keydown", ev => {
+  if (ev.target.id !== "folge-eingabe") return;
+  if (ev.key === "Enter") { ev.preventDefault(); folgeSpeichern(); }
+  else if (ev.key === "Escape") { folgeEdit = null; ev.target.blur(); zeichnen(stand); }
 });
 document.addEventListener("keydown", ev => {
   if (ev.target.id === "neu-punkt" && ev.key === "Enter") { ev.preventDefault(); neuenPunktAnlegen(); }
@@ -789,6 +902,8 @@ document.addEventListener("keydown", ev => {
 document.addEventListener("input", ev => {
   if (ev.target.id === "neu-punkt") { neuPunkt = ev.target.value; return; }
   if (ev.target.id === "neu-kat") { neuKat = ev.target.value; return; }
+  if (ev.target.id === "folge-eingabe") { folgeText = ev.target.value; return; }
+  if (ev.target.id === "scan-text") { scanText = ev.target.value; return; }
   if (ev.target.id === "mk-neu-name") { mkNeuName = ev.target.value; return; }
   if (ev.target.id === "handy-pin") { handyPin = ev.target.value; return; }
   if (ev.target.id === "handy-wlan") { handyWlan = ev.target.value; return; }
@@ -833,7 +948,7 @@ async function holen() {
     const fokus = document.activeElement;
     // leeres Feld „Neuer Punkt“ (z. B. gerade angelegt): trotzdem neu zeichnen, Feld bleibt im Fokus
     const neuFokus = !!fokus && ["neu-punkt", "neu-kat"].includes(fokus.id) && !fokus.value;
-    if (fokus && !neuFokus && (fokus.tagName === "SELECT" || fokus.tagName === "INPUT" && ["time", "search", "text", "number", "password"].includes(fokus.type))) return;
+    if (fokus && !neuFokus && (fokus.tagName === "SELECT" || fokus.tagName === "TEXTAREA" || fokus.tagName === "INPUT" && ["time", "search", "text", "number", "password"].includes(fokus.type))) return;
     const minute = new Date().getMinutes();
     if (s.verbunden || s.laedt) getrenntSeit = 0; else getrenntSeit = getrenntSeit || Date.now();
     s.lange_getrennt = !!getrenntSeit && Date.now() - getrenntSeit > 15000;

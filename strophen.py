@@ -1,0 +1,129 @@
+"""Strophenfolge eines Liedpunkts: welche Teile (Vers 1, Refrain, ...) in welcher Reihenfolge.
+
+Quellen, in dieser Rangfolge:
+  1. eigene Folge des Punkts (im Dock eingetippt oder in SongBeamer "aufgenommen")
+  2. Strophenangabe im Gottesdienstablauf ("EG 1, 1-3") - mit dem Refrain des Lieds dazwischen
+  3. keine: dann gilt einfach, was SongBeamer zeigt
+
+SongBeamer zeigt ein Lied in seiner eigenen Seitenfolge (Strophenfolge aus dem SongBeamer-
+Ablaufplan bzw. #VerseOrder der Datei, siehe ``sbplan.folien_folge``). Weicht die Soll-Folge
+davon ab, springt der Weiter-Knopf mit ``Presenter_SetPage`` auf die passende Seite.
+Alles hier sind reine Funktionen (ohne SongBeamer), damit sie sich testen lassen.
+"""
+
+from __future__ import annotations
+
+import re
+
+import sbplan
+
+Folie = tuple[str, int]  # (Teilname, Folie im Teil ab 1)
+
+
+def _ist_refrain(name: str) -> bool:
+    return sbplan.teil_norm(name).startswith("refrain")
+
+
+def kurz(name: str) -> str:
+    """Kurzform fuer Dock und Stream Deck: 'Vers 2' -> '2', 'Refrain' -> 'R', 'Bridge' -> 'B'."""
+    t = sbplan.teil_norm(name)
+    m = re.fullmatch(r"vers (\d+[a-z]?)", t)
+    if m:
+        return m.group(1)
+    for wort, k in (("refrain", "R"), ("bridge", "B"), ("pre-refrain", "P"), ("intro", "I"), ("outro", "O")):
+        if t == wort or t.startswith(wort + " "):
+            return k + t[len(wort):].strip()
+    return name or "?"
+
+
+def teilnamen(info: dict) -> list[str]:
+    """Namen der Teile in Dateireihenfolge (ohne den namenlosen Vorspann), je einmal."""
+    return list(dict.fromkeys(n for n, z in info["teile"] if n and z))
+
+
+def _name_zu(info: dict, wunsch: str) -> str | None:
+    norm = sbplan.teil_norm(wunsch)
+    return next((n for n in teilnamen(info) if sbplan.teil_norm(n) == norm), None)
+
+
+def aus_strophen(info: dict, strophen: list[int]) -> tuple[list[str], list[int]]:
+    """Strophenauswahl aus dem Ablauf ("1-3, 5") -> (Teilnamen, fehlende Strophen).
+
+    Das Muster des Lieds bleibt: Was in der Standardfolge (#VerseOrder, sonst Datei) nach
+    einer Strophe kommt (Refrain, Bridge), kommt mit. Steht der Refrain nur einmal in der
+    Datei und es gibt keine #VerseOrder, folgt er jeder gewaehlten Strophe."""
+    namen = teilnamen(info)
+    standard = [n for n in (info.get("vers_order_datei") or []) if _name_zu(info, n)] or namen
+    standard = [_name_zu(info, n) or n for n in standard]
+    vorn: list[str] = []
+    bloecke: dict[int, list[str]] = {}
+    block: list[str] | None = vorn  # wohin Nicht-Strophen gerade gehoeren
+    for n in standard:
+        v = sbplan._vers_nr(n)
+        if v is not None:
+            block = None if v in bloecke else bloecke.setdefault(v, [n])  # Wiederholung: ignorieren
+        elif block is not None:
+            block.append(n)
+    refrains = [n for n in namen if _ist_refrain(n)]
+    nur_einmal = refrains and not info.get("vers_order_datei") and sum(1 for n in standard if _ist_refrain(n)) <= 1
+    if nur_einmal:  # Datei ohne Folge: Refrain nach jeder Strophe (nicht schon am Anfang)
+        vorn = [n for n in vorn if not _ist_refrain(n)]
+        bloecke = {v: [b[0]] + [x for x in b[1:] if not _ist_refrain(x)] + [refrains[0]] for v, b in bloecke.items()}
+    erg, fehlt = list(vorn), []
+    for s in strophen:
+        if s in bloecke:
+            erg += bloecke[s]
+        else:
+            fehlt.append(s)
+    return erg, fehlt
+
+
+def lesen(text: str, info: dict) -> tuple[list[str], list[str]]:
+    """Eingetippte Folge ("1 R 2 R 5", "1-3", "Vers 1, Refrain, Bridge") -> (Teilnamen, Unbekanntes)."""
+    namen, unbekannt = [], []
+    refrains = [n for n in teilnamen(info) if _ist_refrain(n)]
+    for tok in re.split(r"[,;·→>\s]+", text.strip()):
+        if not tok:
+            continue
+        m = re.fullmatch(r"(\d+)\s*[-–]\s*(\d+)", tok)
+        if m and int(m.group(1)) <= int(m.group(2)) <= 99:
+            for v in range(int(m.group(1)), int(m.group(2)) + 1):
+                n = _name_zu(info, f"Vers {v}")
+                (namen.append(n) if n else unbekannt.append(str(v)))
+            continue
+        t = tok.casefold()
+        if re.fullmatch(r"\d+[a-z]?", t):
+            n = _name_zu(info, f"Vers {t}")
+        elif t in ("r", "ref", "refrain", "chorus", "kehrvers", "kv"):
+            n = refrains[0] if refrains else None
+        elif re.fullmatch(r"r\d+", t):
+            n = _name_zu(info, f"Refrain {t[1:]}")
+        elif t in ("b", "bridge", "brücke"):
+            n = _name_zu(info, "Bridge")
+        else:
+            n = _name_zu(info, tok)
+        (namen.append(n) if n else unbekannt.append(tok))
+    # "Vers 1" "Refrain" als zwei Woerter: "Vers" allein ist unbekannt, die Zahl danach passt
+    if unbekannt and all(u.casefold() in ("vers", "strophe", "v") for u in unbekannt):
+        unbekannt = []
+    return namen, unbekannt
+
+
+def folien(info: dict, namen: list[str]) -> list[Folie]:
+    """Teilnamen -> Folien in Reihenfolge (Teile ohne Folien fallen weg)."""
+    anzahl = {}
+    for n, z in info["teile"]:
+        if n:
+            anzahl.setdefault(n, z)
+    return [(n, k) for n in namen for k in range(1, anzahl.get(n, 0) + 1)]
+
+
+def seite_fuer(sb_folge: list[Folie], ziel: Folie, ab: int = 0) -> int | None:
+    """Seite (ab 1) in SongBeamers Folge, die die Folie ``ziel`` zeigt - bevorzugt die erste
+    nach Seite ``ab`` (wiederholter Refrain), sonst die erste ueberhaupt. None: nicht dabei."""
+    treffer = [i + 1 for i, f in enumerate(sb_folge) if f == ziel]
+    return next((s for s in treffer if s > ab), treffer[0] if treffer else None)
+
+
+def text(namen: list[str]) -> str:
+    return " ".join(kurz(n) for n in namen)

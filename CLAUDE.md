@@ -156,6 +156,17 @@ Der Nutzer startet `einrichten.cmd`, oder du führst die Schritte selbst aus. De
       Mobile Daten ohne VPN bewusst nicht gebaut (4-stellige PIN wäre im Internet zu schwach).
     - Stream-Deck-Plugin 1.1: Schalter-Tasten Automatik SongBeamer/Kameras/Mikros mit Zustand
       (grün an, grau aus). Nur im Browser gegen Testdaten geprüft – Laptop hat kein Stream Deck/Node.
+    - Video: am Kirchenrechner gebaut (`_video_starten`/`_video_stoppen`, `[ablauf] film_szene`).
+      Vom Laptop dazu: Befehle umstellbar (`[songbeamer] video_start/video_stop`), `kein_lied_zeigen`
+      mit `video`, Mikros beim Video = feste Mikro-Kategorie „film“ (`mikro_kategorie_namen`).
+    - Strophen (`strophen.py`, `test_strophen.py`): Soll-Folge = eigene (✎/⏺ aufgenommen) > Ablauftext
+      („1-3“, Refrain des Lieds dazwischen) > SongBeamer. Weiter springt per `Presenter_SetPage`
+      (ungetestet). Teilnamen in Dock/Stream Deck. Gespeichert als `folge` am Punkt.
+    - Lernmodus (`lernen.py`, `test_lernen.py`): Regeln aus `ablauf_listen\` (≥ 2 Abläufe von Hand,
+      Mehrheit), abgeschaltete in `gelernt.json`. Nur im Reiter Kategorien sichtbar, nicht im Ablauf
+      (Nutzerwunsch).
+    - Plan scannen (`scan.py`, `test_scan.py`): POST `/ablauf/scan` (Bild) → Windows-OCR mit
+      Wortlagen, Schräglage herausgerechnet → Text im Dock prüfen → `ablauf_text_laden`.
   - **Offen:** eingerückte Unterpunkte im Ablauf (`gliederung.py`, `test_gliederung.py`, LLM
     entscheidet Punkt/Unterpunkte, Abendmahl immer alle). Ein Subagent hat angefangen; Dateien
     sind ungeprüft und nicht im Repo, noch nicht in `ablauf.py` eingebunden.

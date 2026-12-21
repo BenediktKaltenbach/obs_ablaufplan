@@ -145,6 +145,9 @@ def starte_panel(port: int, warten_s: float = 10, fern=None) -> Panel | None:
             if self._handy() and self.path == "/login":
                 self._login()
                 return
+            if self.path == "/ablauf/scan":
+                self._scan()
+                return
             if self.path != "/befehl" or self.headers.get("X-Liedfilter") != "1":
                 self._antwort(403)
                 return
@@ -153,7 +156,7 @@ def starte_panel(port: int, warten_s: float = 10, fern=None) -> Panel | None:
                 return
             try:
                 laenge = int(self.headers.get("Content-Length", 0))
-                befehl = json.loads(self.rfile.read(min(laenge, 10000)) or b"{}")
+                befehl = json.loads(self.rfile.read(min(laenge, 100000)) or b"{}")  # gescannter Ablauf: etwas Text
             except ValueError:
                 self._antwort(400)
                 return
@@ -176,6 +179,33 @@ def starte_panel(port: int, warten_s: float = 10, fern=None) -> Panel | None:
             elif panel.sitzung is not None:
                 panel.sitzung.befehle.put(befehl)
             self._antwort(204)
+
+        def _scan(self):
+            """Foto eines gedruckten Ablaufs (Rumpf = Bilddatei) -> {"zeilen": [...]} oder {"fehler"}.
+            Geladen wird erst, wenn jemand die Zeilen im Dock prueft und bestaetigt."""
+            import scan
+            if self.headers.get("X-Liedfilter") != "1":
+                self._antwort(403)
+                return
+            if self._handy() and not self._angemeldet():
+                self._antwort(401)
+                return
+            try:
+                laenge = int(self.headers.get("Content-Length", 0))
+            except ValueError:
+                laenge = 0
+            if not 0 < laenge <= scan.MAX_BYTES:
+                self._antwort(413)
+                return
+            daten = self.rfile.read(laenge)
+            try:
+                erg = {"zeilen": scan.erkennen(daten)}
+            except ValueError as fehler:
+                erg = {"fehler": str(fehler)}
+            except Exception as fehler:
+                log.warning("SCAN: Texterkennung fehlgeschlagen: %s", fehler)
+                erg = {"fehler": f"Texterkennung nicht möglich ({fehler.__class__.__name__})"}
+            self._antwort(200, json.dumps(erg, ensure_ascii=False).encode())
 
         def log_message(self, *args):  # keine Zeile pro Abfrage im Protokoll
             pass

@@ -69,6 +69,8 @@ KATEGORIE_NAMEN = dict(KATEGORIEN)
 KATEGORIEN_FEST = ("lied", "sonstiges")
 # Farben fuer neue Kategorien (die festen haben ihre Farbe im Dock)
 KATEGORIE_FARBEN = ["#17a2b8", "#e67e22", "#c0392b", "#16a085", "#8e44ad", "#d35400", "#2980b9", "#7f8c8d"]
+# Mikros: zusaetzlich fest "Film" - gilt, solange ein Video laeuft (z. B. PC-Ton an, Kanzel aus)
+MIKRO_KATEGORIEN = KATEGORIEN + [("film", "Film (Video läuft)")]
 
 # Reihenfolge der Pruefung: zuerst Lied (sonst wird "Predigtlied" zur Predigt),
 # dann die spezielleren Kategorien, Liturgie zuletzt. Teilwort-Treffer, damit auch
@@ -268,6 +270,12 @@ class Ablauf:
         self.medien_ordner_extra: list[str] = list(e.get("medien_ordner", ["../../Bilder"]))
         self._medium: int | None = None  # welches Medium des laufenden Punkts geoeffnet ist
         self._medium_gezeigt = False
+        self._video_laeuft = False  # Video in SongBeamer gestartet (Szene Film ist live)
+        # Strophenfolge: Stelle in der Soll-Folge des laufenden Lieds (Index der Folie) und fuer
+        # welchen Punkt/welche Datei sie gilt; Aufnahme einer Folge (Knopf im Dock)
+        self._soll_pos: int | None = None
+        self._soll_fuer: tuple | None = None
+        self._aufnahme: dict | None = None  # {"i": Punkt, "namen": [...]}
         self._seite_beim_druck: int | None = None  # PowerPoint: Seite beim letzten Weiter
         self._datei_folien: dict[str, int | None] = {}
         # selbst mitgezaehlte SongBeamer-Folie: (Dateiname, Folie) - fuer den Fall, dass
@@ -278,6 +286,10 @@ class Ablauf:
         # Im Dock bearbeitete Liste je Ablauf-Datei (Kameras, Bilder, geloeschte Punkte) - wird beim
         # naechsten Laden derselben Datei wieder angewendet, auch wenn die Datei inzwischen geaendert wurde
         self.listen_ordner = stand_datei.with_name("ablauf_listen")
+        # Lernmodus: Kategorien, die Menschen mehrmals gleich gewaehlt haben (lernen.py)
+        from lernen import Lernen
+        self.lernen = Lernen(stand_datei.with_name("gelernt.json"), self.listen_ordner,
+                             lambda text: kategorie_erkennen(text, self.stichworte))
         self._listen_cache: dict[str, tuple[float, dict]] = {}
         self._startzeit_von_hand = False  # Startzeit im Dock geaendert (gilt dann auch beim naechsten Laden)
         # Abgleich mit dem SongBeamer-Ablaufplan (Autosave.col): genaue Lieddateien, Strophen,
@@ -338,6 +350,10 @@ class Ablauf:
     def kategorie_namen(self) -> dict[str, str]:
         return {k["key"]: k["label"] for k in self.kategorien}
 
+    def mikro_kategorie_namen(self) -> dict[str, str]:
+        """Fuer die Mikros: die Kategorien plus fest "film" (gilt, solange ein Video laeuft)."""
+        return {**self.kategorie_namen(), "film": "Film (Video läuft)"}
+
     def _kategorien_laden(self) -> None:
         try:
             d = json.loads(self.kategorien_datei.read_text(encoding="utf-8"))
@@ -373,7 +389,7 @@ class Ablauf:
         except OSError as fehler:
             log.warning("Kategorien nicht gespeichert: %s", fehler)
         if self.mikros is not None:
-            self.mikros.kategorie_namen = self.kategorie_namen()
+            self.mikros.kategorie_namen = self.mikro_kategorie_namen()
 
     @staticmethod
     def _stichworte_aus(text) -> list[str]:
@@ -590,13 +606,19 @@ class Ablauf:
                 # erster Punkt: die Anfangsszene - 5 min vor Beginn von selbst, sonst mit Weiter
                 self.punkte.append({"text": "Vor Beginn", "kategorie": "sonstiges", "kamera": self.anfang_szene,
                                     "erledigt": False, "titel": [], "medien": [], "anfang": True})
+            self.lernen.listen_ordner = self.listen_ordner
+            self.lernen.neu_lesen()
             for z in zeilen[1:]:
                 kat = kategorie_erkennen(z, self.stichworte)
                 titel = self._lieder_zu(z)
                 if not kat and titel:
                     kat = "lied"
-                self.punkte.append({"text": z, "kategorie": kat, "kamera": KAMERA_STANDARD,
-                                    "erledigt": False, "titel": titel, "medien": []})
+                punkt = {"text": z, "kategorie": kat, "kamera": KAMERA_STANDARD,
+                         "erledigt": False, "titel": titel, "medien": []}
+                gelernt = self.lernen.kategorie(z)
+                if gelernt and gelernt != kat and gelernt in self.kategorie_namen():  # Kategorie evtl. geloescht
+                    punkt["kategorie"], punkt["kategorie_gelernt"] = gelernt, True
+                self.punkte.append(punkt)
             self.aktuell = None
             self._startzeit_offen = self.startzeit is not None
             uebernommen = self._liste_anwenden()
@@ -943,6 +965,67 @@ class Ablauf:
         titel = self._datei_titel.get(dateiname.lower(), "")
         return bool(titel) and titel in p["titel"]
 
+    def _strophen(self, p: dict) -> dict | None:
+        """Strophenfolge eines Liedpunkts (siehe strophen.py): None ohne .sng.
+        sb_folge = Folien, wie SongBeamer sie zeigt; soll = Folien, wie sie gezeigt werden sollen
+        (nur solche, die es in SongBeamers Folge gibt); soll_teil = Index in namen je Folie."""
+        import sbplan
+        import strophen as st
+        sb = p.get("sb") or {}
+        pfad = sb.get("datei") or self._lied_datei(p)
+        if not pfad or Path(pfad).suffix.lower() != ".sng":
+            return None
+        try:
+            info = sbplan.sng_info(pfad)
+            sb_folge = sbplan.folien_folge(pfad, sb.get("vers_order"), sb.get("vers_stop"))
+        except Exception as fehler:
+            log.debug("Strophen von %s nicht gelesen: %s", pfad, fehler)
+            return None
+        sb_namen = [n for n, k in sb_folge if k == 1]  # Teile, wie SongBeamer sie zeigt
+        namen, quelle, fehlt = None, "songbeamer", []
+        if p.get("folge"):
+            namen, quelle = [n for n in (st._name_zu(info, x) for x in p["folge"]) if n], "eigen"
+        else:
+            nummern = sbplan.strophen_aus_text(p["text"])
+            if nummern and any(sbplan._vers_nr(n) is not None for n in st.teilnamen(info)):
+                namen, fehlt = st.aus_strophen(info, nummern)
+                quelle = "ablauf"
+        if not namen:
+            namen, quelle = sb_namen, "songbeamer"
+        soll, soll_teil = [], []
+        anzahl = {n: z for n, z in reversed(info["teile"]) if n}
+        for j, n in enumerate(namen):
+            for k in range(1, anzahl.get(n, 0) + 1):
+                if (n, k) in sb_folge:
+                    soll.append((n, k))
+                    soll_teil.append(j)
+        vorhanden = {n for n, _ in sb_folge}
+        return {"pfad": pfad, "sb_folge": sb_folge, "namen": namen, "quelle": quelle, "fehlt": fehlt,
+                "soll": soll, "soll_teil": soll_teil, "anzahl": anzahl,
+                "nicht_da": [n for n in dict.fromkeys(namen) if n not in vorhanden],
+                "abweichend": namen != sb_namen and bool(soll), "sb_text": st.text(sb_namen)}
+
+    def _naechste_folie(self, p: dict, z: dict) -> dict | None:
+        """Was der naechste Weiter-Druck im laufenden Lied zeigt: {teil, k, n, seite, pos, sprung}
+        oder {"ende": True} (gewaehlte Strophen durch) - None: unbekannt (alte Logik)."""
+        s = self._strophen(p)
+        if s is None:
+            return None
+        seite = self._sb_seite(z) or 0
+        if s["abweichend"]:
+            pos = self._soll_pos if self._soll_fuer == (self.aktuell, z["datei"].lower()) else None
+            np = 0 if pos is None else pos + 1
+            if np >= len(s["soll"]):
+                return {"ende": True}
+            teil, k = s["soll"][np]
+            ziel = __import__("strophen").seite_fuer(s["sb_folge"], (teil, k), seite)
+            return {"teil": teil, "k": k, "n": s["anzahl"].get(teil, 1), "seite": ziel, "pos": np,
+                    "sprung": ziel != seite + 1}
+        if seite < len(s["sb_folge"]):
+            teil, k = s["sb_folge"][seite]
+            return {"teil": teil, "k": k, "n": s["anzahl"].get(teil, 1), "seite": seite + 1, "pos": None, "sprung": False}
+        return None
+
     def _folien_anzahl(self, p: dict, dateiname: str) -> int | None:
         """Wie viele Folien SongBeamer fuer dieses Lied zeigt - jedes Mal frisch aus der Datei
         (geaenderte Lieder zaehlen sofort), mit der Strophenfolge aus dem SongBeamer-Ablaufplan
@@ -1118,6 +1201,7 @@ class Ablauf:
         log.info("ABLAUF jetzt: '%s' (%s)%s", p["text"], grund, f" - Kamera '{kamera}' live" if kamera else "")
         self._abgeblendet = None
         self._begonnen_bei = None
+        self._soll_pos = self._soll_fuer = None
         if not self._medium_oeffnen(p) and not self._lied_oeffnen(p) and grund != "zurueck":
             self._naechstes_vorbereiten(i + 1)
 
@@ -1131,7 +1215,7 @@ class Ablauf:
     def _video_starten(self) -> None:
         """Video in SongBeamer zeigen und abspielen, OBS auf die Film-Szene (unter Sperre)."""
         sb = self.songbeamer
-        sb.senden("Presenter_VideoPlay")
+        sb.senden(getattr(sb, "video_start", "Presenter_VideoPlay"))  # [songbeamer] video_start
         self._video_laeuft = True
         if self.film_szene and self.kameras_schalten():
             self._kamera_offen = (self.film_szene, time.monotonic())
@@ -1145,7 +1229,7 @@ class Ablauf:
         self._video_laeuft = False
         self._medium = None
         if senden and self.songbeamer is not None:
-            self.songbeamer.senden("Presenter_VideoStop")
+            self.songbeamer.senden(getattr(self.songbeamer, "video_stop", "Presenter_VideoStop"))
             self.songbeamer.senden("Presenter_Black")
         if zurueck and self.aktuell is not None and self.kameras_schalten():
             kamera = self.kamera_von(self.punkte[self.aktuell])
@@ -1296,11 +1380,20 @@ class Ablauf:
                     return "lied_neu", (f"{Path(soll).stem} neu laden und zeigen "
                                         f"(SongBeamer hatte {z['datei'] or 'nichts'}{', Schwarz' if z['schwarz'] else ''})")
             if z["verbunden"] and z["typ"] == "lied" and not z["schwarz"] and lied_des_punkts:
+                nf = self._naechste_folie(p, z)
+                if nf is not None and nf.get("ende"):
+                    return "abblenden", "Lied zu Ende (gewählte Strophen): Text weg (nur Hintergrund)"
+                if nf is not None and nf["pos"] is not None:  # gewaehlte Strophen: ggf. springen
+                    teil = nf["teil"] + (f" ({nf['k']}/{nf['n']})" if nf["n"] > 1 else "")
+                    return "folie", f"▶ {teil}" + (f" – springt zu Seite {nf['seite']}" if nf["sprung"] else "")
                 seite = self._sb_seite(z)
                 anzahl = self._folien_anzahl(p, z["datei"])
                 if (anzahl and seite and seite >= anzahl) or (
                         self._lied_fertig and (self._lied_fertig == titel or self._lied_fertig in p["titel"])):
                     return "abblenden", "Lied zu Ende: Text weg (nur Hintergrund)"
+                if nf is not None:
+                    teil = nf["teil"] + (f" ({nf['k']}/{nf['n']})" if nf["n"] > 1 else "")
+                    return "folie", f"▶ {teil}"
                 if not seite:
                     return "folie", "1. Folie zeigen"
                 return "folie", f"nächste Folie (jetzt {seite}{' von ' + str(anzahl) if anzahl else ''})"
@@ -1323,7 +1416,11 @@ class Ablauf:
             return "kein\nAblauf"
         art, text = self.cue_plan()
         if art == "folie":
-            seite = self._sb_seite(self.songbeamer.zustand()) if self.songbeamer is not None else None
+            z = self.songbeamer.zustand() if self.songbeamer is not None else None
+            nf = self._naechste_folie(self.punkte[self.aktuell], z) if z else None
+            if nf is not None and not nf.get("ende"):
+                return f"▶ {nf['teil']}" + (f"\n{nf['k']}/{nf['n']}" if nf["n"] > 1 else "")
+            seite = self._sb_seite(z) if z else None
             return f"Folie\n▶ {seite + 1}" if seite else "1. Folie"
         if art == "medium_aus":
             woerter = {"bild": "Bild", "praesentation": "PPT", "video": "Video"}
@@ -1409,15 +1506,25 @@ class Ablauf:
             log.info("ABLAUF: vor dem Lied stand in SongBeamer etwas anderes - %s", text)
             self._lied_fertig = None
             self._begonnen_bei = self.aktuell
+            self._soll_pos = self._soll_fuer = None
             sb.senden("LoadItem", soll)
             self._gezaehlt = (Path(soll).name.lower(), 1)
             sb.senden("Presenter_NextPage")  # SongBeamer arbeitet die Befehle der Reihe nach ab
         elif art == "folie":
             z = sb.zustand()
             seite = self._sb_seite(z) or 0
-            self._gezaehlt = (z["datei"].lower(), seite + 1)
+            nf = self._naechste_folie(self.punkte[self.aktuell], z)
             self._begonnen_bei = self.aktuell
-            sb.senden("Presenter_NextPage")
+            if nf is not None and nf["pos"] is not None and nf["seite"]:
+                self._soll_pos, self._soll_fuer = nf["pos"], (self.aktuell, z["datei"].lower())
+                self._gezaehlt = (z["datei"].lower(), nf["seite"])
+                if nf["sprung"]:
+                    sb.senden("Presenter_SetPage", str(nf["seite"]))
+                else:
+                    sb.senden("Presenter_NextPage")
+            else:
+                self._gezaehlt = (z["datei"].lower(), seite + 1)
+                sb.senden("Presenter_NextPage")
         elif art == "ende":
             self._abgeblendet = None  # vor dem Senden: SongBeamers Rueckmeldung "Schwarz" soll nicht nochmal weiterschalten
             self.songbeamer.senden("Presenter_Black")
@@ -1432,6 +1539,8 @@ class Ablauf:
         H am Liedende = Text weg (der naechste Weiter-Druck macht Schwarz); B nach H = Punkt
         zu Ende, der naechste kommt dran - wie mit dem Weiter-Knopf."""
         with self.lock:
+            if aktion == "Presenter_SetPage" and param.isdigit():
+                self._seite_gemeldet(int(param))
             if not self.songbeamer_koppeln() or self.aktuell is None or not self.punkte:
                 return
             p = self.punkte[self.aktuell]
@@ -1451,6 +1560,84 @@ class Ablauf:
                 log.info("ABLAUF: in SongBeamer erst H, dann B gedrueckt - naechster Punkt")
                 self.weiter()
                 self._geaendert()
+
+    def _folge_befehl(self, aktion: str, i: int, wert: str) -> None:
+        """Strophenfolge eines Punkts eintippen (leer = automatisch) oder Aufnahme starten."""
+        import sbplan
+        import strophen as st
+        p = self.punkte[i]
+        s = self._strophen(p)
+        if s is None:
+            self._melden("Kein Lied (.sng) an diesem Punkt", fehler=True)
+            return
+        if aktion == "ablauf_folge_aufnehmen":
+            self._aufnahme = {"i": i, "namen": []}
+            self._melden("Aufnahme läuft: jetzt in SongBeamer das Lied durchklicken, dann „fertig“")
+            return
+        if not wert.strip():
+            p.pop("folge", None)
+            self._melden("Strophenfolge wieder automatisch")
+        else:
+            namen, unbekannt = st.lesen(wert, sbplan.sng_info(s["pfad"]))
+            if unbekannt:
+                self._melden("Unbekannt: " + ", ".join(unbekannt) + " – Teile: " + st.text(st.teilnamen(sbplan.sng_info(s["pfad"]))),
+                             fehler=True)
+                return
+            if not namen:
+                return
+            p["folge"] = namen
+            self._melden(f"Strophenfolge: {st.text(namen)}")
+        if self.aktuell == i:
+            self._soll_pos = self._soll_fuer = None
+        self._liste_speichern()
+
+    def _folge_anzeige(self, p: dict, i: int) -> dict | None:
+        """Fuer das Dock: Strophenfolge eines Liedpunkts (unter Sperre)."""
+        if not (p["titel"] or p.get("sb")):
+            return None
+        s = self._strophen(p)
+        if s is None:
+            return None
+        import strophen as st
+        teil = None
+        if i == self.aktuell and self.songbeamer is not None:
+            z = self.songbeamer.zustand()
+            if s["abweichend"] and self._soll_fuer == (i, z["datei"].lower()) and self._soll_pos is not None:
+                teil = s["soll_teil"][self._soll_pos]
+            elif not s["abweichend"] and self._ist_lied_des_punkts(p, z["datei"]) and not z["schwarz"]:
+                seite = self._sb_seite(z)
+                if seite and seite <= len(s["sb_folge"]):
+                    n = s["sb_folge"][seite - 1][0]
+                    teil = s["namen"].index(n) if n in s["namen"] else None
+        a = self._aufnahme
+        return {"teile": [st.kurz(n) for n in s["namen"]], "namen": s["namen"], "quelle": s["quelle"],
+                "jetzt": teil, "abweichend": s["abweichend"], "songbeamer": s["sb_text"],
+                "nicht_da": s["nicht_da"], "fehlt": s["fehlt"],
+                "aufnahme": [st.kurz(n) for n in a["namen"]] if a and a["i"] == i else None}
+
+    def _seite_gemeldet(self, seite: int) -> None:
+        """SongBeamer zeigt Seite x (auch von Hand geblaettert, unter Sperre): Aufnahme der Folge
+        fortschreiben und die Stelle in den gewaehlten Strophen nachziehen."""
+        if self.aktuell is None or not self.punkte or self.songbeamer is None:
+            return
+        p = self.punkte[self.aktuell]
+        datei = self.songbeamer.zustand()["datei"].lower()
+        if not self._ist_lied_des_punkts(p, datei):
+            return
+        s = self._strophen(p)
+        if s is None or not 0 < seite <= len(s["sb_folge"]):
+            return
+        folie = s["sb_folge"][seite - 1]
+        a = self._aufnahme
+        if a is not None and a["i"] == self.aktuell and (not a["namen"] or a["namen"][-1] != folie[0]):
+            a["namen"].append(folie[0])  # neuer Teil (Folien innerhalb eines Teils zaehlen einmal)
+            self._geaendert(speichern=False)
+        if s["abweichend"]:
+            treffer = [j for j, f in enumerate(s["soll"]) if f == folie]
+            if treffer:
+                pos = self._soll_pos if self._soll_fuer == (self.aktuell, datei) else -1
+                self._soll_pos = next((j for j in treffer if j >= (pos or 0)), treffer[0])
+                self._soll_fuer = (self.aktuell, datei)
 
     def leer_erkannt(self) -> None:
         """Leerfolie/Schwarz (Hauptfaden). War vorher die letzte Folie des Lieds zu sehen, das
@@ -1480,6 +1667,16 @@ class Ablauf:
         with self.lock:
             if aktion == "ablauf_laden":
                 self.laden(str(b.get("datei", "")))
+                return
+            if aktion == "ablauf_text_laden":  # gescannter (und im Dock geprüfter) Ablauf
+                zeilen = [z.strip() for z in str(b.get("text", "")).splitlines() if z.strip()][:300]
+                if len(zeilen) < 2:
+                    self._melden("Zu wenig Text – erste Zeile Überschrift, darunter die Punkte", fehler=True)
+                    return
+                name = "Scan " + datetime.datetime.now().strftime("%Y-%m-%d %H-%M") + ".txt"
+                self._aus_zeilen(name, [z[:200] for z in zeilen])
+                self._liste_speichern()  # steht danach unter „Gespeicherte Listen“ im Laden-Menü
+                log.info("ABLAUF: gescannter Ablauf geladen (%d Zeilen)", len(zeilen))
                 return
             if aktion == "ablauf_automatik":
                 self.automatik = bool(b.get("wert"))
@@ -1541,6 +1738,22 @@ class Ablauf:
                 self._pruefung_um = 0.0
             elif aktion == "ablauf_cue":
                 self._melden("Cue: " + self.cue())
+            elif aktion == "ablauf_folge_fertig":
+                a, self._aufnahme = self._aufnahme, None
+                if a and a["namen"] and 0 <= a["i"] < len(self.punkte):
+                    import strophen as st
+                    self.punkte[a["i"]]["folge"] = list(a["namen"])
+                    self._liste_speichern()
+                    self._melden(f"Folge aufgenommen: {st.text(a['namen'])}")
+                    log.info("ABLAUF: Folge aufgenommen fuer '%s': %s", self.punkte[a["i"]]["text"], a["namen"])
+                elif a:
+                    self._melden("Nichts aufgenommen – in SongBeamer wurde nicht geblättert", fehler=True)
+            elif aktion in ("ablauf_lernen_aus", "ablauf_lernen_wieder"):
+                self.lernen.abschalten(str(b.get("schluessel", "")), wieder=aktion == "ablauf_lernen_wieder")
+            elif aktion == "ablauf_lernen_an":
+                self.lernen.schalter(bool(b.get("wert")))
+            elif aktion == "ablauf_folge_abbrechen":
+                self._aufnahme = None
             elif aktion == "ablauf_auf_anfang":  # z. B. nach dem Ausprobieren; schaltet keine Kamera
                 for p in self.punkte:
                     p["erledigt"] = False
@@ -1551,6 +1764,10 @@ class Ablauf:
                 log.info("ABLAUF: auf Anfang gesetzt")
             else:
                 i = b.get("index")
+                if aktion in ("ablauf_folge", "ablauf_folge_aufnehmen") and isinstance(i, int) and 0 <= i < len(self.punkte):
+                    self._folge_befehl(aktion, i, str(b.get("wert", "")))
+                    self._geaendert()
+                    return
                 if not isinstance(i, int) or not 0 <= i < len(self.punkte):
                     return
                 p = self.punkte[i]
@@ -1584,7 +1801,10 @@ class Ablauf:
                         p["erledigt"] = bool(b.get("wert"))
                 elif aktion == "ablauf_kategorie" and (b.get("wert") in self.kategorie_namen() or b.get("wert") == ""):
                     p["kategorie"] = b["wert"]
+                    p["kategorie_hand"] = True  # zaehlt fuer den Lernmodus
+                    p.pop("kategorie_gelernt", None)
                     self._liste_speichern()
+                    self.lernen.neu_lesen()  # Liste im Reiter Kategorien gleich aktuell
                 elif aktion == "ablauf_mikro" and self.mikros is not None:
                     # Mikro am Punkt: wert "an" / "aus" = hinzufuegen, "" = entfernen (x)
                     name, wert = str(b.get("name", "")), str(b.get("wert", ""))
@@ -1639,6 +1859,7 @@ class Ablauf:
         log.info("ABLAUF: Punkt geloescht: %s", p["text"])
         if self.aktuell is not None:
             if i == self.aktuell:
+                self._video_laeuft = False  # nichts schalten, nur vergessen
                 self.aktuell, self._medium, self._abgeblendet = None, None, None
             elif i < self.aktuell:
                 self.aktuell -= 1
@@ -1847,12 +2068,13 @@ class Ablauf:
         q = self.punkte[n] if n is not None and n < len(self.punkte) else None
         naechste = q["kategorie"] if q else None
         eigen, naechste_eigen = (p.get("mikros") if p else None), (q.get("mikros") if q else None)
-        fuer = (self.aktuell, p["text"] if p else None, p["kategorie"] if p else None, naechste,
-                json.dumps(eigen), json.dumps(naechste_eigen))
+        kategorie, text = (p["kategorie"] if p else None), (p["text"] if p else "")
+        if self._video_laeuft:  # Video: fest die Mikros von "Film" (z. B. PC-Ton)
+            kategorie, eigen, text = "film", None, "Video: " + text
+        fuer = (self.aktuell, text, kategorie, naechste, json.dumps(eigen), json.dumps(naechste_eigen))
         if fuer != self._mikros_fuer:
             self._mikros_fuer = fuer
-            self.mikros.punkt(p["kategorie"] if p else None, p["text"] if p else "", naechste,
-                              eigen=eigen, naechste_eigen=naechste_eigen)
+            self.mikros.punkt(kategorie, text, naechste, eigen=eigen, naechste_eigen=naechste_eigen)
 
     def _mikro_namen_nachziehen(self, b: dict) -> None:
         """Kanal im Dock umbenannt oder geloescht: eigene Mikro-Listen der Punkte anpassen."""
@@ -1895,8 +2117,9 @@ class Ablauf:
                               if p.get("sb") else None),
                        "medien": [{"name": Path(m["datei"]).name, "typ": typ_von(m["datei"]),
                                    "vorschlag": bool(m.get("vorschlag")), "pfad": m["datei"]}
-                                  for m in p.get("medien", [])]}
-                      for p in self.punkte]
+                                  for m in p.get("medien", [])],
+                       "folge": self._folge_anzeige(p, i)}
+                      for i, p in enumerate(self.punkte)]
             return {
                 "nr": self.nr, "version": self.version, "datei": self.datei,
                 "ueberschrift": self.ueberschrift, "startzeit": self.startzeit, "datum": self.datum,
@@ -1906,6 +2129,7 @@ class Ablauf:
                 "automatik": self.automatik, "aktuell": self.aktuell, "punkte": punkte,
                 "kategorien": [dict(k, stichworte=self.stichworte.get(k["key"], []),
                                     fest=k["key"] in KATEGORIEN_FEST) for k in self.kategorien],
+                "gelernt": self.lernen.schnappschuss(),
                 "standard_kameras": dict(self.standard_kameras),
                 "kameras": list(self.kameras), "live": self.live, "verbunden": self.verbunden,
                 "liedbibliothek": self._abgleich is not None,
@@ -1963,7 +2187,9 @@ class Ablauf:
                  "startzeit_von_hand": self._startzeit_von_hand,
                  "geloescht": sorted(self._geloescht), "hinweise_quittiert": sorted(self._quittiert_global),
                  "punkte": [{"text": p["text"], "kategorie": p["kategorie"], "kamera": p["kamera"],
-                             "mikros": p.get("mikros"),
+                             "mikros": p.get("mikros"), "folge": p.get("folge"),
+                             "kategorie_hand": bool(p.get("kategorie_hand")),
+                             "kategorie_gelernt": bool(p.get("kategorie_gelernt")),
                              "medien": p.get("medien", []), "anfang": bool(p.get("anfang")),
                              "eigen": bool(p.get("eigen")),
                              "quittiert": list(p.get("quittiert") or [])}
@@ -2031,8 +2257,14 @@ class Ablauf:
         for p, g in paare:
             if g.get("quittiert"):
                 p["quittiert"] = [str(w) for w in g["quittiert"]]
-            neu = {"kategorie": g.get("kategorie", p["kategorie"]), "kamera": g.get("kamera", p["kamera"]),
+            if g.get("kategorie_hand"):
+                p["kategorie_hand"] = True
+                p.pop("kategorie_gelernt", None)
+            # vom Lernmodus gesetzt (nicht von Hand): gilt das, was jetzt gelernt bzw. erkannt ist
+            kat = p["kategorie"] if g.get("kategorie_gelernt") and not g.get("kategorie_hand") else g.get("kategorie", p["kategorie"])
+            neu = {"kategorie": kat, "kamera": g.get("kamera", p["kamera"]),
                    "mikros": _mikro_listen(g.get("mikros")),
+                   "folge": [str(x) for x in g["folge"]] if isinstance(g.get("folge"), list) and g["folge"] else None,
                    "medien": [{"datei": str(m["datei"]), "vorschlag": bool(m.get("vorschlag"))}
                               for m in g.get("medien", []) if isinstance(m, dict) and m.get("datei")]}
             if any(neu[k] != p.get(k) for k in neu):

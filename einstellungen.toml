@@ -115,7 +115,11 @@ aktiv = true
 # mitlesen = true
 # Diese Arten zeigt der Liedfilter, obwohl sie kein Lied sind - aber nur, solange die
 # Texterkennung darin kein geschuetztes Lied findet. Moeglich: bild, praesentation, video, sonstiges
-kein_lied_zeigen = ["bild", "praesentation"]
+kein_lied_zeigen = ["bild", "praesentation", "video"]
+# Video abspielen/stoppen (SongBeamer "Praesentation starten"/Stop). Nur aendern, wenn diese
+# Befehle am Rechner nicht wirken; moeglich waeren auch "Video_Play" / "Video_Stop".
+# video_start = "Presenter_VideoPlay"
+# video_stop = "Presenter_VideoStop"
 # SongBeamer meldet nur, wenn der Liedfilter bei SongBeamers Start schon mithoert. Darum startet
 # der Autostart songbeamer_starten.py: wartet auf den Liedfilter (hoechstens start_warten_s
 # Sekunden) und startet dann SongBeamer. Anderer Installationsort: in einstellungen.lokal.toml.

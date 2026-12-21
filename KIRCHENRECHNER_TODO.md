@@ -199,6 +199,24 @@ Kirchenrechner 21.12.2026: Pull, Pakete (segno) und Plugin 1.1 erledigt, alle Te
   QR scannen, PIN, Weiter drücken. Ist der Rechner per Kabel im Netz und das Handy im
   Gäste-WLAN, geht es oft nicht (Geräte-Isolation).
 
+## 6b. Video (am Kirchenrechner gebaut, Commit 5339592; Laptop-Ergänzungen 21.12.2026)
+- Ergänzt vom Laptop: Befehle umstellbar (`[songbeamer] video_start`/`video_stop`, falls
+  `Presenter_VideoPlay` nicht wirkt: `"Video_Play"`/`"Video_Stop"` probieren), der Liedfilter gibt
+  `video` frei (`kein_lied_zeigen`; steht in `einstellungen.lokal.toml` ein eigenes ohne `video`,
+  ergänzen), Protokollzeilen „SongBeamer meldet: …Video…“.
+- **Mikros beim Film:** im Reiter Kategorien Karte „🎬 Film (Video läuft)“ einstellen (PC-Ton an …).
+
+## 6c. Strophen, Lernen, Scan (gebaut 21.12.2026 auf dem Laptop; `test_strophen.py`, `test_lernen.py`, `test_scan.py`)
+- **Strophen springen** mit `Presenter_SetPage` (Seite x). Ungeprüft mit echtem SongBeamer:
+  1. Nimmt SongBeamer `SetPage` als Befehl an?
+  2. Zählen die Seiten so, wie `sbplan.folien_folge` annimmt (Strophenfolge aus dem Plan,
+     erste Liedfolie = Seite 1)? Prüfen mit einem Lied wie „EG 1, 1 und 3“ im Ablauf.
+- **Aufnehmen (⏺):** braucht SongBeamers Seitenmeldungen (Knopf „Netzwerk“ an).
+- **Lernen:** zählt erst ab jetzt sicher (`kategorie_hand` in den Listen); ältere Listen zählen,
+  wo die Kategorie von der Stichwort-Erkennung abweicht. Reiter Kategorien → „Gelernt“ ansehen.
+- **Scan:** am Handy mit einem echten gedruckten Ablauf ausprobieren (iPhone: HEIC wird im
+  Browser zu JPEG). Mit synthetischem Testbild: 7 von 7 Zeilen richtig.
+
 ## 7. Kategorien verfeinern (Wunsch vom 21.12.2026)
 - **Austeilung → Szene „Abendmahl“, immer.** Nicht das ganze Abendmahl (Einsetzungsworte usw.),
   nur die Austeilung. Heute schon so: Steht „Austeilung“ im Punkt, geht er auf die Szene

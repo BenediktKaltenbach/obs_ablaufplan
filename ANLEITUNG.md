@@ -287,6 +287,21 @@ gerade dran ist, darunter die nächsten.
     Bild aus** (Schwarz, Taste „Bild aus (B)“). Der Punkt läuft weiter, z. B. die Begrüßung,
     und SongBeamer öffnet schon das nächste Lied. Erst der Druck danach bringt den nächsten
     Punkt. B direkt in SongBeamer wirkt genauso.
+  - **Video:** siehe unten („Video an einem Punkt“). Videos zeigt der Liedfilter wie Bilder (`kein_lied_zeigen`), außer er erkennt darin ein
+    gesperrtes Lied.
+  - **Mikros beim Video:** im Reiter Kategorien die Zeile **🎬 Film (Video)**, z. B. PC-Ton an,
+    Kanzel aus. Gilt, solange das Video läuft; danach wieder die Mikros des Punkts.
+- **Strophen:** Unter jedem Lied steht die Folge als kleine Kästchen, z. B. `1 R 3 R`; der
+  laufende Teil ist blau. Die Weiter-Taste (Dock und Stream Deck) nennt den nächsten Teil
+  („▶ Vers 2“, „▶ Refrain“).
+  - Steht im Ablauf „EG 1, 1–3“, zeigt Weiter genau diese Strophen, mit dem Refrain des Lieds
+    dazwischen (wie in der Liedatei), und springt in SongBeamer passend (Hinweis „springt zu Seite …“).
+    Ohne Strophenangabe gilt die Folge aus SongBeamer.
+  - **✎** ändert die Folge: z. B. `1 R 2 R 4`, `1-3`, `Vers 1, Refrain, Bridge` (R = Refrain,
+    B = Bridge). **↺** = wieder automatisch.
+  - **⏺** (nur am laufenden Lied) nimmt die Folge auf: drücken, das Lied in SongBeamer
+    durchklicken, dann **fertig**. Braucht den Knopf „Netzwerk“ in SongBeamer.
+  - Durchgestrichen: Teil steht in SongBeamers Strophenfolge nicht drin und wird übersprungen.
   - Steht im Ablauf „Bild“, „Foto“, „PowerPoint“, „Präsentation“ oder „Video“, sucht der
     Liedfilter im SongBeamer-Ordner und im Ablauf-Ordner nach einer passenden Datei. Den Ordner
     „Hintergrund“ lässt er dabei aus. Einen Fund zeigt er als **Vorschlag** an. Geöffnet wird
@@ -305,6 +320,14 @@ gerade dran ist, darunter die nächsten.
   - **Kameras von Hand:** Der Ablauf schaltet keine Kamera.
 - **×** ganz rechts an einem Punkt (zweimal klicken) nimmt ihn aus der Liste. Die Ablauf-Datei
   bleibt unverändert. **+ Bild** hängt ein Bild, eine PowerPoint oder ein Video an.
+- **Gelernte Kategorien:** Wurde ein Punkt (z. B. „Musik zur Austeilung“) in mindestens zwei
+  Abläufen von Hand gleich eingeordnet, bekommt er diese Kategorie beim Laden von selbst. Im
+  Ablauf steht dazu kein Hinweis; die Liste steht im Reiter **Kategorien** unter „Gelernt“, jede
+  Regel mit × abschaltbar, dazu der Schalter „anwenden“. Von Hand Gewähltes geht immer vor.
+- **Plan fotografieren** (Reiter Laden, auch am Handy): Foto des gedruckten Ablaufs → Windows-
+  Texterkennung → Text prüfen und korrigieren → **Als Ablauf laden**. Erste Zeile = Überschrift mit
+  Datum und Uhrzeit. Tabellen (Uhrzeit – Punkt – Person) bleiben je Zeile zusammen. Handschrift
+  wird kaum erkannt. Der Scan steht danach unter „Gespeicherte Listen“.
 - **Liste speichern:** Gelöschte Punkte, geänderte Kameras/Kategorien und angehängte Bilder
   merkt sich das Dock je Ablauf-Datei (bei jeder Änderung von selbst, oder mit
   **💾 Liste speichern**). Wird dieselbe Datei wieder geladen – auch nach Änderungen an der
@@ -329,7 +352,9 @@ gerade dran ist, darunter die nächsten.
     (wie „Präsentation starten“), OBS geht auf die Szene **Film** (`[ablauf] film_szene`).
     Der nächste Druck (**Video Stop ■**) stoppt es, macht Schwarz und schaltet zurück zur Kamera
     des Punkts; der Punkt läuft weiter. Wird das Video in SongBeamer gestoppt, geht OBS ebenfalls
-    zurück. Ein Punktwechsel mitten im Video stoppt es auch.
+    zurück. Ein Punktwechsel mitten im Video stoppt es auch. Wirken die Befehle nicht, in
+    `einstellungen.lokal.toml` unter `[songbeamer]` `video_start = "Video_Play"` und
+    `video_stop = "Video_Stop"` probieren.
   - **OK, ausblenden** neben einer Warnung klickt sie weg, z. B. bei einem Instrumentalstück,
     das bewusst nicht in SongBeamer steht. Das wird für diese Ablauf-Datei gemerkt.
     **„… ausgeblendete wieder zeigen“** holt alle zurück.

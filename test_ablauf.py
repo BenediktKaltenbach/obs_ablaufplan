@@ -560,7 +560,7 @@ def main() -> None:
         a.befehl({"aktion": "ablauf_weiter", "nr": a.nr})
         a.befehl({"aktion": "ablauf_weiter", "nr": a.nr})
         pruefe(a.aktuell == pl_i and len(sb.gesendet) == 2, "Predigt, dann Predigtlied: nicht noch einmal geladen")
-        pruefe(a.cue_plan()[0] == "folie" and a.cue_taste_text() == "1. Folie", "Weiter zeigt dann die 1. Folie")
+        pruefe(a.cue_plan()[0] == "folie" and a.cue_taste_text().split("\n")[0] in ("▶ Vers 1", "1. Folie"), f"Weiter zeigt dann die 1. Folie ({a.cue_taste_text()!r})")
         a.songbeamer = sb = FalscherSongBeamer("Abkuendigungen.jpg")
         a.befehl({"aktion": "ablauf_jetzt", "index": pr_i, "nr": a.nr})
         pruefe(sb.gesendet == [], "SongBeamer zeigt gerade etwas (kein Schwarz): nichts vorbereitet")

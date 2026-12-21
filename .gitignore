@@ -53,3 +53,6 @@ Thumbs.db
 desktop.ini
 ~$*
 .claude/settings.local.json
+
+# Lernmodus: abgeschaltete Regeln (die Regeln selbst kommen aus ablauf_listen/)
+gelernt.json

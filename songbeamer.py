@@ -83,6 +83,10 @@ class SongBeamer:
     def __init__(self, einstellungen: dict | None = None):
         e = einstellungen or {}
         self.mitlesen = bool(e.get("mitlesen", True))
+        # Video abspielen/stoppen (in SongBeamer: "Praesentation starten" / Stop). Die Namen
+        # stehen so in SongBeamer.exe; falls am Kirchenrechner ein anderer wirkt, hier umstellen.
+        self.video_start = str(e.get("video_start", "Presenter_VideoPlay"))
+        self.video_stop = str(e.get("video_stop", "Presenter_VideoStop"))
         self.lock = threading.Lock()
         self.verbunden = False      # Mailslot angelegt
         self.datei = ""             # zuletzt geladener Eintrag
@@ -131,6 +135,9 @@ class SongBeamer:
             elif aktion in ("Presenter_Black", "Presenter_Logo", "Presenter_BGOnly"):
                 self.schwarz = True  # kein Text zu sehen
                 self.hintergrund = aktion == "Presenter_BGOnly"  # H: nur Hintergrund, B: schwarz
+            elif "video" in aktion.lower() or "presentation" in aktion.lower():
+                # noch ungeprueft, was SongBeamer beim Video meldet: ins Protokoll
+                log.info("SongBeamer meldet: %s %s", aktion, param)
         for f in list(self.beobachter):
             try:
                 f(aktion, param)

@@ -73,6 +73,10 @@ class Texterkennung:
 
     def erkenne_roh(self, bild: Image.Image) -> str:
         """OCR ohne Vorverarbeitung."""
+        return "\n".join(zeile.text for zeile in self.erkenne_ergebnis(bild).lines)
+
+    def erkenne_ergebnis(self, bild: Image.Image):
+        """OCR ohne Vorverarbeitung, volles Ergebnis (Zeilen mit Woertern und Lage)."""
         rgba = bild.convert("RGBA")
         r, g, b, a = rgba.split()
         schreiber = DataWriter()
@@ -80,8 +84,7 @@ class Texterkennung:
         bitmap = SoftwareBitmap.create_copy_from_buffer(
             schreiber.detach_buffer(), BitmapPixelFormat.BGRA8,
             rgba.width, rgba.height, BitmapAlphaMode.PREMULTIPLIED)
-        ergebnis = self._loop.run_until_complete(self._erkenne(bitmap))
-        return "\n".join(zeile.text for zeile in ergebnis.lines)
+        return self._loop.run_until_complete(self._erkenne(bitmap))
 
     def lesarten(self, bild: Image.Image) -> Iterator[tuple[str, str]]:
         """Liefert (lesart, text) nacheinander - erst rechnen, wenn gebraucht."""

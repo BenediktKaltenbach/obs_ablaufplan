@@ -482,6 +482,32 @@ def main() -> None:
         pruefe(m4.kategorien.get("predigt", {}).get("an") == ["Kanzel"], "Zuordnung je Kategorie über das Dock")
         p.server.shutdown()
 
+        print("18) Film: feste Mikros, solange ein Video läuft (z. B. PC-Ton)")
+        m5 = Mikros(Path(tmp) / "pult5.json", FalschesPult(), ab.MIKRO_KATEGORIEN)
+        for n in ("Kanzel", "PC-Ton"):
+            m5.befehl({"aktion": "mikro_kanal_neu", "name": n})
+        m5.befehl({"aktion": "mikro_zuordnung", "kategorie": "film", "name": "PC-Ton", "wert": "an"})
+        m5.befehl({"aktion": "mikro_zuordnung", "kategorie": "film", "name": "Kanzel", "wert": "aus"})
+        m5.befehl({"aktion": "mikro_zuordnung", "kategorie": "pult", "name": "Kanzel", "wert": "an"})
+        pruefe(m5.kategorien["film"] == {"an": ["PC-Ton"], "aus": ["Kanzel"]}, "„Film“ im Dock einstellbar")
+        a5 = ab.Ablauf(Path(tmp), Path(tmp) / "stand5.json", {})
+        a5.mikros = m5
+        a5.punkte = [{"text": "Begrüßung mit Video", "kategorie": "pult", "kamera": "", "erledigt": False,
+                      "titel": [], "medien": []}]
+        a5.aktuell = 0
+        with a5.lock:
+            a5._mikros_melden()
+        pruefe(m5.soll() == {"Kanzel": True}, f"vorher: Mikros des Punkts {m5.soll()}")
+        with a5.lock:
+            a5._video_laeuft = True
+            a5._mikros_melden()
+        pruefe(m5.soll() == {"PC-Ton": True, "Kanzel": False}, f"Video läuft: PC-Ton an, Kanzel aus {m5.soll()}")
+        with a5.lock:
+            a5._video_laeuft = False
+            a5._mikros_melden()
+        pruefe(m5.soll() == {"Kanzel": True}, "Video zu Ende: wieder die Mikros des Punkts")
+        m5.schliessen()
+
     print()
     print("Alles in Ordnung" if not fehler else f"{fehler} FEHLER")
     sys.exit(1 if fehler else 0)
