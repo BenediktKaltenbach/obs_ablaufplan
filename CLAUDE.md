@@ -4,6 +4,9 @@ Diese Datei kommt mit dem Paket vom Laptop. Wer hier eine Claude-Code-Sitzung im
 Ordner `liedfilter` öffnet, hat damit den Stand der Arbeit vom Laptop. Antworten auf Deutsch.
 
 ## Worum es geht
+- **Name (Nutzer, 21.12.2026): „Regie-Plugin“** für das Ganze (Liedfilter + Ablauf-Dock + Mikros +
+  Stream Deck). „Liedfilter“ heißt nur noch der Teil, der Liedtexte filtert. Ordner `C:\Liedfilter`,
+  Dateinamen, `de.liedfilter`, Header `X-Liedfilter` und Dock-Titel bleiben (Kompatibilität).
 - Die Gemeinde streamt Gottesdienste mit OBS auf YouTube. SongBeamer liefert die Liedtexte als
   OBS-Quelle (NDI oder Fensteraufnahme, z. B. „Liedtexte“).
 - Die Lizenz deckt das Streamen geschützter Liedtexte nicht. Der Liedfilter liest per Windows-OCR

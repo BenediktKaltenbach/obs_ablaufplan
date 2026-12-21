@@ -2,7 +2,7 @@
 //
 // Spricht nur mit dem Liedfilter auf diesem Rechner (http://127.0.0.1:8765) - wie das Ablauf-Dock.
 // Die Weiter-Taste zeigt laufend, was der naechste Druck tut ("Folie ▶ 3", "Text weg (H)",
-// "Schwarz + weiter", naechster Punkt ...). Laeuft der Liedfilter nicht, steht "Liedfilter aus".
+// "Schwarz + weiter", naechster Punkt ...). Laeuft der Liedfilter nicht, steht "Regie aus".
 // Die Schalter-Tasten (Automatik SongBeamer / Kameras / Mikros) zeigen an oder aus (gruen/grau)
 // und schalten beim Druck um - wie die Schalter oben im Ablauf-Dock.
 //
@@ -41,7 +41,7 @@ function senden(nachricht) {
 }
 
 function titelFuer(aktion) {
-  if (!stand) return "Liedfilter\naus";
+  if (!stand) return "Regie\naus";
   if (stand.laedt) return "lädt …";
   if (aktion === "de.liedfilter.weiter") return stand.cue_taste || "Weiter";
   if (aktion === "de.liedfilter.zurueck") return "◀\nZurück";

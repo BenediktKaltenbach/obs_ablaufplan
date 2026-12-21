@@ -112,18 +112,18 @@ def main() -> int:
         return 1
     if e.get("netzwerk_einschalten", True):
         melden(netzwerk_einschalten(Path(os.environ["APPDATA"]) / "SongBeamer" / "SBConfig.sfs4"))
-    melden(f"warte bis zu {warten:.0f} s auf den Liedfilter (OBS) ...")
+    melden(f"warte bis zu {warten:.0f} s auf das Regie-Plugin (OBS) ...")
     start = time.monotonic()
     while not liedfilter_hoert_mit():
         if time.monotonic() - start > warten:
-            melden("Liedfilter nicht da - starte SongBeamer trotzdem")
+            melden("Regie-Plugin nicht da - starte SongBeamer trotzdem")
             break
         if songbeamer_laeuft():
             melden("SongBeamer wurde inzwischen von Hand gestartet - nichts zu tun")
             return 0
         time.sleep(1)
     else:
-        melden(f"Liedfilter hört mit (nach {time.monotonic() - start:.0f} s)")
+        melden(f"Regie-Plugin hört mit (nach {time.monotonic() - start:.0f} s)")
         time.sleep(1)
     subprocess.Popen([str(programm), *sys.argv[1:]], cwd=programm.parent, close_fds=True,
                      creationflags=subprocess.DETACHED_PROCESS)

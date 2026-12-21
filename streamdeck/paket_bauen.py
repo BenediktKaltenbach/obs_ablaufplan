@@ -1,4 +1,4 @@
-"""Stream-Deck-Plugin "Liedfilter" bauen: Bilder zeichnen und das Installationspaket
+"""Stream-Deck-Plugin "Regie-Plugin" bauen: Bilder zeichnen und das Installationspaket
 de.liedfilter.streamDeckPlugin packen (Doppelklick darauf installiert es in der
 Stream-Deck-Software).
 

@@ -1,4 +1,9 @@
-# Liedfilter – Liedtexte im Stream nur für erlaubte Lieder
+# Regie-Plugin – Anleitung
+
+Das Regie-Plugin besteht aus dem **Liedfilter** (Liedtexte im Stream nur für erlaubte Lieder),
+dem **Ablauf-Dock** und den Stream-Deck-Tasten. Ordner und Dateien heißen weiter `liedfilter`.
+
+## Liedfilter
 
 Liest mit, was SongBeamer gerade projiziert (Texterkennung auf der OBS-Quelle),
 vergleicht es mit der Liedbibliothek und blendet die Liedtext-Quelle in OBS nur

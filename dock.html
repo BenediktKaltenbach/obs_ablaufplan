@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<title>Liedfilter</title>
+<title>Regie-Plugin</title>
 <!-- Startseite fuer die OBS-Docks. Wartet, bis der Liedfilter laeuft, und wechselt
      dann zum Bedienfeld (dock.html), zum Ablauf (dock.html?seite=ablauf) bzw. zu den
      Ablauf-Einstellungen (dock.html?seite=einstellungen). Noetig,
@@ -15,7 +15,7 @@
 </style>
 </head>
 <body>
-<p><b id="titel">Liedfilter startet …</b></p>
+<p><b id="titel">Regie-Plugin startet …</b></p>
 <p id="mehr" hidden>Läuft er nicht? Er startet mit OBS über
   <b>Werkzeuge → Skripte → liedfilter_obs.lua</b>.
   Solange er nicht läuft, schaltet niemand die Liedtexte.</p>
@@ -23,7 +23,7 @@
 const ADRESSE = "http://localhost:8765/";
 const SEITEN = { ablauf: "ablauf", einstellungen: "ablauf?ansicht=einstellungen" };
 const SEITE = SEITEN[new URLSearchParams(location.search).get("seite")] || "";
-if (SEITE) document.getElementById("titel").textContent = "Ablauf wartet auf den Liedfilter …";
+if (SEITE) document.getElementById("titel").textContent = "Ablauf wartet auf das Regie-Plugin …";
 let versuche = 0;
 async function pruefen() {
   try {

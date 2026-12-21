@@ -24,8 +24,8 @@ local function ordner()
 end
 
 function script_description()
-    return "<b>Liedfilter</b><br>Startet den Liedfilter mit OBS und beendet ihn mit OBS.<br>" ..
-           "Die Bedienfelder <b>Liedfilter</b> und <b>Ablauf</b> richten sich beim Beenden von OBS " ..
+    return "<b>Regie-Plugin</b><br>Startet Liedfilter, Ablauf und Mikro-Steuerung mit OBS und beendet sie mit OBS.<br>" ..
+           "Die Docks <b>Liedfilter</b>, <b>Ablauf</b> und <b>Ablauf-Einstellungen</b> richten sich beim Beenden von OBS " ..
            "selbst als Docks ein und erscheinen ab dem n&auml;chsten Start (Ansicht &rarr; Docks).<br>" ..
            "Hotkeys: Einstellungen &rarr; Hotkeys &rarr; <b>Ablauf: Weiter</b> / <b>Ablauf: Zur&uuml;ck</b> / " ..
            "<b>Ablauf: Punkt &uuml;berspringen</b>."
@@ -59,14 +59,14 @@ function script_load(settings)
     local python = o .. ".venv\\Scripts\\pythonw.exe"
     local f = io.open(python, "r")
     if f == nil then
-        obs.script_log(obs.LOG_WARNING, "Liedfilter: " .. python .. " nicht gefunden - siehe ANLEITUNG.md")
+        obs.script_log(obs.LOG_WARNING, "Regie-Plugin: " .. python .. " nicht gefunden - siehe ANLEITUNG.md")
         return
     end
     f:close()
     -- Laeuft schon einer (Skript neu geladen), wartet der neue, bis der alte beendet ist.
     -- start "" /B: im Hintergrund, OBS wartet nicht darauf
     os.execute('start "" /B "' .. python .. '" "' .. o .. 'liedfilter.py" --mit-obs')
-    obs.script_log(obs.LOG_INFO, "Liedfilter gestartet (Protokoll: " .. o .. "liedfilter.log)")
+    obs.script_log(obs.LOG_INFO, "Regie-Plugin gestartet (Protokoll: " .. o .. "liedfilter.log)")
 end
 
 function script_save(settings)

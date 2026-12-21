@@ -243,7 +243,7 @@ const WEBSOCKET_HILFE = `<span style="display:block;font-weight:400;font-size:12
 function zeichnen(s) {
   const z = $("zustand");
   if (s.laedt) {
-    z.className = "zustand aus"; $("zustand-text").textContent = "Liedfilter lädt die Bibliothek …";
+    z.className = "zustand aus"; $("zustand-text").textContent = "Regie-Plugin lädt die Liedbibliothek …";
     $("zustand-rechts").textContent = ""; return;
   }
   stand = s;
@@ -332,7 +332,7 @@ async function holen() {
   } catch {
     const z = $("zustand");
     z.className = "zustand getrennt";
-    $("zustand-text").textContent = "Liedfilter läuft nicht";
+    $("zustand-text").textContent = "Regie-Plugin läuft nicht";
     $("zustand-rechts").textContent = "";
   }
 }

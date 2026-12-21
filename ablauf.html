@@ -460,7 +460,7 @@ function mikroBereich(s) {
 }
 
 function zeichnen(s) {
-  if (s.laedt) { $("inhalt").innerHTML = `<div class="leer">Liedfilter startet …</div>`; return; }
+  if (s.laedt) { $("inhalt").innerHTML = `<div class="leer">Regie-Plugin startet …</div>`; return; }
   stand = s;
   let h = "";
 
@@ -480,7 +480,7 @@ function zeichnen(s) {
         <span class="bahn"><span class="knopf"></span></span>Kameras
         <span class="zustandtext">${s.kameras_auto ? "automatisch" : "von Hand"}</span></button>
       ${s.mikros ? `<button id="b-mikros" class="schalter" role="switch" aria-checked="${s.mikros.automatisch}"
-        title="Automatisch: Kommt ein Punkt dran, schaltet der Liedfilter am Pult die Mikros seiner Kategorie (aus mit Verzögerung). Von Hand: nur Warnungen, wenn ein Mikro anders steht.">
+        title="Automatisch: Kommt ein Punkt dran, schaltet das Regie-Plugin am Pult die Mikros seiner Kategorie (aus mit Verzögerung). Von Hand: nur Warnungen, wenn ein Mikro anders steht.">
         <span class="bahn"><span class="knopf"></span></span>Mikros
         <span class="zustandtext">${s.mikros.automatisch ? "automatisch" : "von Hand"}</span>${s.mikros.verbunden ? "" : " <span class='marke rot'>Pult?</span>"}</button>` : ""}
       ${s.aktuell !== null || s.punkte.some(p => p.erledigt)
@@ -806,7 +806,7 @@ async function holen() {
     }
     nachOben(s);
   } catch {
-    $("inhalt").innerHTML = `<div class="hinweis rot">Liedfilter läuft nicht – das Ablauf-Dock braucht ihn.</div>`;
+    $("inhalt").innerHTML = `<div class="hinweis rot">Regie-Plugin läuft nicht – das Ablauf-Dock braucht es (startet mit OBS).</div>`;
     gezeichnet = "";
     warWeg = true;
   }

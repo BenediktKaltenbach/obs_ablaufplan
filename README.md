@@ -1,7 +1,8 @@
-# Liedfilter
+# Regie-Plugin
 
-Liedtexte im Gottesdienst-Stream nur für erlaubte Lieder – dazu ein Ablauf-Dock für OBS
-und Tasten fürs Stream Deck.
+Die Gottesdienst-Regie für OBS: der **Liedfilter** (Liedtexte im Stream nur für erlaubte
+Lieder), das **Ablauf-Dock** (Kameras, SongBeamer, Mikros, Stream) und Tasten fürs Stream Deck.
+Ordner, Dateien und Kennungen heißen aus Kompatibilitätsgründen weiter `liedfilter`.
 
 Die Bedienung im Gottesdienst steht in [ANLEITUNG.md](ANLEITUNG.md).
 

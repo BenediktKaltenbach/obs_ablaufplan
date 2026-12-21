@@ -28,7 +28,7 @@ $l.TargetPath = 'C:\Liedfilter\.venv\Scripts\pythonw.exe'
 $l.Arguments = '"C:\Liedfilter\songbeamer_starten.py"'
 $l.WorkingDirectory = 'C:\Liedfilter'
 $l.IconLocation = 'C:\Program Files (x86)\SongBeamer\SongBeamer.exe,0'
-$l.Description = 'SongBeamer erst starten, wenn OBS und Liedfilter laufen'
+$l.Description = 'SongBeamer erst starten, wenn OBS und das Regie-Plugin laufen'
 $l.Save()
 
 $neu = $shell.CreateShortcut($lnk)

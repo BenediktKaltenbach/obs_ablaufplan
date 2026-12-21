@@ -4,7 +4,7 @@ rem Einfach doppelklicken. Kann beliebig oft wiederholt werden.
 setlocal
 chcp 65001 >nul
 cd /d "%~dp0"
-title Liedfilter einrichten
+title Regie-Plugin einrichten
 
 set "PY="
 py -3 -c "import sys; sys.exit(0 if sys.version_info >= (3, 11) else 1)" >nul 2>&1 && set "PY=py -3"

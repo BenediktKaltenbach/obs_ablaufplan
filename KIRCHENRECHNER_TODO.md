@@ -183,7 +183,7 @@ In der Kirche fertig machen (der Reihe nach):
 Kirchenrechner 21.12.2026: Pull, Pakete (segno) und Plugin 1.1 erledigt, alle Tests grün.
 - ~~**Pakete:**~~ erledigt. `einrichten.cmd` nochmal ausführen (neu: `segno` für die QR-Codes). Ohne das zeigt
   der Reiter „Handy“ nur die Adresse als Text.
-- **Stream Deck:** ~~Plugin 1.1 neu bauen und installieren~~ (installiert 21.12.2026) (Doppelklick auf das Paket):
+- **Stream Deck:** ~~Plugin 1.1 neu bauen und installieren~~ (installiert 21.12.2026; 1.2 mit Namen „Regie-Plugin“ ebenfalls) (Doppelklick auf das Paket):
   `.venv\Scripts\python.exe streamdeck\paket_bauen.py`, dann
   `streamdeck\de.liedfilter.streamDeckPlugin` öffnen. Neu: Schalter-Tasten „Automatik:
   SongBeamer / Kameras / Mikros“ (grün an, grau aus). Am echten Stream Deck prüfen: Zustand

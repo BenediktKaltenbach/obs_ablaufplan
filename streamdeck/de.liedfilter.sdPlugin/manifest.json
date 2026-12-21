@@ -1,10 +1,10 @@
 {
-  "Name": "Liedfilter",
+  "Name": "Regie-Plugin",
   "UUID": "de.liedfilter",
-  "Version": "1.1.0.0",
-  "Author": "Liedfilter",
-  "Description": "Ablauf-Dock des Liedfilters: eine Taste für alles (nächste Folie, Liedende, nächster Punkt) und Schalter für die Automatik von SongBeamer, Kameras und Mikros – mit Anzeige, ob an oder aus.",
-  "Category": "Liedfilter",
+  "Version": "1.2.0.0",
+  "Author": "Regie-Plugin",
+  "Description": "Ablauf-Dock des Regie-Plugins: eine Taste für alles (nächste Folie, Liedende, nächster Punkt) und Schalter für die Automatik von SongBeamer, Kameras und Mikros – mit Anzeige, ob an oder aus.",
+  "Category": "Regie-Plugin",
   "CategoryIcon": "imgs/kategorie",
   "Icon": "imgs/plugin",
   "CodePath": "plugin.js",
@@ -124,7 +124,7 @@
     {
       "UUID": "de.liedfilter.schalter.mikros",
       "Name": "Automatik: Mikros",
-      "Tooltip": "Wie der Schalter „Mikros“ im Ablauf-Dock: automatisch = der Liedfilter schaltet die Mikros am Pult. Die Taste zeigt, ob automatisch oder von Hand.",
+      "Tooltip": "Wie der Schalter „Mikros“ im Ablauf-Dock: automatisch = das Regie-Plugin schaltet die Mikros am Pult. Die Taste zeigt, ob automatisch oder von Hand.",
       "Icon": "imgs/aktion_schalter",
       "Controllers": [
         "Keypad"
