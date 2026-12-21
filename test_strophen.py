@@ -59,8 +59,11 @@ def main() -> int:
     pruefe(st.text(["Vers 1", "Refrain", "Bridge", "Vers 12"]) == "1 R B 12", "Kurzform")
     pruefe(st.mit_refrain(info, ["Vers 1", "Refrain", "Vers 2", "Vers 3"]) == ["Vers 1", "Refrain", "Vers 2", "Refrain", "Vers 3", "Refrain"],
            "ein Refrain, mehrere Strophen: Refrain zwischen den Strophen")
-    pruefe(st.mit_refrain(info, ["Refrain", "Vers 1", "Vers 2"], vorn_weg=True) == ["Vers 1", "Refrain", "Vers 2", "Refrain"],
-           "Datei ohne Folge: Refrain oben in der Datei nicht doppelt am Anfang")
+    pruefe(st.mit_refrain(info, ["Refrain", "Vers 1", "Vers 2"]) == ["Refrain", "Vers 1", "Refrain", "Vers 2", "Refrain"],
+           "Refrain vor der ersten Strophe: Lied beginnt mit dem Refrain")
+    vorn = {"teile": [("Refrain", 1), ("Vers 1", 1), ("Vers 2", 1), ("Vers 3", 1)], "vers_order_datei": None}
+    pruefe(st.aus_strophen(vorn, [1, 3]) == (["Refrain", "Vers 1", "Refrain", "Vers 3", "Refrain"], []),
+           "Strophen 1 und 3, Refrain am Anfang: R 1 R 3 R")
     zwei = {"teile": [("Vers 1", 1), ("Refrain 1", 1), ("Vers 2", 1), ("Refrain 2", 1)], "vers_order_datei": None}
     pruefe(st.mit_refrain(zwei, ["Vers 1", "Refrain 1", "Vers 2", "Refrain 2"]) == ["Vers 1", "Refrain 1", "Vers 2", "Refrain 2"],
            "zwei verschiedene Refrains: bleibt wie es ist")

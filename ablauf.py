@@ -1021,8 +1021,8 @@ class Ablauf:
                 quelle = "ablauf"
         if not namen:
             # SongBeamers Folge - nur ein Refrain, aber mehrere Strophen: Refrain nach jeder Strophe
-            namen = st.mit_refrain(info, sb_namen, vorn_weg=not info.get("vers_order_datei")
-                                   and sb.get("vers_order") is None)
+            # (steht er vor der ersten Strophe, beginnt das Lied mit ihm)
+            namen = st.mit_refrain(info, sb_namen)
             quelle = "songbeamer" if namen == sb_namen else "refrain"
         soll, soll_teil = [], []
         anzahl = {n: z for n, z in reversed(info["teile"])}

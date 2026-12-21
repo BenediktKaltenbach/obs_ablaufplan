@@ -73,18 +73,16 @@ def _name_zu(info: dict, wunsch: str) -> str | None:
         or next((n for n in teilnamen(info) if not n and sbplan.teil_norm(logisch(info, n) or "anfang") == norm), None)
 
 
-def mit_refrain(info: dict, namen: list[str], vorn_weg: bool = False) -> list[str]:
+def mit_refrain(info: dict, namen: list[str]) -> list[str]:
     """Nur EIN Refrain im Lied, mehrere Strophen, der Refrain steht aber hoechstens einmal in
-    der Folge: nach jeder Strophe kommt der Refrain (V1 R V2 V3 -> V1 R V2 R V3 R).
-    vorn_weg: ein Refrain vor der ersten Strophe faellt weg (Datei ohne Folge: steht dort nur,
-    weil er in der Datei oben steht)."""
+    der Folge: nach jeder Strophe kommt der Refrain (V1 R V2 V3 -> V1 R V2 R V3 R). Steht er
+    vor der ersten Strophe, bleibt er dort: das Lied beginnt mit dem Refrain (R V1 R V2 R)."""
     refrains = list(dict.fromkeys(n for n in teilnamen(info) if _ist_refrain(n)))
     verse = [n for n in namen if vers_nr(info, n) is not None]
     if len(refrains) != 1 or len(verse) < 2 or sum(1 for n in namen if _ist_refrain(n)) > 1:
         return namen
     r = refrains[0]
-    erste = next(i for i, n in enumerate(namen) if vers_nr(info, n) is not None)
-    erg = [n for i, n in enumerate(namen) if not (vorn_weg and i < erste and n == r)]
+    erg = list(namen)
     aus: list[str] = []
     for i, n in enumerate(erg):
         aus.append(n)
@@ -98,7 +96,8 @@ def aus_strophen(info: dict, strophen: list[int]) -> tuple[list[str], list[int]]
 
     Das Muster des Lieds bleibt: Was in der Standardfolge (#VerseOrder, sonst Datei) nach
     einer Strophe kommt (Refrain, Bridge), kommt mit. Steht der Refrain nur einmal in der
-    Datei und es gibt keine #VerseOrder, folgt er jeder gewaehlten Strophe."""
+    Folge, folgt er jeder gewaehlten Strophe; steht er vor der ersten Strophe, kommt er auch
+    am Anfang (das Lied beginnt mit dem Refrain)."""
     namen = teilnamen(info)
     standard = [n for n in (info.get("vers_order_datei") or []) if _name_zu(info, n)] or namen
     standard = [_name_zu(info, n) or n for n in standard]
@@ -114,8 +113,7 @@ def aus_strophen(info: dict, strophen: list[int]) -> tuple[list[str], list[int]]
     refrains = list(dict.fromkeys(n for n in namen if _ist_refrain(n)))
     nur_einmal = len(refrains) == 1 and sum(1 for n in standard if _ist_refrain(n)) <= 1
     if nur_einmal:  # Refrain nur einmal in der Folge: nach jeder gewaehlten Strophe
-        if not info.get("vers_order_datei"):
-            vorn = [n for n in vorn if not _ist_refrain(n)]  # steht nur oben in der Datei
+        # Steht der Refrain vor der ersten Strophe, beginnt das Lied mit ihm (bleibt in "vorn")
         bloecke = {v: [b[0]] + [x for x in b[1:] if not _ist_refrain(x)] + [refrains[0]] for v, b in bloecke.items()}
     erg, fehlt = list(vorn), []
     for s in strophen:
