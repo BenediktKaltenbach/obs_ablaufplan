@@ -4294,7 +4294,6 @@ Ev.Gesangsbuch/Zwei Ufer eine Quelle.sng;Zwei Ufer, eine Quelle;;;Trunk, Roger, 
 Ev.Gesangsbuch/Zwischen Jericho und Jerusalem.sng;Zwischen Jericho und Jerusalem;;;Gustav Bosse Verlag, Regensburg;;;nein;Rechteinhaber genannt: 'Gustav Bosse Verlag, Regensburg' (kann auch nur die Melodie betreffen);;
 Ev.Gesangsbuch/Íffne meine Augen.sng;Öffne meine Augen;;;Gottschick, Friedemann, Lüneburg;;;nein;Rechteinhaber genannt: 'Gottschick, Friedemann, Lüneburg' (kann auch nur die Melodie betreffen);;
 Everlasting God.sng;Everlasting God;(Brenton Brown and Ken Riley);;;;;nein;Text: Brenton Brown *1973 [Wikidata Q2516744], Ken Riley †2025 [Wikidata Q6388373];;
-Ewigkeit-Streaming_PC.sng;Ewigkeit-Streaming_PC;;;;;;pruefen;keine Angaben zum Textdichter gefunden;;
 Ewigkeit.sng;Ewigkeit;;;;;;pruefen;keine Angaben zum Textdichter gefunden;;
 Feiern & Loben/007 - Laudate omnes gentes.sng;Laudate omnes gentes;;;;;;pruefen;keine Angaben zum Textdichter gefunden;;
 Feiern & Loben/011 - Unser Vater, in dem Himmel.sng;Unser Vater, in dem Himmel;Per-Olof Karlsson;Per-Olof Karlsson;© Hänssler Verlag, Holzgerlingen;;;nein;"Text: Per-Olof Karlsson, Peter Strauch *1943 [Wikidata Q1382116]; Melodie: Per-Olof Karlsson (fuer die Einblendung nicht entscheidend)";;
@@ -5753,7 +5752,7 @@ Neue Gemeindelieder/075 - Vater, mach' uns eins.sng;Vater, mach' uns eins;;;;;;n
 Neue Gemeindelieder/078 - Friede mit euch, Friede mit euch!.sng;Friede mit euch, Friede mit euch!;;;;;;pruefen;keine Angaben zum Textdichter gefunden;;
 Neue Gemeindelieder/079 - O Heiliger Geist, komm' zu uns.sng;O Heiliger Geist, komm' zu uns;Hartmut Stiegler;Hartmut Stiegler;1990 Musikverlag Klaus Gerth, Asslar;;;nein;"Copyright 1990; Melodie: Hartmut Stiegler (fuer die Einblendung nicht entscheidend)";;
 Neue Gemeindelieder/080 - Herr, wir bitten Komm' und segne uns.sng;Herr, wir bitten: Komm' und segne uns;;;;;;nein;"Lied in Wikidata: 'Herr, wir bitten: Komm und segne uns' (Q105505758); Text: Peter Strauch *1943 [Wikidata Q1382116]";;
-Neue Gemeindelieder/081 - Herr, das Licht Deiner Liebe leuchtet auf.sng;Herr, das Licht Deiner Liebe;;;;;;nein;"wie Feiert Jesus II/045 - Herr das Licht Deiner Liebe .sng (gleicher Text): Copyright 1988; Melodie: Graham Kendrick (fuer die Einblendung nicht entscheidend)";;
+Neue Gemeindelieder/081 - Herr, das Licht Deiner Liebe leuchtet auf.sng;Herr, das Licht Deiner Liebe;;;;;;pruefen;keine Angaben zum Textdichter gefunden;;
 Neue Gemeindelieder/082 - Wie gro¯ ist Deine G³te, Herr!.sng;Wie groß ist Deine Güte, Herr!;;;;;;pruefen;keine Angaben zum Textdichter gefunden;;
 Neue Gemeindelieder/084 - Jesus, ich will geh'n, sende mich.sng;Jesus, ich will geh'n, sende mich;;;;;;pruefen;keine Angaben zum Textdichter gefunden;;
 Neue Gemeindelieder/088 - Es ist niemand zu gro¯.sng;Es ist niemand zu groß;;;;;;nein;"wie Alles jubelt alles lacht/Es ist niemand zu gross.sng (gleicher Text): Text: Manfred Siebald *1948 [Wikidata Q897166]; Melodie: Manfred Siebald (fuer die Einblendung nicht entscheidend)";;
@@ -6520,6 +6519,7 @@ ProChrist/Jesus zu dir.sng;Jesus zu dir;Manfred Siebald;Johannes Nitsch;;;;nein;
 ProChrist/ProChrist Gebet.sng;ProChrist Gebet;;;;;;pruefen;keine Angaben zum Textdichter gefunden;;
 Ps 146.sng;Ps 146;;;;;;pruefen;keine Angaben zum Textdichter gefunden;;
 Ps 23.sng;Ps 23;;;;;;pruefen;keine Angaben zum Textdichter gefunden;;
+Ps 24 mit Antiphon.sng;Ps 24 mit Antiphon;;;;;;pruefen;keine Angaben zum Textdichter gefunden;;
 Ps 27 mit Kehrvers EG 713.sng;Ps 27 mit Kehrvers EG 713;;;;;;pruefen;keine Angaben zum Textdichter gefunden;;
 ps 31 20-25.sng;ps 31 20-25;;;;;;pruefen;keine Angaben zum Textdichter gefunden;;
 Ps 34.sng;Ps 34;;;;;;pruefen;keine Angaben zum Textdichter gefunden;;
@@ -7198,6 +7198,7 @@ Songs/Ev.Gesangsbuch/Morgenglanz der Ewigkeit.sng;Morgenglanz der Ewigkeit;Chris
 Songs/Ev.Gesangsbuch/Morgenlicht leuchtet.sng;Morgenlicht leuchtet;;;Strube Verlag, München;;;nein;"Lied in Wikidata: 'Morning Has Broken' (Q1948304, EG 455); Text: Eleanor Farjeon †1965 [Wikidata Q258669]";;
 Songs/Ev.Gesangsbuch/Nun bitten wir den Heiligen Geist.sng;Nun bitten wir den Heiligen Geist;;;;;;pruefen;Lied in Wikidata: 'Nun bitten wir den Heiligen Geist' (Q2005040, EG 124, F&L 281, EG 124), Textdichter dort unbekannt/anonym - Uebersetzung/Bearbeitung pruefen;;
 Songs/Ev.Gesangsbuch/Nun danket alle Gott.sng;Nun danket alle Gott;;;;;;ja;"Lied in Wikidata: 'Nun danket alle Gott' (Q2005051, EG 321, F&L 51, EG 321); Text: Martin Rinckart †1649 [Wikidata Q78323]";;
+Songs/Ev.Gesangsbuch/Nun jauchzet all ihr Frommen.sng;Nun jauchzet, all ihr Frommen;;;;;;ja;"Lied in Wikidata: 'Nun jauchzet, all ihr Frommen' (Q2005036, EG 9, F&L 181, EG 9); Text: Michael Schirmer †1673 [Wikidata Q77479]";;
 Songs/Ev.Gesangsbuch/Nun jauchzt dem Herren alle Welt.sng;Nun jauchzt dem Herren, alle Welt;;;;;;pruefen;Lied in Wikidata: 'Nun jauchzt dem Herren, alle Welt' (Q55627123, EG 288, F&L 49, EG 288), Textdichter dort unbekannt/anonym - Uebersetzung/Bearbeitung pruefen;;
 Songs/Ev.Gesangsbuch/Nun lob mein Seel den Herren.sng;Nun lob, mein Seel, den Herren;;;;;;ja;"Lied in Wikidata: 'Nun lob, mein Seel, den Herren' (Q17012749, EG 289); Text: Johann Gramann †1541 [Wikidata Q68275]";;
 Songs/Ev.Gesangsbuch/Nun saget Dank und lobt den Herren.sng;Nun saget Dank und lobt den Herren;;;;;;pruefen;keine Angaben zum Textdichter gefunden;;
@@ -7257,6 +7258,7 @@ Songs/Feiern & Loben/082 - Bist zu uns wie ein Vater.sng;Unser Vater;Christoph Z
 Songs/Feiern & Loben/098 - Kopf und Herz sind wie ein Beet.sng;Kopf und Herz sind wie ein Beet;;;;;;pruefen;keine Angaben zum Textdichter gefunden;;
 Songs/Feiern & Loben/100 - Dein Wort ist ein Licht.sng;Dein Wort ist ein Licht;;;;;;pruefen;keine Angaben zum Textdichter gefunden;;
 Songs/Feiern & Loben/165 - Herr, wir bitten  Komm und segne uns.sng;Herr, wir bitten  Komm und segne uns;Peter Strauch;Peter Strauch;© Hänssler-Verlag;;;nein;"Lied in Wikidata: 'Herr, wir bitten: Komm und segne uns' (Q105505758); Text: Peter Strauch *1943 [Wikidata Q1382116]; Melodie: Peter Strauch (fuer die Einblendung nicht entscheidend)";;
+Songs/Feiern & Loben/182 - Wie soll ich Dich empfangen.sng;Wie soll ich Dich empfangen;;;;;;ja;"Lied in Wikidata: 'Wie soll ich dich empfangen' (Q2568149, EG 11, F&L 182, EG 11); Text: Paul Gerhardt †1676 [Wikidata Q76331]";;
 Songs/Feiern & Loben/187 - Tochter Zion.sng;Tochter Zion;Friedrich Heinrich Ranke;Georg Friedrich Händel;Public Domain;;;ja;"Lied in Wikidata: 'Tochter Zion, freue dich' (Q42887781, EG 13, F&L 187, EG 13); Text: Friedrich Heinrich Ranke †1876 [Wikidata Q1459614]; laut Angabe gemeinfrei; Melodie: Georg Friedrich Händel (fuer die Einblendung nicht entscheidend)";;
 Songs/Feiern & Loben/217 - In der Nacht von Bethlehem.sng;In der Nacht von Bethlehem;;;;;;pruefen;keine Angaben zum Textdichter gefunden;;
 Songs/Feiern & Loben/286 - Wir warten Dein, o Gottes Sohn.sng;Wir warten Dein, o Gottes Sohn;;;;;;pruefen;keine Angaben zum Textdichter gefunden;;
@@ -7274,6 +7276,7 @@ Songs/Feiert Jesus I/241 - Er ist der Erl÷ser - There is a redeemer.sng;There i
 Songs/Feiert Jesus II/125 - Wasser des Lebens.sng;Wasser des Lebens;Lothar Kosse;Lothar Kosse;Praize Republic, Köln;;;nein;"Text: Lothar Kosse *1959 [Wikidata Q1870880]; Melodie: Lothar Kosse (fuer die Einblendung nicht entscheidend)";;
 Songs/Feiert Jesus II/148 - Herr ich komme zu Dir.sng;Herr, ich komme zu Dir;Albert Frey;Albert Frey;1992 Hänssler-Verlag, Holzgerlinge;;;nein;"Copyright 1992; Melodie: Albert Frey (fuer die Einblendung nicht entscheidend)";;
 Songs/Feiert Jesus II/189 - Beten.sng;Beten;Christoph Zehendner;Manfred Staiger;Felsenfest Musikverlag, Wesel;;;nein;"Text: Christoph Zehendner *1961 [Wikidata Q1086134]; Melodie: Manfred Staiger (fuer die Einblendung nicht entscheidend)";;
+Songs/Feiert Jesus II/245 - Es wird nicht immer dunkel sein.sng;Es wird nicht immer dunkel sein;Manfred Siebald;"""God Rest Yu Merry, Gentlemen""";1998 Hänssler Verlag, Holzgerlingen;;;nein;"Copyright 1998; Melodie: ""God Rest Yu Merry, Gentlemen"" (fuer die Einblendung nicht entscheidend)";;
 Songs/Feiert Jesus III/011 - Jesus, Erl÷ser der Welt.sng;Jesus, Erlöser der Welt;Albert Frey;Albert Frey;2004 Gerth Medien Musikverlag, Asslar;;;nein;"Copyright 2004; Melodie: Albert Frey (fuer die Einblendung nicht entscheidend)";;
 Songs/Feiert Jesus III/065 - God of Wonders.sng;God of Wonders;Marc Byrd & Steve Hindalong;Marc Byrd & Steve Hindalong;2000 Storm Boy Music & New Spring Publishing & Meaux Mercy;;;nein;"Copyright 2000; Melodie: Marc Byrd & Steve Hindalong (fuer die Einblendung nicht entscheidend)";;
 Songs/Feiert Jesus III/083 - Jesus, Gottes Lamm (Du bist die Kraft).sng;Jesus, Gottes Lamm;Dennis Jernigan;Dennis Jernigan;1991 Shepherd's Heart Music;;;nein;"Copyright 1991; Melodie: Dennis Jernigan (fuer die Einblendung nicht entscheidend)";;
@@ -7307,6 +7310,7 @@ Songs/Lege deine Sorgen nieder.sng;Lege deine Sorgen nieder;;;;;;pruefen;keine A
 Songs/Liebe ist Leben NL176.sng;Liebe ist Leben;;;;;;pruefen;keine Angaben zum Textdichter gefunden;;
 Songs/Lighthouse2.sng;Lighthouse;;;;;;pruefen;keine Angaben zum Textdichter gefunden;;
 Songs/Macht die Tore auf1.sng;Macht die Tore auf;;;;;;pruefen;keine Angaben zum Textdichter gefunden;;
+Songs/Maria.sng;Maria;;;;;;pruefen;keine Angaben zum Textdichter gefunden;;
 Songs/Meer.sng;Meer;;;;;;pruefen;keine Angaben zum Textdichter gefunden;;
 Songs/Mein Gott ist größer.sng;Mein Gott ist größer;Markus Muntean;;2019 Glaubenszentrum Music;7133436;;nein;"Copyright 2019; CCLI 7133436 (im CCLI-Katalog, meist geschuetzt)";;
 Songs/Mit allem.sng;Mit allem;;;;;;pruefen;keine Angaben zum Textdichter gefunden;;
