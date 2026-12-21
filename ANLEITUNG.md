@@ -165,7 +165,8 @@ gerade dran ist, darunter die nächsten.
 - **Dock „Ablauf-Einstellungen“** (freiwillig): zeigt Laden, Standard je Kategorie und Mikros
   untereinander, alles gleichzeitig. Es wird einmal von selbst in OBS eingetragen; wer es nicht
   will, schließt es (Docks-Menü) oder entfernt es – dann kommt es nicht wieder. Wieder anlegen:
-  Docks → Benutzerdefinierte Browser-Docks, Adresse `http://localhost:8765/ablauf?ansicht=einstellungen`.
+  Docks → Benutzerdefinierte Browser-Docks, Name „Ablauf-Einstellungen“, Adresse
+  `file:///C:/Liedfilter/dock.html?seite=einstellungen` (wartet, bis der Liedfilter läuft).
 - **Handy-Bedienung** (Reiter „Handy“): einschalten, dann zeigt das Dock zwei QR-Codes – das
   WLAN (nachdem das WLAN-Passwort einmal gespeichert ist) und die Adresse des Ablaufs – und
   die PIN. Handy ins selbe WLAN, Code mit der Kamera scannen, PIN eingeben. Das Handy bleibt
@@ -324,8 +325,15 @@ gerade dran ist, darunter die nächsten.
     **„… ausgeblendete wieder zeigen“** holt alle zurück.
   - Bestimmte Folien direkt ansteuern ginge auch (SongBeamer-Befehl „SetPage“). Das ist nicht
     nötig, solange die Strophenfolge im SongBeamer-Ablaufplan stimmt.
-- **▶** an einem Punkt nimmt genau diesen dran, auch wenn sich die Reihenfolge spontan
-  ändert. Alles davor gilt dann als erledigt.
+- **▶** an einem Punkt – oder ein Klick auf eine freie Stelle des Punkts – nimmt genau diesen
+  dran, auch wenn sich die Reihenfolge spontan ändert. Alles davor gilt dann als erledigt.
+- **⠿ links am Punkt:** anfassen und ziehen, um die Reihenfolge zu ändern. Der laufende Punkt
+  bleibt dran.
+- **+ Punkt** (unter der Liste): neuen Punkt unten anhängen, Kategorie wird wie beim Einlesen
+  vorgeschlagen. Er ist mit „(neu)“ markiert und lässt sich danach verschieben.
+- Verschieben, neue und entfernte Punkte ändern die Ablauf-Datei nicht. Sie werden für diese
+  Datei gemerkt und beim nächsten Laden wieder angewandt. Kommt die Datei mit neuen Punkten
+  wieder, landen die hinter ihrem Vorgänger aus der Datei.
 - **⟲ Auf Anfang** (oben, zweimal klicken) macht alles wieder offen, z. B. nach dem
   Ausprobieren. Dabei wird keine Kamera geschaltet.
 - **Kategorie:** Lied/Instrumental, Liturgie, Pult, Predigt, Abendmahl oder Sonstiges. Sie wird nach

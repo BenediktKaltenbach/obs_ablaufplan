@@ -40,6 +40,15 @@
   .punkt { background: var(--karte); border-left: 4px solid var(--rand); border-radius: 0 5px 5px 0;
            padding: 6px 8px; margin-bottom: 4px; }
   .punkt .oben { display: flex; gap: 8px; align-items: flex-start; }
+  .punkt[data-i] { cursor: pointer; position: relative; }
+  .punkt[data-i]:hover { filter: brightness(1.12); }
+  .punkt .griff { cursor: grab; color: #9aa0ad; font-size: 17px; line-height: 16px; padding: 0 4px 0 0; user-select: none; }
+  .punkt .griff:hover { color: #fff; }
+  .punkt.zieht { opacity: .45; }
+  .punkt.ziel-oben { box-shadow: 0 -3px 0 0 #6aa9ff; }
+  .punkt.ziel-unten { box-shadow: 0 3px 0 0 #6aa9ff; }
+  .neu-punkt { display: flex; gap: 6px; margin-top: 8px; }
+  .neu-punkt input { flex: 1; }
   .punkt .text { flex: 1; word-break: break-word; }
   .punkt .unten { display: flex; gap: 6px; align-items: center; margin-top: 5px; flex-wrap: wrap; }
   .punkt.erledigt .text { color: var(--leise); text-decoration: line-through; }
@@ -279,8 +288,9 @@ function zeile(p, i) {
   const note = p.lied ? `<span class="note" title="Lied in der Bibliothek gefunden: der Ablauf springt hierher, wenn es erkannt wird">♪</span>` : "";
   const inVorschau = i === stand.naechster && p.kamera_wirkt && stand.vorschau === p.kamera_wirkt
     ? `<span class="marke gelb" title="Diese Kamera liegt schon in der OBS-Vorschau. Live geht sie mit Weiter.">Vorschau: ${esc(p.kamera_wirkt)}</span>` : "";
-  return `<div class="punkt k-${p.kategorie}${p.erledigt ? " erledigt" : ""}">
-    <div class="oben"><span class="text">${esc(p.text)}${p.anfang && stand.anfang_ab
+  return `<div class="punkt k-${p.kategorie}${p.erledigt ? " erledigt" : ""}" data-i="${i}"
+      title="Klicken: diesen Punkt jetzt dran nehmen (Kamera geht live)">
+    <div class="oben"><span class="griff" draggable="true" data-i="${i}" title="Ziehen, um den Punkt zu verschieben">⠿</span><span class="text">${esc(p.text)}${p.eigen ? ' <span class="leise" title="Im Dock angelegt, steht nicht in der Ablauf-Datei">(neu)</span>' : ""}${p.anfang && stand.anfang_ab
         ? ` <span class="leise" title="Kommt ${esc(stand.anfang_ab)} von selbst dran (Kameras oder SongBeamer automatisch), vorher mit Weiter.">· ab ${esc(stand.anfang_ab)}</span>` : ""} ${note} ${inVorschau}</span>
       <button class="klein" data-aktion="auswahl" data-i="${i}"
         title="Bild, PowerPoint oder Video anhängen: wird geöffnet, wenn der Punkt drankommt, und mit Weiter gezeigt">+ Bild</button>
@@ -304,6 +314,50 @@ function beginnText(s) {
   const dauer = rest >= 60 ? `${Math.floor(rest / 60)} h ${rest % 60} min` : `${rest} min`;
   return `<span class="marke">beginnt in ${dauer}</span>`;
 }
+
+// --- Punkte: neu anlegen, verschieben ---
+let neuPunkt = "", ziehtVon = null;
+function neuenPunktAnlegen() {
+  const t = ($("neu-punkt").value || "").trim();
+  if (!t) { $("neu-punkt").focus(); return; }
+  befehl({ aktion: "ablauf_punkt_neu", text: t });
+  neuPunkt = "";
+  $("neu-punkt").value = "";
+}
+document.addEventListener("dragstart", ev => {
+  const g = ev.target.closest && ev.target.closest(".griff");
+  if (!g) return;
+  ziehtVon = +g.dataset.i;
+  ev.dataTransfer.effectAllowed = "move";
+  ev.dataTransfer.setData("text/plain", String(ziehtVon));
+  g.closest(".punkt").classList.add("zieht");
+});
+const zielWeg = () => document.querySelectorAll(".ziel-oben, .ziel-unten").forEach(e => e.classList.remove("ziel-oben", "ziel-unten"));
+document.addEventListener("dragover", ev => {
+  if (ziehtVon === null) return;
+  const z = ev.target.closest && ev.target.closest(".punkt[data-i]");
+  if (!z) return;
+  ev.preventDefault();
+  zielWeg();
+  const r = z.getBoundingClientRect();
+  z.classList.add(ev.clientY < r.top + r.height / 2 ? "ziel-oben" : "ziel-unten");
+});
+document.addEventListener("drop", ev => {
+  if (ziehtVon === null) return;
+  const z = ev.target.closest && ev.target.closest(".punkt[data-i]");
+  ev.preventDefault();
+  if (z) {
+    const j = +z.dataset.i, r = z.getBoundingClientRect();
+    let nach = ev.clientY < r.top + r.height / 2 ? j : j + 1;
+    if (ziehtVon < nach) nach -= 1;
+    if (nach !== ziehtVon) befehl({ aktion: "ablauf_verschieben", index: ziehtVon, nach });
+  }
+});
+document.addEventListener("dragend", () => {
+  ziehtVon = null; zielWeg();
+  document.querySelectorAll(".zieht").forEach(e => e.classList.remove("zieht"));
+  gezeichnet = "";  // gleich neu zeichnen
+});
 
 // --- Mikrofone (Pult) ---
 let mkNeuName = "", mkNeuKanal = "";
@@ -464,7 +518,9 @@ function zeichnen(s) {
       <div class="leise">Weiter funktioniert trotzdem – das sind nur Hinweise. Wird alle 20 s neu geprüft. ${wiederZeigen}</div></details>`;
   else if (weggeklickt) abl += `<div class="leise" style="margin-top:6px">SongBeamer-Plan geprüft – ${wiederZeigen}</div>`;
   if (s.stream_start_um)
-    h += `<div class="hinweis" title="Startet OBS den Stream, startet auch die Aufnahme. Früher von Hand starten geht immer.">Stream startet automatisch um <b>${esc(s.stream_start_um)}</b> (${s.stream_start_vor_min} min vor Beginn)
+    h += `<div class="hinweis" title="Startet OBS den Stream, startet auch die Aufnahme. Früher von Hand starten geht immer.">${s.stream_start_faellig
+        ? `Stream sollte seit <b>${esc(s.stream_start_um)}</b> laufen – startet, sobald OBS verbunden ist`
+        : `Stream startet automatisch um <b>${esc(s.stream_start_um)}</b> (${s.stream_start_vor_min} min vor Beginn)`}
       <button class="klein" id="b-stream-start-aus">Heute nicht</button></div>`;
   else if (s.stream_start_aus)
     h += `<div class="leise" style="margin:4px 0">Automatischer Stream-Start heute aus <button class="klein" id="b-stream-start-an">Wieder an</button></div>`;
@@ -518,6 +574,8 @@ function zeichnen(s) {
     abl += `<h2>Als Nächstes</h2>` + (naechste.length ? naechste.map(i => zeile(P[i], i)).join("")
                                                     : `<div class="leer">nichts mehr offen</div>`);
     if (vorher.length) abl += `<h2>Noch offen von vorher</h2>` + vorher.map(i => zeile(P[i], i)).join("");
+    abl += `<div class="neu-punkt"><input type="text" id="neu-punkt" placeholder="Neuer Punkt, z. B. „Lied: EG 1“" value="${esc(neuPunkt)}">
+      <button class="klein" id="b-neu-punkt" title="Unten an die Liste anhängen. Die Ablauf-Datei bleibt unverändert, der Punkt wird für diese Datei gemerkt.">+ Punkt</button></div>`;
     if (erledigt.length)
       abl += `<details data-k="erledigt"${offenDetails.has("erledigt") ? " open" : ""}><summary>Erledigt (${erledigt.length})</summary>
             <div style="margin-top:6px">${erledigt.map(i => zeile(P[i], i)).join("")}</div></details>`;
@@ -601,7 +659,13 @@ document.addEventListener("change", ev => {
 });
 document.addEventListener("click", ev => {
   const el = ev.target.closest("button");
-  if (!el) return;
+  if (!el) {
+    // Klick auf den Hintergrund eines Punkts (nicht auf Auswahl, Eingabe, Griff, Bildauswahl): drannehmen
+    const pk = ev.target.closest(".punkt[data-i]");
+    if (pk && !ev.target.closest("select, input, textarea, label, a, summary, details, .griff, .auswahl, .medium"))
+      befehl({ aktion: "ablauf_jetzt", index: +pk.dataset.i });
+    return;
+  }
   if (el.dataset.reiter) {
     reiter = el.dataset.reiter;
     try { localStorage.setItem("ablauf-reiter", reiter); } catch {}
@@ -614,6 +678,7 @@ document.addEventListener("click", ev => {
   else if (el.id === "b-automatik") befehl({ aktion: "ablauf_automatik", wert: !stand.automatik });
   else if (el.id === "b-kameras") befehl({ aktion: "ablauf_kameras_auto", wert: !stand.kameras_auto });
   else if (el.id === "b-cue") befehl({ aktion: "ablauf_cue" });
+  else if (el.id === "b-neu-punkt") neuenPunktAnlegen();
   else if (el.id === "b-mikros") befehl({ aktion: "mikro_auto", wert: !stand.mikros.automatisch });
   else if (el.id === "b-handy") befehl({ aktion: "fern_an", wert: !stand.handy.aktiv });
   else if (el.id === "b-handy-pin") zweifach(el, "Alle abmelden?", () => befehl({ aktion: "fern_pin", neu: true }));
@@ -681,7 +746,11 @@ document.addEventListener("click", ev => {
   else if (["medium_waehlen", "medium_ok", "medium_weg"].includes(el.dataset.aktion))
     befehl({ aktion: "ablauf_" + el.dataset.aktion, index: +el.dataset.i, j: +(el.dataset.j || 0) });
 });
+document.addEventListener("keydown", ev => {
+  if (ev.target.id === "neu-punkt" && ev.key === "Enter") { ev.preventDefault(); neuenPunktAnlegen(); }
+});
 document.addEventListener("input", ev => {
+  if (ev.target.id === "neu-punkt") { neuPunkt = ev.target.value; return; }
   if (ev.target.id === "mk-neu-name") { mkNeuName = ev.target.value; return; }
   if (ev.target.id === "handy-pin") { handyPin = ev.target.value; return; }
   if (ev.target.id === "handy-wlan") { handyWlan = ev.target.value; return; }
@@ -722,13 +791,19 @@ async function holen() {
     // auch eine geaenderte Fassung dieses Docks gilt.
     if (warWeg) { location.reload(); return; }
     // Nicht neu zeichnen, solange eine Auswahl offen ist oder getippt wird
+    if (ziehtVon !== null) return;  // nicht neu zeichnen, solange ein Punkt gezogen wird
     const fokus = document.activeElement;
-    if (fokus && (fokus.tagName === "SELECT" || fokus.tagName === "INPUT" && ["time", "search", "text", "number", "password"].includes(fokus.type))) return;
+    // leeres Feld „Neuer Punkt“ (z. B. gerade angelegt): trotzdem neu zeichnen, Feld bleibt im Fokus
+    const neuFokus = !!fokus && fokus.id === "neu-punkt" && !fokus.value;
+    if (fokus && !neuFokus && (fokus.tagName === "SELECT" || fokus.tagName === "INPUT" && ["time", "search", "text", "number", "password"].includes(fokus.type))) return;
     const minute = new Date().getMinutes();
     if (s.verbunden || s.laedt) getrenntSeit = 0; else getrenntSeit = getrenntSeit || Date.now();
     s.lange_getrennt = !!getrenntSeit && Date.now() - getrenntSeit > 15000;
     const kennung = s.laedt ? "laedt" : `${s.version}|${minute}|${s.begonnen}|${!!s.meldung}|${JSON.stringify(s.songbeamer)}|${s.cue}|${s.verbunden}|${s.lange_getrennt}|${s.stream_ende_in}|${s.stream_start_um}|${s.stream_start_aus}|${JSON.stringify(s.sendung)}|${JSON.stringify(s.mikros)}|${s.einstellungen_dock}|${JSON.stringify(s.handy)}`;
-    if (kennung !== gezeichnet) { gezeichnet = kennung; zeichnen(s); }
+    if (kennung !== gezeichnet) {
+      gezeichnet = kennung; zeichnen(s);
+      if (neuFokus && $("neu-punkt")) $("neu-punkt").focus({ preventScroll: true });
+    }
     nachOben(s);
   } catch {
     $("inhalt").innerHTML = `<div class="hinweis rot">Liedfilter läuft nicht – das Ablauf-Dock braucht ihn.</div>`;

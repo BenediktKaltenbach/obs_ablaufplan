@@ -652,6 +652,29 @@ def main() -> None:
         k = next(q for q in a.punkte if q["text"] == kamera_text)
         pruefe(k["kamera"] == "Altar", "Kamera-Aenderung bleibt nach erneutem Laden")
         pruefe("gespeicherte Änderungen übernommen" in a.meldung["text"], "Meldung nennt die gespeicherten Aenderungen")
+        # neuer Punkt unten, verschieben, laufender Punkt bleibt
+        a.befehl({"aktion": "ablauf_punkt_neu", "text": "  Lied:   EG 1 Macht hoch die Tür  ", "nr": a.nr})
+        neu = a.punkte[-1]
+        pruefe(neu["text"] == "Lied: EG 1 Macht hoch die Tür" and neu.get("eigen") and neu["kategorie"] == "lied",
+               "neuer Punkt unten angehaengt, Kategorie erkannt")
+        a.befehl({"aktion": "ablauf_punkt_neu", "text": "   ", "nr": a.nr})
+        pruefe(a.punkte[-1] is neu, "leerer Text: kein Punkt")
+        a.befehl({"aktion": "ablauf_jetzt", "index": 3, "nr": a.nr})
+        laufend = a.punkte[3]["text"]
+        a.befehl({"aktion": "ablauf_verschieben", "index": len(a.punkte) - 1, "nach": 1, "nr": a.nr})
+        pruefe(a.punkte[1] is neu and a.punkte[a.aktuell]["text"] == laufend and a.aktuell == 4,
+               "neuen Punkt nach oben verschoben, laufender Punkt bleibt markiert")
+        zweiter = a.punkte[2]["text"]
+        a.befehl({"aktion": "ablauf_verschieben", "index": 2, "nach": 6, "nr": a.nr})
+        reihe = [q["text"] for q in a.punkte]
+        a.laden(a.datei)
+        pruefe([q["text"] for q in a.punkte] == reihe and a.punkte[1].get("eigen") and reihe[6] == zweiter,
+               "nach erneutem Laden: eigener Punkt und Reihenfolge bleiben")
+        pruefe("im Dock angelegt" in a.meldung["text"] and "Reihenfolge" in a.meldung["text"],
+               f"Meldung nennt neuen Punkt und Reihenfolge ({a.meldung['text'][-80:]})")
+        a.befehl({"aktion": "ablauf_punkt_loeschen", "index": 1, "nr": a.nr})
+        a.laden(a.datei)
+        pruefe(not any(q.get("eigen") for q in a.punkte), "eigener Punkt entfernt: bleibt weg")
         orgel = next(i for i, q in enumerate(a.punkte) if q["text"] == "Orgelnachspiel")
         with a.lock:  # was die Pruefung gegen den SongBeamer-Plan setzen wuerde
             a.punkte[orgel]["warnungen"] = ["fehlt im SongBeamer-Ablaufplan", "alte Rechtschreibung: daß"]

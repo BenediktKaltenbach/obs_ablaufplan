@@ -314,6 +314,15 @@ class Ablauf:
             self._geaendert(speichern=False)
         self.pruefung_anstossen()
 
+    def _punkt_neu(self, text: str, kategorie: str | None = None) -> dict:
+        """Im Dock angelegter Punkt (steht nicht in der Ablauf-Datei, wird je Datei gemerkt)."""
+        kat = kategorie if kategorie in KATEGORIE_NAMEN else kategorie_erkennen(text, self.stichworte)
+        titel = self._lieder_zu(text)
+        if not kat and titel:
+            kat = "lied"
+        return {"text": text, "kategorie": kat, "kamera": KAMERA_STANDARD, "erledigt": False,
+                "titel": titel, "medien": [], "eigen": True}
+
     def _lieder_zu(self, text: str) -> list[str]:
         """Liedtitel (normalisiert), die zu diesem Ablaufpunkt passen."""
         if self._abgleich is None:
@@ -1343,6 +1352,14 @@ class Ablauf:
                 for p in self.punkte:
                     p.pop("quittiert", None)
                 self._liste_speichern()
+            elif aktion == "ablauf_punkt_neu":  # unten anhaengen
+                text = " ".join(str(b.get("text", "")).split())[:200]
+                if not text:
+                    return
+                self.punkte.append(self._punkt_neu(text))
+                log.info("ABLAUF: Punkt im Dock angelegt: %s", text)
+                self._liste_speichern()
+                self._pruefung_um = 0.0
             elif aktion == "ablauf_cue":
                 self._melden("Cue: " + self.cue())
             elif aktion == "ablauf_auf_anfang":  # z. B. nach dem Ausprobieren; schaltet keine Kamera
@@ -1365,6 +1382,17 @@ class Ablauf:
                         p["quittiert"].append(w)
                         log.info("ABLAUF: Warnung bei '%s' weggeklickt: %s", p["text"], w)
                     self._liste_speichern()
+                elif aktion == "ablauf_verschieben":
+                    nach = b.get("nach")
+                    if not isinstance(nach, int) or not 0 <= nach < len(self.punkte) or nach == i:
+                        return
+                    laufend = self.punkte[self.aktuell] if self.aktuell is not None else None
+                    self.punkte.insert(nach, self.punkte.pop(i))
+                    if laufend is not None:
+                        self.aktuell = next(k for k, q in enumerate(self.punkte) if q is laufend)
+                    log.info("ABLAUF: '%s' verschoben auf Platz %d", p["text"], nach + 1)
+                    self._liste_speichern()
+                    self._pruefung_um = 0.0
                 elif aktion == "ablauf_punkt_loeschen":
                     self._punkt_loeschen(i)
                     self._liste_speichern()
@@ -1678,7 +1706,7 @@ class Ablauf:
                        "mikros": (self.mikros.zuordnung(p["kategorie"], p.get("mikros"))
                                   if self.mikros is not None else None),
                        "mikros_eigen": p.get("mikros") is not None,
-                       "anfang": bool(p.get("anfang")), "erledigt": p["erledigt"],
+                       "anfang": bool(p.get("anfang")), "erledigt": p["erledigt"], "eigen": bool(p.get("eigen")),
                        "lied": bool(p["titel"]) or bool(p.get("sb")),
                        "warnungen": self._offene_warnungen(p),
                        "warnungen_quittiert": len(p.get("warnungen") or []) - len(self._offene_warnungen(p)),
@@ -1714,6 +1742,7 @@ class Ablauf:
                                                      if g in self._quittiert_global)},
                 "stream_ende_in": self.stream_ende_in(), "sendung": dict(self.sendung),
                 "stream_start_um": self.stream_start_geplant(),
+                "stream_start_faellig": bool(self.stream_start_ab() and datetime.datetime.now() >= self.stream_start_ab()),
                 "stream_start_aus": bool(self._stream_start_aus_fuer) and self._stream_start_aus_fuer == self._stream_schluessel(),
                 "stream_start_vor_min": self.stream_start_vor_min,
                 "aufnahme_beenden": self.aufnahme_beenden,
@@ -1755,6 +1784,7 @@ class Ablauf:
                  "punkte": [{"text": p["text"], "kategorie": p["kategorie"], "kamera": p["kamera"],
                              "mikros": p.get("mikros"),
                              "medien": p.get("medien", []), "anfang": bool(p.get("anfang")),
+                             "eigen": bool(p.get("eigen")),
                              "quittiert": list(p.get("quittiert") or [])}
                             for p in self.punkte]}
         try:
@@ -1789,15 +1819,35 @@ class Ablauf:
             self.startzeit, self._startzeit_von_hand = d["startzeit"], True  # im Dock korrigiert
             self._startzeit_offen = True  # auch in die Anfangsszene eintragen
         vorher = len(self.punkte)
-        self.punkte = [p for p in self.punkte if p.get("anfang") or p["text"] not in self._geloescht]
-        frei = [g for g in d.get("punkte", []) if isinstance(g, dict)]
-        geaendert = 0
-        for p in self.punkte:
-            g = next((g for g in frei if g.get("text") == p["text"]
-                      and bool(g.get("anfang")) == bool(p.get("anfang"))), None)
-            if g is None:
+        datei_punkte = [p for p in self.punkte if p.get("anfang") or p["text"] not in self._geloescht]
+        geloescht = vorher - len(datei_punkte)
+        # Reihenfolge der gemerkten Liste; im Dock angelegte Punkte dazu; neue Punkte der Datei
+        # (seit dem Merken dazugekommen) hinter ihren Vorgaenger aus der Datei
+        ergebnis: list[dict] = []
+        paare: list[tuple[dict, dict]] = []
+        eigene = 0
+        for g in (g for g in d.get("punkte", []) if isinstance(g, dict)):
+            p = next((p for p in datei_punkte if not any(p is q for q in ergebnis)
+                      and p["text"] == g.get("text") and bool(p.get("anfang")) == bool(g.get("anfang"))), None)
+            if p is None:
+                if not (g.get("eigen") and str(g.get("text", "")).strip()):
+                    continue
+                p = self._punkt_neu(str(g["text"]), g.get("kategorie"))
+                eigene += 1
+            ergebnis.append(p)
+            paare.append((p, g))
+        for k, p in enumerate(datei_punkte):
+            if any(p is q for q in ergebnis):
                 continue
-            frei.remove(g)
+            vorg = next((datei_punkte[j] for j in range(k - 1, -1, -1)
+                         if any(datei_punkte[j] is q for q in ergebnis)), None)
+            pos = next(n for n, q in enumerate(ergebnis) if q is vorg) + 1 if vorg is not None else 0
+            ergebnis.insert(pos, p)
+        aus_datei = [q for q in ergebnis if not q.get("eigen")]
+        verschoben = any(a is not b for a, b in zip(aus_datei, datei_punkte))
+        self.punkte = ergebnis
+        geaendert = 0
+        for p, g in paare:
             if g.get("quittiert"):
                 p["quittiert"] = [str(w) for w in g["quittiert"]]
             neu = {"kategorie": g.get("kategorie", p["kategorie"]), "kamera": g.get("kamera", p["kamera"]),
@@ -1808,8 +1858,12 @@ class Ablauf:
                 geaendert += 1
                 p.update(neu)
         teile = []
-        if vorher - len(self.punkte):
-            teile.append(f"{vorher - len(self.punkte)} gelöscht")
+        if geloescht:
+            teile.append(f"{geloescht} gelöscht")
+        if eigene:
+            teile.append(f"{eigene} im Dock angelegt")
+        if verschoben:
+            teile.append("Reihenfolge geändert")
         if geaendert:
             teile.append(f"{geaendert} bearbeitet")
         return ", ".join(teile) or "keine Abweichung"
@@ -1841,6 +1895,7 @@ class Ablauf:
                         "kamera": p.get("kamera", ""), "erledigt": bool(p.get("erledigt")), "titel": [],
                         "mikros": _mikro_listen(p.get("mikros")),
                         "anfang": bool(p.get("anfang")), "quittiert": list(p.get("quittiert") or []),
+                        "eigen": bool(p.get("eigen")),
                         "medien": [{"datei": str(m["datei"]), "vorschlag": bool(m.get("vorschlag"))}
                                    for m in p.get("medien", []) if isinstance(m, dict) and m.get("datei")]}
                        for p in d.get("punkte", [])]
