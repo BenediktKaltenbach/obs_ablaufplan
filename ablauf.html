@@ -215,6 +215,7 @@
   .reiter-inhalt { margin-top: 8px; }
   .handy-mehr { margin-top: 6px; gap: 6px; }
   .handy-mehr button.an { background: var(--blau); color: #fff; }
+  .handy-mehr button.noetig { border-color: var(--orange, #e8a33a); color: var(--orange, #e8a33a); font-weight: 600; }
   .handy-zurueck { gap: 10px; align-items: center; margin-bottom: 8px; }
   .handy-qr { display: flex; gap: 14px; flex-wrap: wrap; margin-top: 8px; }
   .handy-qr > div { text-align: center; font-size: 12px; color: var(--leise); }
@@ -732,8 +733,8 @@ function zeichnen(s) {
         title="Automatisch: Kommt ein Punkt dran, schaltet das Regie-Plugin am Pult die Mikros seiner Kategorie (aus mit Verzögerung). Von Hand: nur Warnungen, wenn ein Mikro anders steht – außer beim Video: die Mikros von „Film“ schaltet es immer.">
         <span class="bahn"><span class="knopf"></span></span>Mikros
         <span class="zustandtext">${s.mikros.automatisch ? "automatisch" : "von Hand"}</span>${s.mikros.verbunden ? "" : " <span class='marke rot'>Pult?</span>"}</button>` : ""}
-      ${s.aktuell !== null || s.punkte.some(p => p.erledigt)
-        ? `<button id="b-anfang" class="klein nur-pc" data-key="anfang"
+      ${!HANDY && (s.aktuell !== null || s.punkte.some(p => p.erledigt))
+        ? `<button id="b-anfang" class="klein" data-key="anfang"
              title="Alles wieder offen, kein Punkt dran – z. B. nach dem Ausprobieren. Schaltet keine Kamera.">⟲ Auf Anfang</button>` : ""}
       ${(s.fragen || []).length && !s.fragen_offen ? `<button class="klein nur-pc" data-aktion="fragen_auf" title="Offene Fragen zum Ablauf (Lied-Dateien, Strophen, Headset …)">❓ ${s.fragen.length}</button>` : ""}
       ${P_LEN(s) ? `<button id="b-speichern" class="klein nur-pc" title="Bearbeitete Liste (gelöschte Punkte, Kameras, Bilder) für diese Ablauf-Datei merken. Geschieht bei jeder Änderung auch von selbst; gilt beim nächsten Laden derselben Datei wieder.">💾 Liste speichern</button>` : ""}
@@ -748,7 +749,7 @@ function zeichnen(s) {
     <b>Werkzeuge → WebSocket-Servereinstellungen</b> → Haken „WebSocket-Server aktivieren“ entfernen,
     <b>Übernehmen</b>, Haken wieder setzen, <b>OK</b>.<br>Passiert meist, wenn OBS gleich nach dem Schließen
     wieder gestartet wurde. Nächstes Mal etwa 45 Sekunden warten.</div>`;
-  if (s.meldung) h += `<div class="hinweis${s.meldung.fehler ? " rot" : ""}">${esc(s.meldung.text)}</div>`;
+  if (s.meldung && !(HANDY && s.meldung.nur_pc)) h += `<div class="hinweis${s.meldung.fehler ? " rot" : ""}">${esc(s.meldung.text)}</div>`;
   // Mischpult: Verbindung weg (mit Grund), falsche Pult-Szene
   if (s.mikros) for (const w of s.mikros.hinweise || [])
     h += `<div class="hinweis ${w.rot ? "rot" : "gelb"}">${w.rot ? "<b>⚠ </b>" : ""}${esc(w.text)}</div>`;
@@ -793,9 +794,9 @@ function zeichnen(s) {
   const fk = fragenKasten(s);
   abl += fk ? fk.inline : "";
   popupHtml = fk ? fk.popup : "";
-  if (veraltet || !P.length) abl += "%%LADEN%%";
+  if ((veraltet || !P.length) && !HANDY) abl += "%%LADEN%%";
   if (!P.length) {
-    abl += `<div class="leer">Noch kein Ablauf – oben eine Datei wählen.</div>`;
+    abl += `<div class="leer">Noch kein Ablauf – oben ${HANDY ? "auf „📂 Laden“ tippen" : "eine Datei wählen"}.</div>`;
   } else {
     // Jetzt
     if (s.aktuell !== null) {
@@ -894,15 +895,15 @@ function zeichnen(s) {
            ${ohneDatei.length ? `<optgroup label="Gespeicherte Listen (Datei nicht mehr da)">${ohneDatei.map(l => `<option value="liste:${esc(l.datei)}">💾 ${esc(l.ueberschrift)} (${esc(wann(l))})</option>`).join("")}</optgroup>` : ""}</select>
          <div style="margin-top:6px;display:flex;gap:6px;align-items:center"><button id="b-laden" data-key="laden" title="Lädt den Ablauf – mit den gespeicherten Änderungen (✎), falls es welche gibt">Laden</button></div>`
       : `<div class="leer">${s.ordner_da ? "Keine .docx- oder .txt-Datei im Ordner" : "Ordner nicht gefunden"}</div>`}
-      <div class="zeile" style="display:flex;gap:6px;align-items:center;margin-top:8px">
+      <div class="zeile nur-pc" style="display:flex;gap:6px;align-items:center;margin-top:8px">
         <button id="b-ordner" class="klein" ${s.dialog_offen ? "disabled" : ""}
           title="Ordner wählen, in dem die Abläufe liegen (z. B. im OneDrive der Kirche)">
           ${s.dialog_offen ? "Auswahlfenster offen …" : "📁 Ordner wählen …"}</button>
         <span class="leise" style="word-break:break-all">${esc(s.ordner)}</span></div>${scanBereich()}
-      <div class="zeile leise" style="margin-top:8px">${statistikText(s)}
+      <div class="zeile leise nur-pc" style="margin-top:8px">${statistikText(s)}
         <button class="klein" data-aktion="index_neu" ${s.statistik && s.statistik.laeuft ? "disabled" : ""}
           title="Alte SongBeamer-Pläne und Abläufe auswerten: welche Lieddatei wurde wofür benutzt (geht auch von selbst einmal pro Woche)">↻</button></div>
-      ${s.gemeinsam ? `<div class="leise" title="Pläne je Ablauf, Kategorien und Lied-Statistik liegen hier – auch für den Starter des Pfarrers">Gemeinsam: ${esc(s.gemeinsam)}</div>` : ""}</div>`;
+      ${s.gemeinsam ? `<div class="leise nur-pc" title="Pläne je Ablauf, Kategorien und Lied-Statistik liegen hier – auch für den Starter des Pfarrers">Gemeinsam: ${esc(s.gemeinsam)}</div>` : ""}</div>`;
 
   const mkWarn = s.mikros && s.mikros.warnungen.length ? " ⚠" : "";
   const katHandy = `${s.kategorien.map(k => `<div class="kat k-${k.key}"><div class="kopf"><b>${esc(k.label)}</b>
@@ -927,7 +928,8 @@ function zeichnen(s) {
     if (reiter !== "ablauf" && !reiterHier.includes(reiter)) reiter = "ablauf";
     if (HANDY) {  // Handy: keine Reiter; Kategorien und Laden als kleine Knöpfe im Kopf (Nutzer, 22.12.2026)
       h = h.replace("</div>%%REITER%%", `<div class="zeile handy-mehr">${reiterHier.filter(k => teile[k]).map(k =>
-        `<button class="klein${reiter === k ? " an" : ""}" data-reiter="${reiter === k ? "ablauf" : k}">${k === "laden" ? "📂" : "🏷"} ${teile[k].reiter}</button>`).join("")}</div></div>`);
+        `<button class="klein${reiter === k ? " an" : ""}${k === "laden" && reiter !== k && (!s.punkte.length || (s.datum && s.datum < s.heute)) ? " noetig" : ""}" data-reiter="${reiter === k ? "ablauf" : k}">${k === "laden" ? "📂" : "🏷"} ${teile[k].reiter}</button>`).join("")}${s.aktuell !== null || s.punkte.some(p => p.erledigt)
+        ? `<button id="b-anfang" class="klein${bestaetigen.anfang ? " scharf" : ""}" data-key="anfang" title="Alles wieder offen, kein Punkt dran – schaltet keine Kamera. Zweimal tippen.">⟲ Auf Anfang</button>` : ""}</div></div>`);
     } else {
       h = h.replace("%%REITER%%", `<div class="reiter">${knopf("ablauf", "Ablauf")}${reiterHier
         .filter(k => teile[k]).map(k => knopf(k, teile[k].reiter)).join("")}</div>`);

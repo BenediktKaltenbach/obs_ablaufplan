@@ -567,7 +567,7 @@ class Ablauf:
                      index["plaene"], index["ablaeufe"], len(index["dateien"]))
             with self.lock:
                 self._melden(f"Lied-Statistik neu: {index['plaene']} alte SongBeamer-Pläne, "
-                             f"{index['ablaeufe']} davon mit Ablauf zugeordnet")
+                             f"{index['ablaeufe']} davon mit Ablauf zugeordnet", nur_pc=True)  # Handy: unwichtig
                 self._geaendert(speichern=False)
         except Exception as fehler:
             log.warning("ABLAUF: Lied-Statistik nicht gebaut: %s", fehler)
@@ -2950,9 +2950,9 @@ class Ablauf:
                 self._geaendert(speichern=False)
 
     # --- Zustand ----------------------------------------------------------------
-    def _melden(self, text: str, fehler: bool = False) -> None:
+    def _melden(self, text: str, fehler: bool = False, nur_pc: bool = False) -> None:
         with self.lock:
-            self.meldung = {"text": text, "fehler": fehler, "zeit": time.time()}
+            self.meldung = {"text": text, "fehler": fehler, "zeit": time.time(), "nur_pc": nur_pc}
             self.version += 1
 
     def _mikros_melden(self) -> None:
