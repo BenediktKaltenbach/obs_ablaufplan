@@ -373,7 +373,11 @@ gerade dran ist, darunter die nächsten.
   auf Sendung ist; „Bild aus“ klappt es weg; Bildrate wählbar: „Auto“ = so viele, wie das WLAN schafft,
   höchstens 15/s, oder fest 2/5/10/15 pro Sekunde, das Handy merkt sich die Wahl). Der Stream hat
   Vorrang: Meldet OBS, dass er nicht nachkommt (Überlastung, übersprungene Bilder), läuft das Live-Bild
-  30 s lang nur mit 1 Bild/s; am Bild steht dann ein gelber Hinweis; dazu
+  30 s lang nur mit 1 Bild/s; am Bild steht dann ein gelber Hinweis. Links daneben klein die **Vorschau**
+  („Als Nächstes“, grün umrandet; Live ist rot): im Studiomodus die OBS-Vorschau, sonst die Szene des
+  nächsten Punkts; bei Kameras „von Hand“ ohne Studiomodus gibt es keine. Ist das Plugin kurz weg
+  (OBS startet neu), zeigt das Handy „Keine Verbindung … ich versuche es weiter“ und lädt sich danach
+  selbst neu; dazu
   Zurück/Weiter in der Karte des laufenden Punkts; je Punkt ▶, Szene und „+ Bild/PP/V“. Stehen die
   Kameras auf „von Hand“, zeigt das Handy keine Szenen-Auswahl. Was zur Vorbereitung gehört
   (Kategorien, Mikros einrichten, Strophen aufnehmen/ändern, Punkte verschieben/löschen, Fragen,

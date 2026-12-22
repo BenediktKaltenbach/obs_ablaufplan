@@ -87,6 +87,24 @@ def main() -> int:
     pruefe(not lb.gedrosselt and abs(lb._takt() - 0.1) < 1e-9, "kein Stream: volle Rate")
     lb.ende.set()
 
+    print("1d) Vorschau: Szene des naechsten Punkts, halbe Rate; ohne naechste Szene keine")
+    naechste = {"szene": "Kamera 2"}
+    class FakeVorschau(FakeClient):
+        def send(self, typ, daten=None, raw=False):
+            if typ == "GetStudioModeEnabled":
+                return {"studioModeEnabled": False}
+            if typ == "GetSourceScreenshot":
+                return {"imageData": "data:image/jpg;base64," + base64.b64encode(daten["sourceName"].encode()).decode()}
+            return super().send(typ, daten, raw)
+    FakeClient.stream = {"outputActive": False}
+    lb = livebild.LiveBild(FakeVorschau, takt_s=0.05, naechste=lambda: naechste["szene"])
+    pruefe(lb.bild(vorschau=True) == b"Kamera 2" and lb.bild() == b"Kamera 1", "Vorschau Kamera 2, Live Kamera 1")
+    pruefe(lb.szene_vorschau == "Kamera 2" and lb.szene_live == "Kamera 1", "Szenennamen fuer die Beschriftung")
+    naechste["szene"] = ""
+    time.sleep(1.3)
+    pruefe(lb.bild(vorschau=True, warten_s=0.3) is None, "keine naechste Szene: keine Vorschau")
+    lb.ende.set()
+
     print("2) OBS nicht erreichbar: kein Bild, kein Absturz")
     def kaputt():
         raise ConnectionRefusedError("OBS aus")

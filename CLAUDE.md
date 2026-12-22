@@ -192,6 +192,9 @@ Der Nutzer startet `einrichten.cmd`, oder du führst die Schritte selbst aus. De
       (`?fps=`, Auto nach Ladezeit oder fest), OBS rechnet mit dem höchsten Wunsch, max. 15/s.
       Stream hat Vorrang (Nutzer, 22.12.2026): `GetStreamStatus` alle 2 s, Überlastung ≥ 5 % oder neue
       übersprungene Bilder → 30 s nur 1 Bild/s (`X-Live-Gedrosselt`, Hinweis am Bild).
+      Vorschau daneben (`?art=vorschau`, halbe Rate, `X-Szene`): Studiomodus → OBS-Vorschau, sonst
+      `Ablauf.vorschau_szene()` (leer bei Kameras von Hand). `holen()`: 4 s Abbruch, keine gestapelten
+      Abfragen, Neuladen erst wenn die Seite selbst wieder kommt (Firefox-Fehlerseite lädt nicht neu).
       Kameras „von Hand“: am Handy keine Szenen-Auswahl. `#platz` (Jetzt nach oben) nie am Handy.
     - Nach dem Laden eines Ablaufs (`_aus_zeilen`): SongBeamer und Mikros automatisch an (Nutzer, 22.12.2026).
     - Fragen im Dock als Pop-up nur beim ersten Laden eines Ablaufs auf diesem Rechner (`schon_geladen`

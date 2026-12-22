@@ -148,10 +148,14 @@ def starte_panel(port: int, warten_s: float = 10, fern=None) -> Panel | None:
                     fps = float(parse_qs(urlsplit(self.path).query).get("fps", ["0"])[0])
                 except ValueError:
                     fps = 0.0
-                bild = panel.livebild.bild(fps=fps) if panel.livebild else None
+                from urllib.parse import quote
+                vorschau = parse_qs(urlsplit(self.path).query).get("art", [""])[0] == "vorschau"
+                lb = panel.livebild
+                bild = lb.bild(fps=fps, vorschau=vorschau) if lb else None
                 if bild:
                     self._antwort(200, bild, "image/jpeg",
-                                  {"X-Live-Gedrosselt": "1" if panel.livebild.gedrosselt else "0"})
+                                  {"X-Live-Gedrosselt": "1" if lb.gedrosselt else "0",
+                                   "X-Szene": quote(lb.szene_vorschau if vorschau else lb.szene_live)})
                 else:
                     self._antwort(404)
             elif pfad == "/ablauf/lieder":  # Liedsuche am Starter / im Assistenten

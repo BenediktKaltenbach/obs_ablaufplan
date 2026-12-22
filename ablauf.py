@@ -1790,6 +1790,12 @@ class Ablauf:
                 log.info("ABLAUF: für '%s' schon in SongBeamer geöffnet: %s", q["text"], Path(datei).name)
             return
 
+    def vorschau_szene(self) -> str:
+        """Szene des naechsten Punkts fuer die Vorschau am Handy ("" wenn die Kameras von Hand gehen)."""
+        with self.lock:
+            j = self.naechster_index() if self.kameras_schalten() else None
+            return self.kamera_von(self.punkte[j]) if j is not None and j < len(self.punkte) else ""
+
     def naechster_index(self) -> int | None:
         """Der Punkt, der als Naechstes drankommt (fuer die Vorschau)."""
         return self._naechster_offener(0 if self.aktuell is None else self.aktuell + 1)

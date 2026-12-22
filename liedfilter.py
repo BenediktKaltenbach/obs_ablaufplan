@@ -76,7 +76,7 @@ def _lauf(e, mit_obs: bool) -> None:
         try:  # Live-Bild fuers Handy (eigene Verbindung, nur solange jemand hinschaut)
             from livebild import LiveBild
             from obs_anbindung import neuer_client
-            panel.livebild = LiveBild(lambda: neuer_client(e))
+            panel.livebild = LiveBild(lambda: neuer_client(e), naechste=ablauf.vorschau_szene)
         except Exception as fehler:
             log.warning("Live-Bild nicht verfuegbar: %s", fehler)
     # Direkte Verbindung zu SongBeamer (Mailslots, rein lokal)

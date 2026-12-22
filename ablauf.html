@@ -63,9 +63,16 @@
   .handy #inhalt { flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; padding: 8px 8px 16px; }
   .handy #handy-leiste { display: flex; flex-direction: column; flex: none; gap: 6px;
     padding: 6px 10px calc(8px + env(safe-area-inset-bottom)); background: rgba(20, 24, 30, .97); border-top: 1px solid #3a4350; }
-  #live-box { position: relative; }
-  #live-img { display: block; width: 100%; max-height: 28vh; object-fit: contain; background: #000; border-radius: 4px; }
-  #live-box.zu #live-img, #live-img:not([src]) { display: none; }
+  #live-box { position: relative; display: flex; gap: 6px; align-items: flex-end; }
+  #live-kachel { flex: 2; position: relative; min-width: 0; }
+  #vor-kachel { flex: 1; position: relative; min-width: 0; }
+  #vor-kachel[hidden] { display: none; }
+  #live-img, #vor-img { display: block; width: 100%; max-height: 28vh; object-fit: contain; background: #000; border-radius: 4px; }
+  #live-img { outline: 2px solid var(--rot); }
+  #vor-img { outline: 2px solid #3a7a4a; }
+  .live-name { position: absolute; left: 3px; top: 3px; padding: 0 5px; border-radius: 3px; font-size: 10px;
+    background: rgba(0, 0, 0, .6); max-width: calc(100% - 6px); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  #live-box.zu #live-kachel, #live-box.zu #vor-kachel, #live-img:not([src]), #live-img:not([src]) + .live-name { display: none; }
   #live-steuer { position: absolute; right: 4px; top: 4px; display: flex; gap: 4px; align-items: center; }
   #live-steuer button, #live-steuer select { min-height: 0 !important; padding: 1px 6px; font-size: 12px;
     background: rgba(0, 0, 0, .55); border-color: transparent; color: #fff; }
@@ -199,7 +206,8 @@
 </head>
 <body>
 <div id="inhalt"><div class="leer">Ablauf lädt …</div></div>
-<div id="handy-leiste"><div id="live-box"><img id="live-img" alt=""></div>
+<div id="handy-leiste"><div id="live-box"><div id="vor-kachel" hidden><img id="vor-img" alt=""><span class="live-name" id="vor-name"></span></div>
+  <div id="live-kachel"><img id="live-img" alt=""><span class="live-name" id="live-name"></span></div></div>
   <div id="handy-knoepfe"></div></div>
 <div id="platz"></div>
 
@@ -1115,16 +1123,26 @@ function nachOben(s) {
   if (punkt !== gerueckt) { karte.scrollIntoView({ block: "start" }); gerueckt = punkt; }
 }
 
+let holtGerade = false;
 async function holen() {
+  if (holtGerade) return;  // keine Abfragen stapeln, wenn eine hängt (z. B. WLAN weg)
+  holtGerade = true;
+  const abbruch = new AbortController(), uhr = setTimeout(() => abbruch.abort(), 4000);
   try {
     // Das Einstellungs-Dock meldet sich, solange es zu sehen ist (dann rückt das Ablauf-Dock den Jetzt-Punkt nach oben)
     const r = await fetch("/ablauf/status" + (ANSICHT === "einstellungen"
-      ? "?sichtbar=" + (document.visibilityState === "hidden" ? 0 : 1) : ""), { cache: "no-store" });
+      ? "?sichtbar=" + (document.visibilityState === "hidden" ? 0 : 1) : ""), { cache: "no-store", signal: abbruch.signal });
     if (r.status === 401) { location.href = "/login"; return; }  // Handy: abgemeldet
     const s = await r.json();
     // Liedfilter war weg und ist wieder da (z. B. neu gestartet): Seite neu laden, damit
     // auch eine geaenderte Fassung dieses Docks gilt.
-    if (warWeg) { location.reload(); return; }
+    // Erst neu laden, wenn die Seite selbst wieder kommt - sonst zeigt der Browser (Firefox am Handy)
+    // eine eigene Fehlerseite, die es nicht von selbst wieder versucht (Plugin startet mit OBS neu).
+    if (warWeg) {
+      const seite = await fetch(location.href, { cache: "no-store", signal: abbruch.signal }).catch(() => null);
+      if (seite && seite.ok) location.reload();
+      return;
+    }
     // Nicht neu zeichnen, solange eine Auswahl offen ist oder getippt wird
     if (ziehtVon !== null) return;  // nicht neu zeichnen, solange ein Punkt gezogen wird
     const fokus = document.activeElement;
@@ -1141,9 +1159,17 @@ async function holen() {
     }
     nachOben(s);
   } catch {
-    $("inhalt").innerHTML = `<div class="hinweis rot">Regie-Plugin läuft nicht – das Ablauf-Dock braucht es (startet mit OBS).</div>`;
+    if (!warWeg || gezeichnet) $("inhalt").innerHTML = HANDY
+      ? `<div class="hinweis rot"><b>Keine Verbindung zum Regie-Plugin.</b> Startet OBS gerade neu, oder ist das Handy
+         nicht mehr im WLAN der Kirche? Ich versuche es weiter …</div>`
+      : `<div class="hinweis rot"><b>Regie-Plugin antwortet nicht.</b> Es startet mit OBS – nach einem Neustart von OBS
+         dauert das ein paar Sekunden. Ich versuche es weiter …</div>`;
+    if (HANDY) $("handy-knoepfe").innerHTML = "";  // Weiter ginge ohnehin ins Leere
     gezeichnet = "";
     warWeg = true;
+  } finally {
+    clearTimeout(uhr);
+    holtGerade = false;
   }
 }
 holen();
@@ -1245,16 +1271,39 @@ async function liveLaden() {
       hinweis.textContent = "1 Bild/s – der Stream kommt gerade nicht nach und hat Vorrang";
       document.getElementById("live-box").appendChild(hinweis);
     } else if (!gedrosselt && hinweis) hinweis.remove();
-    const u = URL.createObjectURL(await r.blob()), img = document.getElementById("live-img"), alt = img.src;
-    img.src = u;
-    if (alt.startsWith("blob:")) URL.revokeObjectURL(alt);
+    bildSetzen("live", r, "Live");
     const dauer = performance.now() - t0;
     liveDauer = liveDauer * 0.7 + dauer * 0.3;  // geglättet
     liveUhr = setTimeout(liveLaden, Math.max(0, 1000 / (gedrosselt ? 1 : fps) - dauer));
   } catch (_) { liveUhr = setTimeout(liveLaden, 3000); }
 }
+async function bildSetzen(art, r, titel) {
+  const u = URL.createObjectURL(await r.blob()), img = document.getElementById(art + "-img"), alt = img.src;
+  img.src = u;
+  if (alt.startsWith("blob:")) URL.revokeObjectURL(alt);
+  const szene = decodeURIComponent(r.headers.get("X-Szene") || "");
+  document.getElementById(art + "-name").textContent = szene ? `${titel}: ${szene}` : titel;
+}
+// Vorschau daneben: halbe Bildrate; gibt es keine (Kameras von Hand, kein Studiomodus), Kachel weg
+let vorUhr = null;
+async function vorLaden() {
+  clearTimeout(vorUhr);
+  const kachel = document.getElementById("vor-kachel");
+  if (!HANDY || !liveAn || document.hidden) return;
+  const fps = Math.max(0.5, (liveFps === "auto" ? Math.max(1, Math.min(15, Math.round(1000 / liveDauer))) : +liveFps) / 2);
+  const t0 = performance.now();
+  try {
+    const r = await fetch(`/ablauf/livebild?art=vorschau&fps=${fps * 2}&t=${Date.now()}`);
+    if (r.status !== 200) throw new Error(r.status);
+    await bildSetzen("vor", r, "Als Nächstes");
+    kachel.hidden = false;
+    const gedrosselt = r.headers.get("X-Live-Gedrosselt") === "1";
+    vorUhr = setTimeout(vorLaden, Math.max(0, 1000 / (gedrosselt ? 0.5 : fps) - (performance.now() - t0)));
+  } catch (_) { kachel.hidden = true; vorUhr = setTimeout(vorLaden, 3000); }
+}
 if (HANDY) {
-  liveSchalter(); liveLaden();
+  liveSchalter(); liveLaden(); vorLaden();
+  document.addEventListener("visibilitychange", vorLaden);
   document.addEventListener("visibilitychange", liveLaden);
   document.addEventListener("change", ev => {
     if (ev.target.id !== "live-fps") return;
@@ -1263,7 +1312,8 @@ if (HANDY) {
   document.addEventListener("click", ev => {
     if (ev.target.id !== "live-schalter") return;
     liveAn = !liveAn; localStorage.setItem("liveBild", liveAn ? "1" : "0"); liveSchalter();
-    if (liveAn) liveLaden(); else { clearTimeout(liveUhr); document.getElementById("live-img").removeAttribute("src"); }
+    if (liveAn) { liveLaden(); vorLaden(); }
+    else { clearTimeout(liveUhr); clearTimeout(vorUhr); document.getElementById("live-img").removeAttribute("src"); }
   });
 }
 let nahZieht = false;

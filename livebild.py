@@ -5,6 +5,9 @@ die Liedtexte mit) nicht langsamer wird. Laeuft nur, solange jemand das Bild abf
 Abfrage -> Verbindung zu (OBS wartet beim Beenden auf jede offene WebSocket-Verbindung).
 Mehrere Handys bekommen dasselbe Bild, OBS rechnet also nur einmal.
 
+Daneben auf Wunsch die Vorschau (halbe Bildrate): im Studiomodus die Vorschau-Szene von OBS,
+sonst die Szene des naechsten Punkts im Ablauf (`naechste`).
+
 Der Stream hat Vorrang: Meldet OBS, dass der Stream nicht nachkommt (Ueberlastung der Ausgabe
 oder uebersprungene Bilder), sinkt das Live-Bild fuer DROSSEL_S auf DROSSEL_FPS.
 """
@@ -28,8 +31,14 @@ DROSSEL_S = 30.0         # so lange nach der letzten Ueberlastung gedrosselt
 
 
 class LiveBild:
-    def __init__(self, verbinden, breite: int = 480, takt_s: float = 0.2, qualitaet: int = 60):
+    def __init__(self, verbinden, breite: int = 480, takt_s: float = 0.2, qualitaet: int = 60, naechste=None):
         self._verbinden = verbinden          # () -> obsws_python.ReqClient
+        self._naechste = naechste            # () -> Szene des naechsten Punkts ("" = keine)
+        self._vbild: bytes | None = None     # Vorschau
+        self._vzeit = 0.0
+        self._vgefragt = 0.0
+        self.szene_live = ""
+        self.szene_vorschau = ""
         self.breite, self.takt_s, self.qualitaet = breite, takt_s, qualitaet
         self.lock = threading.Lock()
         self._bild: bytes | None = None
@@ -41,29 +50,33 @@ class LiveBild:
         self._gedrosselt_bis = 0.0
         self._uebersprungen: int | None = None  # outputSkippedFrames beim letzten Blick
 
-    def bild(self, fps: float | None = None, warten_s: float = 1.5) -> bytes | None:
+    def bild(self, fps: float | None = None, warten_s: float = 1.5, vorschau: bool = False) -> bytes | None:
         """Neuestes JPEG (HTTP-Faden). Startet den Faden bei Bedarf und wartet kurz aufs erste Bild.
         `fps`: gewuenschte Bildrate dieses Handys; OBS rechnet mit der hoechsten der letzten 2 s."""
         with self.lock:
             self._gefragt = jetzt = time.monotonic()
+            if vorschau:
+                self._vgefragt = jetzt
             if fps:
                 self._wuensche = [w for w in self._wuensche if jetzt - w[0] < WUNSCH_S][-50:]
                 self._wuensche.append((jetzt, min(MAX_FPS, max(0.5, float(fps)))))
             if self._faden is None or not self._faden.is_alive():
-                self._bild = None  # nach einer Pause kein altes Bild zeigen
+                self._bild = self._vbild = None  # nach einer Pause kein altes Bild zeigen
                 self._faden = threading.Thread(target=self._lauf, name="livebild", daemon=True)
                 self._faden.start()
         bis = time.monotonic() + warten_s
         while True:
             with self.lock:
-                if self._bild is not None and time.monotonic() - self._zeit < FRISCH_S:
-                    return self._bild
+                b, z = (self._vbild, self._vzeit) if vorschau else (self._bild, self._zeit)
+                if b is not None and time.monotonic() - z < FRISCH_S:
+                    return b
             if time.monotonic() > bis or self.ende.is_set():
                 return None
             time.sleep(0.05)
 
     def _lauf(self) -> None:
         client, szene, szene_um, stream_um = None, "", 0.0, 0.0
+        vszene, runde = "", 0
         try:
             while not self.ende.is_set():
                 with self.lock:
@@ -76,16 +89,24 @@ class LiveBild:
                     if t0 - stream_um > STREAM_PRUEFEN_S:
                         stream_um = t0
                         self._stream_pruefen(client)
+                    mit_vorschau = t0 - self._vgefragt < LEERLAUF_S
                     if t0 - szene_um > 1.0:
                         a = client.send("GetCurrentProgramScene", raw=True) or {}
                         szene = a.get("currentProgramSceneName") or a.get("sceneName") or ""
+                        vszene = self._vorschau_szene(client) if mit_vorschau else ""
                         szene_um = t0
-                    a = client.send("GetSourceScreenshot", {"sourceName": szene, "imageFormat": "jpg",
-                                                            "imageWidth": self.breite,
-                                                            "imageCompressionQuality": self.qualitaet}, raw=True)
-                    daten = base64.b64decode(a["imageData"].split(",", 1)[1])
+                        self.szene_live, self.szene_vorschau = szene, vszene
+                    daten = self._schuss(client, szene)
                     with self.lock:
                         self._bild, self._zeit = daten, time.monotonic()
+                    runde += 1
+                    if mit_vorschau and vszene and runde % 2 == 0:  # Vorschau mit halber Rate
+                        daten = self._schuss(client, vszene)
+                        with self.lock:
+                            self._vbild, self._vzeit = daten, time.monotonic()
+                    elif not vszene:
+                        with self.lock:
+                            self._vbild = None
                 except Exception as fehler:
                     log.debug("Live-Bild: %s", fehler)
                     self._schliessen(client)
@@ -95,6 +116,26 @@ class LiveBild:
                 self.ende.wait(max(0.0, self._takt() - (time.monotonic() - t0)))
         finally:
             self._schliessen(client)
+
+    def _schuss(self, client, szene: str) -> bytes:
+        a = client.send("GetSourceScreenshot", {"sourceName": szene, "imageFormat": "jpg",
+                                                "imageWidth": self.breite,
+                                                "imageCompressionQuality": self.qualitaet}, raw=True)
+        return base64.b64decode(a["imageData"].split(",", 1)[1])
+
+    def _vorschau_szene(self, client) -> str:
+        """Studiomodus: die Vorschau von OBS. Sonst: Szene des naechsten Punkts (oder keine)."""
+        try:
+            if (client.send("GetStudioModeEnabled", raw=True) or {}).get("studioModeEnabled"):
+                a = client.send("GetCurrentPreviewScene", raw=True) or {}
+                return a.get("currentPreviewSceneName") or a.get("sceneName") or ""
+        except Exception as fehler:
+            log.debug("Live-Bild: Studiomodus nicht gelesen: %s", fehler)
+        try:
+            return (self._naechste() or "") if self._naechste else ""
+        except Exception as fehler:
+            log.debug("Live-Bild: naechste Szene nicht ermittelt: %s", fehler)
+            return ""
 
     @property
     def gedrosselt(self) -> bool:
