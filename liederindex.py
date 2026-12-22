@@ -48,6 +48,17 @@ def datum_aus_name(name: str) -> str | None:
             a, b, c = m.groups()
             if art == "jmt":
                 j, mo, t = 2000 + int(a), int(b), int(c)
+                # "291224" ist meist 29.12.24 (TTMMJJ), nicht 2029: ein Datum weit in der Zukunft
+                # als TTMMJJ lesen, wenn das passt
+                try:
+                    zukunft = datetime.date(j, mo, t) > datetime.date.today() + datetime.timedelta(days=400)
+                except ValueError:
+                    zukunft = True
+                if zukunft:
+                    try:
+                        return datetime.date(2000 + int(c), int(b), int(a)).isoformat()
+                    except ValueError:
+                        pass
             elif art == "Jmt":
                 j, mo, t = int(a), int(b), int(c)
             else:
@@ -192,6 +203,20 @@ def _dateien(ordner: list[Path], muster: tuple[str, ...], ausser: list[Path] = (
     return aus
 
 
+def plan_dateien(plan_ordner: list[Path], songs: Path | None) -> list[Path]:
+    """Alte Plaene (.col). Der Liedordner selbst wird nicht durchsucht (dort liegen Liederbuch-.col
+    in Unterordnern) - ausser seiner obersten Ebene, wenn er zugleich ein Planordner ist: Auf dem
+    Kirchenrechner liegen die Plaene ("261220.col") direkt im SongBeamer-Ordner = Liedordner."""
+    aus = _dateien(plan_ordner, (".col",), ausser=[songs] if songs else [])
+    if songs and Path(songs).is_dir():
+        s = os.path.normcase(str(Path(songs).resolve()))
+        if any(o and os.path.normcase(str(Path(o).resolve())) == s for o in plan_ordner):
+            gesehen = {os.path.normcase(str(x)) for x in aus}
+            aus += [x for x in sorted(Path(songs).glob("*.col"))
+                    if x.is_file() and os.path.normcase(str(x)) not in gesehen]
+    return aus
+
+
 def bauen(ablauf_ordner: list[Path], plan_ordner: list[Path], songs: Path | None,
           lese_zeilen, ist_lied, datum_aus_text=None) -> dict:
     """Index aus alten Plaenen (.col) und Ablaeufen (.docx/.txt) bauen.
@@ -200,7 +225,7 @@ def bauen(ablauf_ordner: list[Path], plan_ordner: list[Path], songs: Path | None
     zuordnung: dict[str, dict[str, int]] = {}
     plaene_am: dict[str, list[list[dict]]] = {}
     n_plaene = n_ablaeufe = 0
-    for col in _dateien(plan_ordner, (".col",), ausser=[songs] if songs else []):
+    for col in plan_dateien(plan_ordner, songs):
         try:
             items = sbplan.lese_col(col)
         except Exception as fehler:  # kaputte/fremde .col ueberspringen
