@@ -10,6 +10,7 @@
 </style></head><body>
 <h1>Regie</h1>
 <p class="leise">Ablauf, Ton und SongBeamer im Gottesdienst.</p>
+<div id="verbinde" class="leise" hidden></div>
 <div id="fehler" class="rot" hidden></div>
 <p>Adresse des Regie-Plugins:</p>
 <input id="adr" inputmode="url" autocapitalize="off" autocorrect="off" placeholder="192.168.178.35:8766">
@@ -20,11 +21,32 @@
 const a = window.RegieApp ? RegieApp.adresse() : "";
 document.getElementById("adr").value = a;
 const h = decodeURIComponent(location.hash);
-if (h.startsWith("#fehler=")) {
+// Mit Adresse: selbst pruefen, ob das Plugin antwortet (nach OBS-Neustart dauert das ~30 s), dann oeffnen
+let versuche = 0;
+function fehlerZeigen() {
   const f = document.getElementById("fehler");
   f.hidden = false;
-  f.textContent = `Keine Verbindung zu ${h.slice(8) || "dem Regie-Plugin"}. Läuft OBS mit der Handy-Bedienung, und ist das Handy im Kirchen-WLAN?`;
+  f.textContent = `Keine Verbindung zu ${a || "dem Regie-Plugin"} – ich versuche es weiter … Läuft OBS mit der Handy-Bedienung, und ist das Handy im Kirchen-WLAN? (Nach einem OBS-Neustart dauert es etwa eine halbe Minute.)`;
 }
+async function verbinden() {
+  if (!a || !window.RegieApp || h === "#aendern") return;
+  const v = document.getElementById("verbinde");
+  v.hidden = false;
+  v.textContent = `Verbinde mit ${a} …` + (versuche ? ` (Versuch ${versuche + 1})` : "");
+  const ab = new AbortController(), t = setTimeout(() => ab.abort(), 4000);
+  try {
+    await fetch(`http://${a}/app/apk-version?t=${Date.now()}`, { mode: "no-cors", cache: "no-store", signal: ab.signal });
+    clearTimeout(t);
+    RegieApp.oeffnen();
+  } catch (_) {
+    clearTimeout(t);
+    versuche++;
+    fehlerZeigen();
+    setTimeout(verbinden, 3000);
+  }
+}
+if (h.startsWith("#fehler=")) { fehlerZeigen(); versuche = 1; setTimeout(verbinden, 3000); }
+else verbinden();
 document.getElementById("los").onclick = () => {
   const v = document.getElementById("adr").value.trim();
   if (v && window.RegieApp) RegieApp.setzeAdresse(v);

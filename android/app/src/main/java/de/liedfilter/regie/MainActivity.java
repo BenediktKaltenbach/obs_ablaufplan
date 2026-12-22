@@ -5,10 +5,13 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.view.WindowManager;
 import android.webkit.CookieManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebResourceError;
+import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
@@ -23,6 +26,12 @@ public class MainActivity extends Activity {
     private static final String START = "file:///android_asset/start.html";
     private WebView web;
     private SharedPreferences prefs;
+    // Nie stumm schwarz: haengt eine Seite vom Rechner laenger, zurueck zur Startseite (die versucht es weiter)
+    private final Handler uhr = new Handler(Looper.getMainLooper());
+    private int fortschritt = 100;
+    private final Runnable waechter = () -> {
+        if (fortschritt < 100) web.loadUrl(START + "#fehler=" + Uri.encode(prefs.getString("adresse", "")));
+    };
 
     @Override
     protected void onCreate(Bundle zustand) {
@@ -30,6 +39,7 @@ public class MainActivity extends Activity {
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         prefs = getSharedPreferences("regie", MODE_PRIVATE);
         web = new WebView(this);
+        web.setBackgroundColor(0xFF12161D);  // wie die App, nicht schwarz
         setContentView(web);
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
@@ -59,6 +69,13 @@ public class MainActivity extends Activity {
                     v.loadUrl(START + "#fehler=" + Uri.encode(prefs.getString("adresse", "")));
             }
         });
+        web.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public void onProgressChanged(WebView v, int p) {
+                fortschritt = p;
+                if (p >= 100) uhr.removeCallbacks(waechter);
+            }
+        });
         web.setDownloadListener((url, ua, cd, typ, laenge) ->
                 startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url))));
         if (zustand != null) web.restoreState(zustand);
@@ -73,9 +90,16 @@ public class MainActivity extends Activity {
         }
     }
 
+    /** Erst die Startseite: sie prueft, ob das Regie-Plugin antwortet, und oeffnet dann /app. */
     private void laden() {
-        String adr = prefs.getString("adresse", "");
-        web.loadUrl(adr.isEmpty() ? START : "http://" + adr + "/app");
+        web.loadUrl(START + (prefs.getString("adresse", "").isEmpty() ? "" : "#verbinden"));
+    }
+
+    private void appOeffnen() {
+        fortschritt = 0;
+        uhr.removeCallbacks(waechter);
+        uhr.postDelayed(waechter, 10000);
+        web.loadUrl("http://" + prefs.getString("adresse", "") + "/app");
     }
 
     /** Fuer die Startseite (Adresse) und die App-Seite (Version fuer den Update-Hinweis). */
@@ -93,6 +117,9 @@ public class MainActivity extends Activity {
             prefs.edit().putString("adresse", a).apply();
             runOnUiThread(MainActivity.this::laden);
         }
+
+        @JavascriptInterface
+        public void oeffnen() { runOnUiThread(MainActivity.this::appOeffnen); }
 
         @JavascriptInterface
         public void adresseAendern() { runOnUiThread(() -> web.loadUrl(START + "#aendern")); }
