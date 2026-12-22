@@ -183,6 +183,9 @@ def starte_panel(port: int, warten_s: float = 10, fern=None) -> Panel | None:
             if self.path == "/ablauf/scan":
                 self._scan()
                 return
+            if self.path.startswith("/ablauf/hochladen"):
+                self._hochladen()
+                return
             if self.path != "/befehl" or self.headers.get("X-Liedfilter") != "1":
                 self._antwort(403)
                 return
@@ -214,6 +217,33 @@ def starte_panel(port: int, warten_s: float = 10, fern=None) -> Panel | None:
             elif panel.sitzung is not None:
                 panel.sitzung.befehle.put(befehl)
             self._antwort(204)
+
+        def _hochladen(self):
+            """Ablauf als .docx hochladen (Rumpf = Datei, ?name=...) -> {"datei"} oder {"fehler"}."""
+            from urllib.parse import parse_qs, urlsplit
+            if self.headers.get("X-Liedfilter") != "1":
+                self._antwort(403)
+                return
+            if self._handy() and not self._angemeldet():
+                self._antwort(401)
+                return
+            if panel.ablauf is None:
+                self._antwort(404)
+                return
+            try:
+                laenge = int(self.headers.get("Content-Length", 0))
+            except ValueError:
+                laenge = 0
+            if not 0 < laenge <= panel.ablauf.HOCHLADEN_MAX:
+                self._antwort(413)
+                return
+            daten = self.rfile.read(laenge)
+            name = (parse_qs(urlsplit(self.path).query).get("name") or [""])[0]
+            try:
+                erg = {"datei": panel.ablauf.hochladen(name, daten)}
+            except (ValueError, OSError) as fehler:
+                erg = {"fehler": str(fehler)}
+            self._antwort(200, json.dumps(erg, ensure_ascii=False).encode())
 
         def _scan(self):
             """Foto eines gedruckten Ablaufs (Rumpf = Bilddatei) -> {"zeilen": [...]} oder {"fehler"}.

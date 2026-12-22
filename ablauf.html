@@ -383,6 +383,8 @@ function scanBereich() {
   let h = `<div class="zeile" style="margin-top:10px;display:flex;gap:6px;align-items:center;flex-wrap:wrap">
     <button class="klein" id="b-scan" ${scanZustand === "laeuft" ? "disabled" : ""} title="Foto eines gedruckten Ablaufs: Der Text wird erkannt, du prüfst ihn und lädst ihn dann. Am besten gerade von oben, hell, ohne Schatten.">📷 Plan fotografieren …</button>
     <input type="file" id="scan-datei" accept="image/*" style="display:none">
+    <button class="klein" id="b-docx" title="Word-Datei mit dem Ablauf in den Ablauf-Ordner legen und gleich laden">📄 .docx hochladen …</button>
+    <input type="file" id="docx-datei" accept=".docx" style="display:none">
     ${scanZustand === "laeuft" ? `<span class="leise">Texterkennung läuft …</span>` : ""}
     ${scanFehler ? `<span class="marke rot">${esc(scanFehler)}</span>` : ""}</div>`;
   if (scanZustand === "fertig")
@@ -404,6 +406,15 @@ async function verkleinern(datei) {  // groß fotografiert: auf ~2600 px verklei
   } catch { return datei; }
 }
 
+async function docxHochladen(datei) {
+  scanFehler = "";
+  try {
+    const r = await fetch("/ablauf/hochladen?name=" + encodeURIComponent(datei.name), { method: "POST", headers: { "X-Liedfilter": "1" }, body: datei });
+    const d = r.status === 200 ? await r.json() : { fehler: r.status === 413 ? "Datei zu groß" : "Hochladen nicht möglich" };
+    if (d.fehler) scanFehler = d.fehler; else befehl({ aktion: "ablauf_laden", datei: d.datei });
+  } catch { scanFehler = "Liedfilter nicht erreichbar"; }
+  gezeichnet = ""; zeichnen(stand);
+}
 async function scannen(datei) {
   scanZustand = "laeuft"; scanFehler = ""; zeichnen(stand);
   try {
@@ -918,6 +929,7 @@ function zeichnen(s) {
 document.addEventListener("change", ev => {
   const el = ev.target;
   if (el.id === "startzeit") { if (el.value) befehl({ aktion: "ablauf_startzeit", wert: el.value }); return; }
+  if (el.id === "docx-datei") { if (el.files && el.files[0]) docxHochladen(el.files[0]); el.value = ""; return; }
   if (el.id === "scan-datei") { if (el.files && el.files[0]) scannen(el.files[0]); el.value = ""; return; }
   if (el.dataset.aktion === "strophe") {
     const id = el.dataset.id, w = el.dataset.zahl ? +el.value : el.value, gew = new Set(strophenWahl[id] || []);
@@ -1051,6 +1063,7 @@ document.addEventListener("click", ev => {
   }
   else if (el.dataset.aktion === "folge_ok") folgeSpeichern();
   else if (el.id === "b-scan") $("scan-datei").click();
+  else if (el.id === "b-docx") $("docx-datei").click();
   else if (el.id === "b-scan-laden") {
     const laden = () => { befehl({ aktion: "ablauf_text_laden", text: scanText }); scanZustand = null; scanText = ""; reiter = "ablauf"; };
     if (stand.punkte.some(p => p.erledigt)) zweifach(el, "Fortschritt geht verloren – nochmal klicken", laden);

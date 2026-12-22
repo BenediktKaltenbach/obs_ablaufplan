@@ -57,7 +57,8 @@ MEDIEN_FUELLWOERTER = {"eine", "einer", "einem", "einen", "dazu", "ueber", "übe
 PSALM_ODER_NUMMER_RE = re.compile(r"\bpsalm|\b(eg|gl|fl|fuel|feiern\s*&?\s*loben)\s*\d", re.I)
 # Gemeinsamer Ordner im Ablauf-Ordner (OneDrive): Plaene je Ablauf, Kategorien, Lied-Statistik
 GEMEINSAM_NAME = "Regie-Plugin"
-INDEX_ALTER_TAGE = 7  # Lied-Statistik von selbst neu aufbauen, wenn aelter
+INDEX_ALTER_TAGE = 1  # Lied-Statistik von selbst neu aufbauen, wenn aelter (Dock und Starter, beim Start)
+INDEX_SCHRUMPFEN_TAGE = 30  # erst dann darf eine Statistik mit weniger Plaenen die alte ersetzen
 DATUM_DATEI_RE = re.compile(r"^\d{6}.*\.docx$", re.I)  # 261220.docx, 261220PoCo.docx (nicht ~$...)
 MEDIEN_ORDNER_AUSLASSEN ={"hintergrund"}  # SongBeamer-Hintergruende sind keine Medien zum Zeigen
 
@@ -546,6 +547,20 @@ class Ablauf:
                 return kategorie_erkennen(z, stichworte) in ("lied", "") or bool(PSALM_ODER_NUMMER_RE.search(z))
 
             index = liederindex.bauen(ablaeufe, plaene, self._songs(), lese_zeilen, ist_lied, datum_finden)
+            # Der Starter des Pfarrers sieht meist weniger alte SongBeamer-Plaene als der Kirchenrechner:
+            # dann die gemeinsame Statistik nicht verschlechtern (nur wenn die alte lange nicht erneuert wurde)
+            alt = liederindex.lesen(self._index_pfad())
+            try:
+                alt_tage = (time.time() - self._index_pfad().stat().st_mtime) / 86400
+            except OSError:
+                alt_tage = 0
+            if alt and index["plaene"] < int(alt.get("plaene") or 0) and alt_tage < INDEX_SCHRUMPFEN_TAGE:
+                log.info("ABLAUF: Lied-Statistik behalten (%s Plaene, hier nur %d)", alt.get("plaene"), index["plaene"])
+                try:
+                    os.utime(self._index_pfad())  # nicht bei jedem Start neu versuchen
+                except OSError:
+                    pass
+                return
             liederindex.schreiben(self._index_pfad(), index)
             log.info("ABLAUF: Lied-Statistik: %d Plaene, %d Ablaeufe zugeordnet, %d Lieddateien",
                      index["plaene"], index["ablaeufe"], len(index["dateien"]))
@@ -1036,6 +1051,33 @@ class Ablauf:
                         "ueberschrift": str(d.get("ueberschrift") or Path(d["datei"]).stem),
                         "da": d["datei"] in dateien})
         return sorted(aus, key=lambda x: x["gespeichert"], reverse=True)
+
+    HOCHLADEN_MAX = 20 * 1024 * 1024
+
+    def hochladen(self, name: str, daten: bytes) -> str:
+        """Hochgeladene .docx in den Ablauf-Ordner legen; gibt den Dateinamen zurueck (zum Laden).
+        Gleicher Name mit anderem Inhalt: " (2)" usw. anhaengen, nie ueberschreiben."""
+        name = re.sub(r'[\\/:*?"<>|\x00-\x1f]', "_", Path(name or "").name).strip(" .")
+        if not name.lower().endswith(".docx") or name.startswith("~$"):
+            raise ValueError("Nur Word-Dateien (.docx)")
+        if not daten.startswith(b"PK") or len(daten) > self.HOCHLADEN_MAX:
+            raise ValueError("Keine gültige Word-Datei")
+        if not self.ordner.is_dir():
+            raise ValueError("Ablauf-Ordner nicht gefunden")
+        ziel, n = self.ordner / name, 2
+        while ziel.exists():
+            try:
+                if ziel.read_bytes() == daten:
+                    return ziel.name
+            except OSError:
+                pass
+            ziel = self.ordner / f"{Path(name).stem} ({n}).docx"
+            n += 1
+        tmp = ziel.with_name(ziel.name + ".neu")
+        tmp.write_bytes(daten)
+        tmp.replace(ziel)
+        log.info("ABLAUF: hochgeladen: %s (%d Bytes)", ziel.name, len(daten))
+        return ziel.name
 
     def laden(self, name: str) -> None:
         """Ablauf-Datei laden (mit den gemerkten Aenderungen) oder, mit

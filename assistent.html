@@ -59,6 +59,7 @@ const dateiName = d => d.split(/[\\/]/).pop();
 
 const STARTER = new URLSearchParams(location.search).has("starter");  // eigenes Programm (Starter im OneDrive)
 let suchI = null, suchText = "", suchErg = null, suchUhr = null, beendet = false;  // "+ hinzufuegen" am Ende
+let hochFehler = "", hochLaeuft = false;
 let stand = null, schritt = "start", datei = null, wahl = null, wartenSeit = 0, nrVorher = null, gezeichnet = "";
 // beantwortete Fragen dieser Sitzung (fuer "Zurueck"): [{id, text}]
 let verlauf = [];
@@ -98,7 +99,7 @@ function zeichnen() {
   const f = frage();
   const schl = JSON.stringify([schritt, datei, wahl, verlauf.length, f, stand.nr, schritt === "ende" ? [stand.punkte, suchI, suchErg] : null,
                                schritt === "fertig" ? [stand.col, beendet] : null,
-                               schritt === "start" ? [stand.dateien, stand.datei] : null, stand.meldung && stand.meldung.fehler ? stand.meldung.text : ""]);
+                               schritt === "start" ? [stand.dateien, stand.datei, hochFehler, hochLaeuft] : null, stand.meldung && stand.meldung.fehler ? stand.meldung.text : ""]);
   if (schl === gezeichnet) return;  // nichts geaendert: nicht neu zeichnen (keine Unruhe beim Lesen)
   gezeichnet = schl;
   let h = "", unter = "", anteil = 0;
@@ -109,7 +110,12 @@ function zeichnen() {
     h = `${fehler}<div class="frage">Welcher Gottesdienst?</div><div class="wahl">${(stand.dateien || []).slice(0, 12).map(d =>
       `<button class="karte${d === datei ? " an" : ""}" data-datei="${esc(d)}"><span class="name">${esc(dateiName(d))}</span>
         ${d === stand.datei ? `<div class="info">gerade geladen: ${esc(stand.ueberschrift)}</div>` : ""}</button>`).join("")
-      || `<div class="leise">Im Ablauf-Ordner liegt noch keine Datei (.docx).</div>`}</div>`;
+      || `<div class="leise">Im Ablauf-Ordner liegt noch keine Datei (.docx).</div>`}</div>
+      <div style="margin-top:14px"><button class="k" id="b-hochladen">📄 Word-Datei (.docx) hochladen …</button>
+        <input type="file" id="hochladen-datei" accept=".docx" style="display:none">
+        ${hochFehler ? `<span class="fehler" style="display:inline-block;margin:0 0 0 8px;padding:4px 8px">${esc(hochFehler)}</span>` : ""}
+        ${hochLaeuft ? `<span class="leise">wird hochgeladen …</span>` : ""}</div>
+      <div class="leise" style="margin-top:6px">Ein Klick auf einen Gottesdienst lädt ihn gleich.</div>`;
   } else if (schritt === "warten") {
     unter = "Ablauf wird gelesen";
     h = `<div class="frage">Einen Moment …</div><div class="leise">Die Lieder werden in der SongBeamer-Bibliothek gesucht.</div>`;
@@ -196,6 +202,22 @@ async function suchen() {
   zeichnen();
 }
 
+document.addEventListener("change", async ev => {
+  if (ev.target.id !== "hochladen-datei" || !ev.target.files || !ev.target.files[0]) return;
+  const f = ev.target.files[0];
+  hochFehler = ""; hochLaeuft = true; zeichnen();
+  try {
+    const r = await fetch("/ablauf/hochladen?name=" + encodeURIComponent(f.name),
+      { method: "POST", headers: { "X-Liedfilter": "1" }, body: f });
+    const d = r.status === 200 ? await r.json() : { fehler: r.status === 413 ? "Datei zu groß" : "Hochladen nicht möglich" };
+    hochLaeuft = false;
+    if (d.fehler) { hochFehler = d.fehler; zeichnen(); return; }
+    datei = d.datei; verlauf = []; merken();
+    nrVorher = stand.nr; wartenSeit = Date.now(); schritt = "warten";
+    befehl({ aktion: "ablauf_laden", datei });
+  } catch { hochLaeuft = false; hochFehler = "Keine Verbindung"; zeichnen(); }
+});
+
 document.addEventListener("input", ev => {
   if (ev.target.id !== "such") return;
   suchText = ev.target.value;
@@ -220,10 +242,12 @@ document.addEventListener("click", ev => {
     return;
   }
   if (ev.target.id === "b-ordner") { befehl({ aktion: "ablauf_col_ordner" }); return; }
+  if (ev.target.id === "b-hochladen") { $("hochladen-datei").click(); return; }
   const k = ev.target.closest(".karte");
   if (k) {
-    if (k.dataset.datei !== undefined) datei = k.dataset.datei;
-    else if (k.dataset.j !== undefined) wahl = +k.dataset.j;
+    // Einfachauswahl: ein Klick genügt, es geht gleich weiter (Nutzer 22.12.2026)
+    if (k.dataset.datei !== undefined) { datei = k.dataset.datei; zeichnen(); $("b-weiter").click(); return; }
+    else if (k.dataset.j !== undefined) { wahl = +k.dataset.j; zeichnen(); $("b-weiter").click(); return; }
     else if (k.dataset.alle) wahl = wahl === "alle" ? null : "alle";
     else if (k.dataset.strophe !== undefined) {
       const s = new Set(Array.isArray(wahl) ? wahl : []), n = +k.dataset.strophe;

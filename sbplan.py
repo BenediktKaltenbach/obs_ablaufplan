@@ -789,6 +789,21 @@ _ENDE_RE = re.compile(rf"(?<=[^\d\s,])\s*,\s*(?P<l>{_STUECK}(?:{_TRENN}{_STUECK}
 _ENDE_OHNE_KOMMA_RE = re.compile(
     rf"(?<=[^\W\d])\s+(?P<l>{_STUECK}(?:\s*(?:\.|\+|&|und)\s*{_STUECK})+)\s*\.?\s*$", re.IGNORECASE)
 
+# "Von guten Mächten 1,2, 5,6", "Großer Gott 1-3": bei einem Lied ist jede Zahlenliste am Ende
+# verdaechtig (Nutzer 22.12.2026) - auch mit Komma und Leerzeichen; eine einzelne Zahl nicht
+# ("Du bist Herr 4", "Psalm 23"). "EG 65 1,2": die Liednummer nach EG/Nr. bleibt geschuetzt.
+_ENDE_FREI_RE = re.compile(
+    rf"(?<=[^\W\d])[\s:–-]+(?P<l>{_STUECK}(?:{_TRENN}{_STUECK})+|{_ZAHL}\s*(?:-|–|—|bis)\s*{_ZAHL})\s*\.?\s*$",
+    re.IGNORECASE)
+# ... aber nicht nach einem Bibelbuch: "Römer 8,1-3", "Joh 3,16" sind Kapitel und Verse
+_BIBEL_VOR_RE = re.compile(
+    r"\b(?:Gen|Ex|Lev|Num|Dtn|Jos|Ri|Rut|Sam|Kön|Chr|Esr|Neh|Est|Hiob|Ijob|Ps|Psalm|Spr|Pred|Koh|Hld|Jes|Jesaja|"
+    r"Jer|Jeremia|Klgl|Ez|Hes|Dan|Hos|Joel|Am|Amos|Obd|Jona|Mi|Micha|Nah|Hab|Zef|Hag|Sach|Mal|Mose|Mt|Matth?\w*|Mk|"
+    r"Mark\w*|Lk|Luk\w*|Joh|Johannes|Apg|Röm|Römer|Kor|Korinther|Gal|Eph|Phil|Kol|Thess|Tim|Tit|Phlm|Hebr|Jak|"
+    r"Petr|Jud|Offb)\.?\s*$", re.IGNORECASE)
+_BUCH_LEER_RE = re.compile(
+    rf"\b{_BUCH}\s*\d{{1,4}}[a-z]?\s+(?:{_STR_WORT}\s*)?(?P<l>{_LISTE})\s*\.?\s*$", re.IGNORECASE)
+
 MAX_STROPHE = 30
 
 
@@ -820,8 +835,12 @@ def strophen_aus_text(text: str) -> list[int] | None:
     if not text:
         return None
     t = _DATUM_RE.sub(" ", text)
-    for regex in (_MIT_WORT_RE, _NACH_BUCH_RE, _KLAMMER_RE, _ENDE_RE, _ENDE_OHNE_KOMMA_RE):
+    if not _MIT_WORT_RE.search(t):  # "(Orgel)", "(mit Chor)" am Ende weg, "(Str. 1-3)" nicht
+        t = re.sub(r"\s*\([^()]*[^\d\s,.+\-–()][^()]*\)\s*$", "", t)
+    for regex in (_MIT_WORT_RE, _NACH_BUCH_RE, _BUCH_LEER_RE, _KLAMMER_RE, _ENDE_RE, _ENDE_OHNE_KOMMA_RE, _ENDE_FREI_RE):
         for m in regex.finditer(t):
+            if regex is _ENDE_FREI_RE and _BIBEL_VOR_RE.search(t[:m.start()]):
+                continue
             zahlen = _liste_zahlen(m.group("l"))
             if zahlen:
                 return zahlen
