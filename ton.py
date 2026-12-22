@@ -172,7 +172,9 @@ def geraet_finden(name: str) -> int | None:
 class Aufnahme:
     """Nimmt fortlaufend auf und ruft bei_block(np.ndarray Werte x Kanaele) auf (eigener Faden)."""
 
-    def __init__(self, geraet: int, bei_block, kanaele: int = 2, rate: int = RATE):
+    def __init__(self, geraet: int, bei_block, kanaele: int = 2, rate: int = RATE,
+                 block_s: float = BLOCK_S, puffer: int = 4):
+        self.block_s, self.anzahl = block_s, puffer
         self.geraet, self.bei_block, self.kanaele, self.rate = geraet, bei_block, kanaele, rate
         self.h = wintypes.HANDLE()
         self.koepfe: list[WAVEHDR] = []
@@ -188,8 +190,8 @@ class Aufnahme:
                 break
         else:
             return code
-        groesse = int(self.rate * BLOCK_S) * self.kanaele * 2
-        for _ in range(4):
+        groesse = int(self.rate * self.block_s) * self.kanaele * 2
+        for _ in range(self.anzahl):
             p = ctypes.create_string_buffer(groesse)
             k = WAVEHDR(ctypes.cast(p, ctypes.c_void_p), groesse, 0, 0, 0, 0, None, 0)
             _winmm.waveInPrepareHeader(self.h, ctypes.byref(k), ctypes.sizeof(k))

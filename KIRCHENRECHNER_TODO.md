@@ -315,7 +315,10 @@ Am Handy `http://<Rechner>:8766/app` öffnen (PIN wie bisher). Wischen oder oben
 **OBS-Audioquellen als Kanal:** Das Audio-Interface **Focusrite** in OBS als Audioquelle anlegen
 (Quelle „Audioeingabe-Aufnahme“, Gerät Focusrite), falls noch nicht da. Dann in der App ☰ → „OBS-Audioquellen“
 anhaken. Prüfen: Lautstärke/stumm in der App = OBS-Audiomixer?
-**Abhören am Handy (Stream-Ton live):** Einrichten, sonst bleibt es aus:
+**Abhören am Handy (Stream-Ton live):** Geht seit 22.12.2026 ohne Einrichtung: Die App hört den Eingang der
+OBS-Tonquelle mit (Focusrite = Pult-Ton), ohne Glocken, Videos und OBS-Filter. Prüfen: Verzögerung, Aussetzer.
+Nur für die komplette OBS-Mischung wäre das Folgende nötig. **Achtung Kirchenrechner:** Das Monitoring-Gerät ist
+schon belegt („Lautsprecher (2- USB Audio CODEC)“, Glocken stehen auf „Monitor und Ausgabe“) – nicht umstellen.
 1. Ein Ausgabegerät, das niemand im Raum hört: am besten das kostenlose virtuelle Kabel „VB-CABLE“ (VB-Audio,
    Installation nur nach deinem OK) oder ein unbenutzter Ausgang. **Nie die Lautsprecher/das Pult im Raum!**
 2. OBS → Einstellungen → Audio → **Monitoring-Gerät** = dieses Gerät.

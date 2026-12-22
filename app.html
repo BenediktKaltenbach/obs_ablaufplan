@@ -223,8 +223,7 @@ input[type=text], input[type=number] { font: inherit; background: #151a22; color
           <div class="gruppe">
             <h4>Abhören wie im Stream</h4>
             <button class="gross" id="hoer-start">🎧 Stream-Ton abhören</button>
-            <p class="klein">Du hörst live (ohne die YouTube-Verzögerung), was OBS in den Stream schickt – alle Quellen
-              zusammen, nicht nur diese. Kopfhörer einstecken! Läuft weiter, wenn du den Teil wechselst; oben „Stopp“.</p>
+            <p class="klein"><span id="hoer-info"></span> Kopfhörer einstecken! Läuft weiter, wenn du den Teil wechselst; oben „Stopp“.</p>
           </div>
         </div>
         <div id="detail-pult">
@@ -841,6 +840,9 @@ function detailZeichnen() {
     b.textContent = `${PARAM[b.dataset.param].name} ${PARAM[b.dataset.param].text(wert(k, b.dataset.param))}`;
     b.onclick = () => waehle(k.name, b.dataset.param);
   });
+  $("hoer-info").textContent = ton.abhoeren?.art === "eingang"
+    ? `Du hörst live (ohne die YouTube-Verzögerung), was vom Pult in den Stream geht${ton.abhoeren.quelle ? ` („${ton.abhoeren.quelle}“)` : ""}, so laut wie in OBS eingestellt. Nicht dabei: Glocken, Videos und OBS-Filter wie die Rauschunterdrückung.`
+    : "Du hörst live (ohne die YouTube-Verzögerung), was OBS in den Stream schickt – alle Quellen zusammen, nicht nur diese.";
   if (istObs(k)) return;
   eqVorlagenZeichnen(k);
   const eqOn = wert(k, "eq_on");

@@ -198,6 +198,8 @@ def starte_panel(port: int, warten_s: float = 10, fern=None) -> Panel | None:
                     self._antwort(404)
             elif pfad == "/ton/status":
                 stand = panel.mischer.schnappschuss() if panel.mischer else {"laedt": True}
+                if panel.abhoeren is not None:
+                    stand["abhoeren"] = panel.abhoeren.info()
                 self._antwort(200, json.dumps(stand, ensure_ascii=False).encode())
             elif pfad == "/ton/abhoeren":  # Stream-Ton roh (PCM 16 bit) bis die App aufhoert
                 self._abhoeren()

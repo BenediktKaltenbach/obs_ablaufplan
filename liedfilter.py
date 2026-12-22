@@ -106,7 +106,7 @@ def _lauf(e, mit_obs: bool) -> None:
             panel.obston = ObsTon(lambda: neuer_client(e))  # OBS-Audioquellen als Kanaele
             panel.mischer = Mischer(mikros, obs=panel.obston)
             from abhoeren import Abhoeren
-            panel.abhoeren = Abhoeren(str(e.ton.get("abhoeren_geraet", "")))
+            panel.abhoeren = Abhoeren(str(e.ton.get("abhoeren_geraet", "")), obs=panel.obston)
         except Exception as fehler:
             log.warning("App-Teile nicht geladen: %s", fehler)
     # Stream-Ton: Uebersteuerung live erkennen
@@ -117,6 +117,8 @@ def _lauf(e, mit_obs: bool) -> None:
             ton = TonWaechter(e.ton)
             ton.start()
             ablauf.ton = ton
+            if panel and panel.abhoeren is not None:
+                panel.abhoeren.waechter = ton  # kennt Tonquelle und Eingang von OBS
         except Exception as fehler:  # nie den Liedfilter verhindern
             log.warning("TON: nicht gestartet: %s", fehler)
             ton = None

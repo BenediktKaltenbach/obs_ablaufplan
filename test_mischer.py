@@ -602,6 +602,17 @@ def kaputt():
 
 
 ab2 = abhoeren.Abhoeren(quelle=kaputt)
+_tw = SimpleNamespace(geraet_fest="", geraet_name="", quelle="")
+_ot = SimpleNamespace(gewuenscht=["Glocken"], stand={}, gefragt=[], anfragen=lambda n: _ot.gefragt.append(n))
+ab3 = abhoeren.Abhoeren(waechter=_tw, obs=_ot)
+pruefe("noch nicht" in ab3.bereit(), "ohne Geraet: OBS-Tonquelle noch unbekannt")
+_tw.quelle, _tw.geraet_name = "Pult", "Analogue 1 + 2"
+pruefe(ab3.bereit() == "" and ab3.info() == {"art": "eingang", "quelle": "Pult"}, "Eingang der OBS-Quelle wird benutzt, nichts einzurichten")
+pruefe(ab3._lautstaerke() == 1 and ab3._lautstaerke() == 1 and _ot.gefragt == [["Glocken", "Pult"]], "Lautstaerke unbekannt: unveraendert, OBS nur ab und zu gefragt")
+_ot.stand["Pult"] = {"db": -20.0, "stumm": False}
+pruefe(abs(ab3._lautstaerke() - 0.1) < 1e-9, "-20 dB in OBS: ein Zehntel")
+_ot.stand["Pult"]["stumm"] = True
+pruefe(ab3._lautstaerke() == 0, "stumm in OBS: still")
 pruefe(list(ab2.hoeren()) == [] and "CABLE" in ab2.fehler, "Fehler kommt an, Hoerer endet")
 
 print()
