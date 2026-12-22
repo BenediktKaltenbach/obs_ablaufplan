@@ -290,6 +290,48 @@ Kirchenrechner 21.12.2026: Pull, Pakete (segno) und Plugin 1.1 erledigt, alle Te
   bleibt aus)? Das Plugin liest die Szenen nach dem Anlegen neu ein; bitte einmal prüfen.
 - Bildschärfe bei 1,5× / 1,8× im Stream ansehen; ab 2× warnt das Dock.
 
+## 6h. Handy-App „Regie“: Ablauf | Ton | SongBeamer (erster Entwurf 22.12.2026 auf dem Laptop, `test_mischer.py`)
+Am Handy `http://<Rechner>:8766/app` öffnen (PIN wie bisher). Wischen oder oben tippen: Ablauf, Ton, SongBeamer.
+**Ton – am echten Pult prüfen (Pult MIDI → CTL ASGN muss die Werkstabelle sein, Modus TABLE):**
+- Fader eines Kanals am Pult bewegen: Steht er in der App an der richtigen Stelle? Zeigt die App bei
+  0 dB am Pult „≈ 0,0 dB“? (Umrechnung 10 bit, 823 = 0 dB ist angenommen.)
+- In der App Fader antippen, rechts am Feinregler langsam ziehen: Fährt der Motorfader mit, in kleinen Schritten?
+  **Erst mit einem Kanal probieren, der gerade nicht live ist.**
+- ON aus der App: schaltet der richtige Kanal? Kanal 25–32 (MIDI-Kanal 2) einmal mit prüfen.
+- EQ: am Pult an einem Kanal Gain/Frequenz/Q drehen. Stimmen die Werte in der App (Gain in dB mit
+  Vorzeichen, Frequenz, Q)? Dann in der App Gain um 1 dB ändern. Bei Abweichung: Werte notieren (Pult-Anzeige
+  und App) und mir geben – die Umrechnung ist aus dem Handbuch geraten.
+- **Raum-Busse:** ☰ → „Raum-Busse lernen“, dann am Pult an EINEM Kanal die Zuweisung Bus 1–4 aus- und
+  einschalten. Meldet die App 4 Schalter? Dann in der Detailseite „nur Stream“ an einem Probekanal: Ist er im Raum
+  weg und im Stream noch da? Kommt der Stream über Stereo oder über einen anderen Bus? (Mir sagen, wie das
+  Pult geroutet ist.) Sendet das Pult bei Bus-Zuweisung kein Parameter Change, klappt das Lernen nicht – dann
+  MIDI → SETUP „Parameter Change Tx“ prüfen.
+- „Raum-Stand abfragen“: Antwortet das Pult auf die Anfrage (Raum-Anzeige wechselt von „?“)?
+- **Stand abfragen (gebaut 22.12.2026):** Das Plugin lernt die Abfrage-Adresse selbst, sobald am Pult
+  ein Regler bewegt wird (CC und Parameter Change kommen gleichzeitig). Prüfen: einen Fader zweimal bewegen →
+  ☰ zeigt „Schon bekannt: Fader“? App neu öffnen → stehen die Fader aller Kanäle ohne Bewegen richtig? Dasselbe
+  für eine ON-Taste und je EQ-Regler (G/F/Q je Band) einmal. Voraussetzung: MIDI → SETUP Tx **Parameter Change**
+  an (stand am 20.12.2026 schon an). Kommt nichts: `liedfilter.log` nach „Mischer: Abfrage … gelernt“ durchsuchen.
+**OBS-Audioquellen als Kanal:** Das Audio-Interface **Focusrite** in OBS als Audioquelle anlegen
+(Quelle „Audioeingabe-Aufnahme“, Gerät Focusrite), falls noch nicht da. Dann in der App ☰ → „OBS-Audioquellen“
+anhaken. Prüfen: Lautstärke/stumm in der App = OBS-Audiomixer?
+**Abhören am Handy (Stream-Ton live):** Einrichten, sonst bleibt es aus:
+1. Ein Ausgabegerät, das niemand im Raum hört: am besten das kostenlose virtuelle Kabel „VB-CABLE“ (VB-Audio,
+   Installation nur nach deinem OK) oder ein unbenutzter Ausgang. **Nie die Lautsprecher/das Pult im Raum!**
+2. OBS → Einstellungen → Audio → **Monitoring-Gerät** = dieses Gerät.
+3. In OBS bei jeder Quelle, die in den Stream geht: Erweiterte Audioeigenschaften → **„Monitor und Ausgabe“**.
+4. `einstellungen.lokal.toml`: `[ton] abhoeren_geraet = "CABLE Input"` (Teil des Gerätenamens).
+5. Paket `soundcard` in die `.venv` (fehlt noch; Installation mit OK).
+Dann in der App bei einer OBS-Quelle „Details“ → 🎧. Prüfen: Verzögerung (soll < 0,5 s), Klang = Stream?
+**Ideen für später (Nutzer, 22.12.2026):** Tablet: Ablauf und Ton/SongBeamer nebeneinander (Splitscreen).
+Android-APK (WebView-Hülle), zum Herunterladen per QR-Code direkt vom Regie-Plugin (`/app.apk`), Update-QR dazu.
+
+**SongBeamer:** Folien des laufenden Lieds (2 nebeneinander, Rahmen um die aktuelle), Antippen = diese Folie,
+H/B unten, ☰ Plan → anderes Lied laden (mit Rückfrage). Prüfen: stimmt die markierte Folie mit SongBeamer
+überein (auch bei Refrain-Wiederholung)? Lädt „Plan“ das richtige Lied?
+**Installieren:** Android Chrome „Zum Startbildschirm“ geht schon über http (nur Verknüpfung). Für eine echte
+App (Vollbild, iOS) braucht es HTTPS → Tailscale mit `*.ts.net`-Zertifikat einrichten (noch nicht gebaut).
+
 ## 7. Kategorien verfeinern (Wunsch vom 21.12.2026)
 - **Austeilung → Szene „Abendmahl“, immer.** Nicht das ganze Abendmahl (Einsetzungsworte usw.),
   nur die Austeilung. Heute schon so: Steht „Austeilung“ im Punkt, geht er auf die Szene

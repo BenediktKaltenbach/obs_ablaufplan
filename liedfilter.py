@@ -96,6 +96,19 @@ def _lauf(e, mit_obs: bool) -> None:
         mikros.start()
         ablauf.mikros = mikros
         mikros.kategorie_namen = ablauf.mikro_kategorie_namen()  # im Dock bearbeitbar (kategorien.json)
+    if panel:  # Handy-App: Ton- und SongBeamer-Teil (nie den Liedfilter verhindern)
+        try:
+            from sbteil import SbTeil
+            panel.sbteil = SbTeil(songbeamer)
+            from mischer import Mischer
+            from obs_anbindung import neuer_client
+            from obs_ton import ObsTon
+            panel.obston = ObsTon(lambda: neuer_client(e))  # OBS-Audioquellen als Kanaele
+            panel.mischer = Mischer(mikros, obs=panel.obston)
+            from abhoeren import Abhoeren
+            panel.abhoeren = Abhoeren(str(e.ton.get("abhoeren_geraet", "")))
+        except Exception as fehler:
+            log.warning("App-Teile nicht geladen: %s", fehler)
     # Stream-Ton: Uebersteuerung live erkennen
     ton = None
     if e.ton.get("aktiv", True):
@@ -179,6 +192,9 @@ def _lauf(e, mit_obs: bool) -> None:
     sitzung.speichern(sofort=True)
     if panel and panel.livebild is not None:
         panel.livebild.ende.set()
+    for teil in ("obston", "abhoeren"):
+        if panel and getattr(panel, teil, None) is not None:
+            getattr(panel, teil).ende.set()
     if mikros is not None:
         mikros.schliessen()
     if st is not None and obs is not None:

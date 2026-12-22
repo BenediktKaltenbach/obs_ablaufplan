@@ -34,12 +34,19 @@ SPERRE_S = 60         # erste Sperre, danach jeweils doppelt
 SPERRE_MAX_S = 3600
 
 
+QR_PX = 150  # Anzeigegroesse der QR-Codes im Dock
+
+
 def _qr_svg(text: str) -> str:
     try:
         import segno
     except ImportError:
         return ""
-    return segno.make(text, error="m", micro=False).svg_inline(scale=4, dark="#000", light="#fff", border=3)
+    q = segno.make(text, error="m", micro=False)
+    svg = q.svg_inline(scale=4, dark="#000", light="#fff", border=3)
+    # Immer gleich gross anzeigen, egal wie viele Punkte der Code hat (WLAN-Code ist dichter)
+    w, h = q.symbol_size(scale=4, border=3)
+    return svg.replace(f'<svg width="{w}" height="{h}"', f'<svg viewBox="0 0 {w} {h}" width="{QR_PX}" height="{QR_PX}"', 1)
 
 
 def _wlan_text(name: str, passwort: str) -> str:
@@ -221,12 +228,12 @@ class Fernbedienung:
         if jetzt - self._wlan_um > 30:
             self._wlan_jetzt, self._wlan_um = wlan_jetzt(), jetzt
         adressen = lan_adressen() if self.server else []
-        adresse = f"http://{adressen[0]}:{self.port}/ablauf" if adressen else ""
+        adresse = f"http://{adressen[0]}:{self.port}/app" if adressen else ""  # App: Ablauf | Ton | SongBeamer
         wlan = self.wlan_name or self._wlan_jetzt
         return {
             "aktiv": self.aktiv, "laeuft": self.server is not None, "fehler": self.fehler,
             "pin": self.pin, "adresse": adresse,
-            "weitere": [f"http://{a}:{self.port}/ablauf" for a in adressen[1:]],
+            "weitere": [f"http://{a}:{self.port}/app" for a in adressen[1:]],
             "qr": self._qr(adresse) if adresse else "",
             "angemeldet": len(self.anmeldungen),
             "wlan_name": wlan, "wlan_gespeichert": bool(self.wlan_name), "wlan_passwort": bool(self.wlan_passwort),

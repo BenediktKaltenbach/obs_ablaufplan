@@ -197,6 +197,20 @@ Der Nutzer startet `einrichten.cmd`, oder du führst die Schritte selbst aus. De
       Abfragen, Neuladen erst wenn die Seite selbst wieder kommt (Firefox-Fehlerseite lädt nicht neu).
       Kameras „von Hand“: am Handy keine Szenen-Auswahl. `#platz` (Jetzt nach oben) nie am Handy.
     - Nach dem Laden eines Ablaufs (`_aus_zeilen`): SongBeamer und Mikros automatisch an (Nutzer, 22.12.2026).
+    - Handy-App `app.html` (`/app`, Manifest `app.webmanifest`, `test_mischer.py`; Entwurf 22.12.2026): Teile
+      Ablauf (iframe `/ablauf?handy=1&app=1`, `appSichtbar()` stoppt das Live-Bild) | Ton | SongBeamer, Wischen.
+      Ton (`mischer.py`, `/ton/status`, `ton_*`): 01V96 V2 über die Werks-CC-Tabelle (`pult_tabelle.py`, Formel
+      gegen Handbuch 01V96i S. 157–172 geprüft, passt zu CC 3/35, 68/69 aus der Kirche). Fader 10 bit
+      (14 bit links ausgerichtet), Gain/ATT 14 bit mit Vorzeichen in 0,1 dB – angenommen, am Pult prüfen.
+      Feinregler ändert nur relativ zum gemeldeten Stand. Parameter-Change-Elementnummern stehen nicht im
+      Handbuch („consult your dealer“) → Raum-Busse (1–4) werden gelernt, Kanal = letztes Byte des Kopfs.
+      SongBeamer (`sbteil.py`, `/sb/status`, `sb_*`, `sbplan.folien_mit_text`). Prüfliste: TODO 6h.
+      Stand abfragen: `Mischer._paaren` lernt Parameter-Change-Köpfe aus gleichzeitigen CC+SysEx (2× gesehen,
+      eindeutig), `abgleich` fragt alle Kanäle (3n), `bei_bedarf_abfragen` alle 20 s, solange die App schaut.
+      OBS-Quellen als Kanal (`obs_ton.py`, eigene Verbindung wie Live-Bild, `obs_quellen` in mischer.json).
+      Abhören (`abhoeren.py`, `/ton/abhoeren`, PCM 48 kHz roh, WASAPI-Loopback über `soundcard` vom
+      OBS-Monitoring-Gerät `[ton] abhoeren_geraet`; leer = aus, nie Raum-Lautsprecher raten).
+      Handy: Kategorien/Laden als Knöpfe im Kopf (`handy-mehr`). QR-Codes gleich groß, Adresse → `/app`.
     - Fragen im Dock als Pop-up nur beim ersten Laden eines Ablaufs auf diesem Rechner (`schon_geladen`
       im Stand) und vor dem Gottesdienst. Kamera-Fragen (`ort: "kirche"`, nicht im Assistenten):
       Kameramann ja → Automatik aus; nein → Totale/Nah/Nah-Kategorien → `standard_kameras`

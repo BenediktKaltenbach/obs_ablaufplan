@@ -210,6 +210,9 @@
   .reiter button:hover { color: var(--text); background: none; }
   .reiter button.an { color: var(--text); border-bottom-color: var(--blau); }
   .reiter-inhalt { margin-top: 8px; }
+  .handy-mehr { margin-top: 6px; gap: 6px; }
+  .handy-mehr button.an { background: var(--blau); color: #fff; }
+  .handy-zurueck { gap: 10px; align-items: center; margin-bottom: 8px; }
   .handy-qr { display: flex; gap: 14px; flex-wrap: wrap; margin-top: 8px; }
   .handy-qr > div { text-align: center; font-size: 12px; color: var(--leise); }
   .handy-qr svg { display: block; border-radius: 4px; margin-bottom: 3px; }
@@ -615,7 +618,7 @@ function handyBereich(s) {
   if (!f.aktiv) return h + `<div class="leise" style="margin-top:6px">Einschalten, dann erscheinen hier ein QR-Code und die PIN.</div>`;
   if (f.qr || f.wlan_qr) h += `<div class="handy-qr">
       ${f.wlan_qr ? `<div>${f.wlan_qr}1. WLAN „${esc(f.wlan_name)}“</div>` : ""}
-      ${f.qr ? `<div>${f.qr}${f.wlan_qr ? "2. " : ""}Ablauf öffnen</div>` : ""}</div>`;
+      ${f.qr ? `<div>${f.qr}${f.wlan_qr ? "2. " : ""}App öffnen</div>` : ""}</div>`;
   h += `<div class="raster" style="margin-top:8px">
     <span class="leise">Adresse</span><span>${f.adresse ? `<b style="word-break:break-all">${esc(f.adresse)}</b>` : "keine Netzwerkverbindung"}
       ${f.weitere.length ? `<div class="leise">oder ${f.weitere.map(esc).join(", ")}</div>` : ""}</span>
@@ -909,11 +912,17 @@ function zeichnen(s) {
     const knopf = (k, name) => `<button data-reiter="${k}" class="${reiter === k ? "an" : ""}">${name}</button>`;
     const reiterHier = HANDY ? ["kategorien", "laden"] : ["kategorien", "mikros", "laden", "handy"];
     if (reiter !== "ablauf" && !reiterHier.includes(reiter)) reiter = "ablauf";
-    h = h.replace("%%REITER%%", `<div class="reiter">${knopf("ablauf", "Ablauf")}${reiterHier
-      .filter(k => teile[k]).map(k => knopf(k, teile[k].reiter)).join("")}</div>`);
+    if (HANDY) {  // Handy: keine Reiter; Kategorien und Laden als kleine Knöpfe im Kopf (Nutzer, 22.12.2026)
+      h = h.replace("</div>%%REITER%%", `<div class="zeile handy-mehr">${reiterHier.filter(k => teile[k]).map(k =>
+        `<button class="klein${reiter === k ? " an" : ""}" data-reiter="${reiter === k ? "ablauf" : k}">${k === "laden" ? "📂" : "🏷"} ${teile[k].reiter}</button>`).join("")}</div></div>`);
+    } else {
+      h = h.replace("%%REITER%%", `<div class="reiter">${knopf("ablauf", "Ablauf")}${reiterHier
+        .filter(k => teile[k]).map(k => knopf(k, teile[k].reiter)).join("")}</div>`);
+    }
     // kein Ablauf oder einer von gestern: Laden gleich im Reiter „Ablauf“ offen
     h += reiter === "ablauf" ? abl.replace("%%LADEN%%", abschnitt("laden", "Ablauf laden", ladenInhalt, true))
-                             : `<div class="reiter-inhalt">${teile[reiter].inhalt}</div>`;
+      : HANDY ? `<div class="reiter-inhalt"><div class="zeile handy-zurueck"><button data-reiter="ablauf">‹ Ablauf</button><b>${esc(teile[reiter].titel)}</b></div>${teile[reiter].inhalt}</div>`
+      : `<div class="reiter-inhalt">${teile[reiter].inhalt}</div>`;
   }
   $("inhalt").innerHTML = h + popupHtml;
   if (HANDY) {  // große Knöpfe unten, immer sichtbar (auch in den anderen Reitern)
@@ -1298,9 +1307,12 @@ function liveSchalter() {
   v.textContent = vorAn ? "Vorschau aus" : "▸ Vorschau";
   v.hidden = !liveAn;
 }
+// In der App (app.html) liegt diese Seite in einem Rahmen: ist ein anderer Teil zu sehen, kein Live-Bild laden
+let appVerdeckt = false;
+window.appSichtbar = (an) => { const vorher = appVerdeckt; appVerdeckt = !an; if (an && vorher) { liveLaden(); vorLaden(); } };
 async function liveLaden() {
   clearTimeout(liveUhr);
-  if (!HANDY || !liveAn || document.hidden) return;
+  if (!HANDY || !liveAn || document.hidden || appVerdeckt) return;
   const fps = liveFps === "auto" ? Math.max(1, Math.min(15, Math.round(1000 / liveDauer))) : +liveFps;
   const t0 = performance.now();
   try {
@@ -1331,7 +1343,7 @@ let vorUhr = null;
 async function vorLaden() {
   clearTimeout(vorUhr);
   const kachel = document.getElementById("vor-kachel");
-  if (!HANDY || !liveAn || !vorAn || document.hidden) { if (!vorAn) kachel.hidden = true; return; }
+  if (!HANDY || !liveAn || !vorAn || document.hidden || appVerdeckt) { if (!vorAn) kachel.hidden = true; return; }
   const fps = Math.max(0.5, (liveFps === "auto" ? Math.max(1, Math.min(15, Math.round(1000 / liveDauer))) : +liveFps) / 2);
   const t0 = performance.now();
   try {

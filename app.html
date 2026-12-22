@@ -1,0 +1,911 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#12161d">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Regie">
+<link rel="manifest" href="/app.webmanifest">
+<link rel="icon" href="/app-symbol.svg">
+<link rel="apple-touch-icon" href="/app-symbol.svg">
+<title>Regie</title>
+<style>
+:root {
+  --grund: #12161d; --flaeche: #1d2430; --flaeche2: #273041; --linie: #354052; --text: #e9edf3; --leise: #8c97a8;
+  --gruen: #3fb26b; --orange: #e8a33a; --rot: #d9534f; --blau: #4a8fd8; --gelb: #e8b84a;
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; height: 100%; background: var(--grund); color: var(--text);
+  font: 15px/1.3 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; overflow: hidden; }
+body { display: flex; flex-direction: column; height: 100dvh; padding-top: env(safe-area-inset-top); }
+button { font: inherit; color: inherit; background: var(--flaeche2); border: 1px solid var(--linie); border-radius: 10px;
+  padding: 8px 10px; cursor: pointer; touch-action: manipulation; }
+button:active { filter: brightness(1.3); }
+button[disabled] { opacity: .4; }
+
+/* Kopf: drei Teile, wischen oder tippen */
+#kopf { display: flex; gap: 4px; padding: 6px 8px; background: var(--flaeche); border-bottom: 1px solid var(--linie); flex: none; }
+#kopf button { flex: 1; border: none; background: none; color: var(--leise); padding: 6px 4px; border-radius: 8px; font-weight: 600; }
+#kopf button.an { color: var(--text); background: var(--flaeche2); }
+#kopf .punkt { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-left: 5px; vertical-align: middle; background: transparent; }
+#kopf .punkt.warn { background: var(--orange); }
+#band-rahmen { flex: 1; overflow: hidden; position: relative; }
+#band { display: flex; height: 100%; width: 300%; transition: transform .25s ease; }
+.teil { flex: none; min-width: 0; width: calc(100% / 3); height: 100%; display: flex; flex-direction: column; position: relative; overflow: hidden; }
+#ablauf-rahmen { flex: 1; border: 0; width: 100%; background: var(--grund); }
+.hinweis { padding: 8px 12px; background: #3a2b12; color: #f3d9a7; font-size: 13px; }
+.hinweis.rot { background: #3d1717; color: #f2b8b6; }
+.leiste { flex: none; display: flex; gap: 8px; padding: 8px; padding-bottom: calc(8px + env(safe-area-inset-bottom));
+  background: var(--flaeche); border-top: 1px solid var(--linie); align-items: stretch; }
+.leiste button { min-height: 48px; }
+
+/* ---------- Ton ---------- */
+#ton-haupt { flex: 1; display: flex; min-height: 0; }
+#streifen { flex: 1; display: grid; gap: 6px; padding: 6px; min-width: 0; }
+.streifen { background: var(--flaeche); border: 2px solid transparent; border-radius: 12px; display: flex; flex-direction: column;
+  align-items: stretch; padding: 6px; min-width: 0; gap: 6px; }
+.streifen.gewaehlt { border-color: var(--blau); }
+.streifen .name { font-weight: 700; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.streifen .unter { display: flex; justify-content: center; gap: 4px; font-size: 11px; color: var(--leise); flex-wrap: wrap; min-height: 18px; }
+.marke { border-radius: 6px; padding: 1px 5px; background: var(--flaeche2); }
+.marke.auto { background: #213a5c; color: #a9cdf6; }
+.marke.stream { background: #4a2d10; color: #f5c48a; }
+.marke.obs { background: #3a2250; color: #d6b8f5; }
+#hoer-leiste { display: none; align-items: center; gap: 8px; padding: 6px 10px; background: #2a1f3d; color: #e3d2fa; font-size: 13px; flex: none; }
+#hoer-leiste.an { display: flex; }
+#hoer-leiste span { flex: 1; }
+#hoer-leiste button { padding: 4px 12px; }
+#hoer-pegel { width: 60px; height: 6px; background: #151a22; border-radius: 3px; overflow: hidden; flex: none; }
+#hoer-pegel div { height: 100%; width: 0; background: #9b6fe0; }
+.gross { min-height: 56px; font-weight: 700; width: 100%; }
+#installieren { position: fixed; left: 10px; right: 10px; bottom: 80px; z-index: 25; background: #1d3350; border: 1px solid var(--blau);
+  border-radius: 14px; padding: 12px; display: none; box-shadow: 0 6px 20px #000a; }
+#installieren.offen { display: block; }
+#installieren .zeile { margin-top: 10px; }
+.fader { flex: 1; position: relative; border-radius: 8px; background: #151a22; min-height: 120px; touch-action: none; }
+.fader .schiene { position: absolute; left: 50%; top: 10px; bottom: 10px; width: 6px; margin-left: -3px; border-radius: 3px; background: #0b0e13; }
+.fader .fuell { position: absolute; left: 50%; bottom: 10px; width: 6px; margin-left: -3px; border-radius: 3px; background: var(--blau); }
+.fader .kappe { position: absolute; left: 18%; right: 18%; height: 26px; margin-bottom: -3px; border-radius: 6px;
+  background: linear-gradient(#d9dee6, #9aa3b0); box-shadow: 0 2px 4px #0008; }
+.fader .kappe::after { content: ""; position: absolute; left: 10%; right: 10%; top: 12px; height: 2px; background: #333; }
+.fader .skala { position: absolute; right: 3px; font-size: 9px; color: #5d6878; transform: translateY(50%); }
+.fader.unbekannt .kappe { opacity: .25; }
+.fader.gewaehlt { outline: 2px solid var(--blau); }
+.wert { text-align: center; font-variant-numeric: tabular-nums; font-size: 13px; color: var(--leise); }
+.on { min-height: 46px; font-weight: 800; letter-spacing: .5px; }
+.on.an { background: var(--gruen); border-color: var(--gruen); color: #04190c; }
+.on.aus { background: #2a1717; color: #c98b88; }
+.on.weiss-nicht { background: var(--flaeche2); color: var(--leise); }
+.eq-knopf { font-size: 13px; padding: 6px; }
+
+/* Feinregler rechts */
+#jog { width: 96px; flex: none; display: flex; flex-direction: column; gap: 6px; padding: 6px 6px 6px 0; }
+#jog-ziel { font-size: 12px; text-align: center; color: var(--leise); min-height: 30px; }
+#jog-wert { text-align: center; font-weight: 700; font-variant-numeric: tabular-nums; }
+#jog-feld { flex: 1; border-radius: 14px; background: repeating-linear-gradient(#232b38 0 6px, #1a2029 6px 12px);
+  border: 1px solid var(--linie); touch-action: none; position: relative; overflow: hidden; }
+#jog-feld.aus { opacity: .35; }
+#jog-feld .griff { position: absolute; left: 0; right: 0; top: 50%; height: 2px; background: var(--blau); }
+#jog button { padding: 10px 0; }
+#jog-tempo { font-size: 12px; }
+
+#ton-leiste .seiten { flex: 1; display: flex; align-items: center; justify-content: center; font-size: 13px; color: var(--leise);
+  border-radius: 10px; background: #151a22; touch-action: pan-y; }
+
+/* Ueberlagerungen (Detail, Menue, Fragen) */
+.ueber { position: absolute; inset: 0; background: var(--grund); display: none; flex-direction: column; z-index: 5; }
+.ueber.offen { display: flex; }
+.ueber .titel { display: flex; align-items: center; gap: 8px; padding: 8px; background: var(--flaeche); border-bottom: 1px solid var(--linie); }
+.ueber .titel b { flex: 1; }
+.ueber .inhalt { flex: 1; overflow: auto; padding: 8px; }
+#detail { right: 96px; }
+#teil1.detail-offen #ton-leiste { visibility: hidden; }  /* Feinregler bleibt sichtbar */
+#eq-kurve { width: 100%; height: 110px; background: #151a22; border-radius: 10px; display: block; }
+.eq-gitter { display: grid; grid-template-columns: 42px repeat(4, 1fr); gap: 4px; margin-top: 8px; align-items: center; }
+.eq-gitter .kopf { font-size: 11px; color: var(--leise); text-align: center; }
+.eq-gitter button { padding: 8px 2px; font-size: 12px; font-variant-numeric: tabular-nums; }
+.eq-gitter button.gewaehlt, .zeile button.gewaehlt { outline: 2px solid var(--blau); background: #1d3350; }
+.zeile { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
+.zeile > * { flex: 1; }
+.gruppe { margin-top: 12px; padding-top: 8px; border-top: 1px solid var(--linie); }
+.gruppe h4 { margin: 0 0 6px; font-size: 13px; color: var(--leise); font-weight: 600; }
+.wahl button.an { background: var(--blau); border-color: var(--blau); color: #fff; }
+.menue-zeile { display: flex; align-items: center; gap: 6px; padding: 6px 0; border-bottom: 1px solid var(--linie); }
+.menue-zeile span { flex: 1; }
+.menue-zeile button { padding: 6px 10px; }
+.menue-zeile input { width: 22px; height: 22px; }
+input[type=text], input[type=number] { font: inherit; background: #151a22; color: var(--text); border: 1px solid var(--linie);
+  border-radius: 8px; padding: 8px; min-width: 0; }
+.klein { font-size: 12px; color: var(--leise); }
+#frage { position: fixed; inset: 0; background: #000a; display: none; align-items: center; justify-content: center; z-index: 20; padding: 20px; }
+#frage.offen { display: flex; }
+#frage .kasten { background: var(--flaeche); border-radius: 14px; padding: 16px; max-width: 360px; width: 100%; }
+#frage .knoepfe { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; }
+#frage .knoepfe button { min-height: 46px; }
+#toast { position: fixed; left: 12px; right: 12px; bottom: 90px; background: #2d3a4d; padding: 10px 12px; border-radius: 10px;
+  display: none; z-index: 30; }
+#toast.rot { background: #5a2020; }
+
+/* ---------- SongBeamer ---------- */
+#sb-kopf { padding: 8px 10px; display: flex; gap: 8px; align-items: center; border-bottom: 1px solid var(--linie); }
+#sb-titel { flex: 1; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#sb-folien { flex: 1; overflow: auto; padding: 8px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; align-content: start; }
+.folie { aspect-ratio: 16 / 9; background: #000; border: 3px solid #2a2f38; border-radius: 4px; position: relative; overflow: hidden;
+  display: flex; align-items: center; justify-content: center; text-align: center; padding: 6px; cursor: pointer; }
+.folie .zeilen { font-size: clamp(7px, 2.2vw, 12px); line-height: 1.25; color: #fff; }
+.folie .zeilen div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.folie .teilname { position: absolute; left: 4px; top: 2px; font-size: 10px; color: #9aa3b0; }
+.folie.aktuell { border-color: var(--orange); box-shadow: 0 0 0 2px var(--orange); }
+.folie.aktuell.dunkel { border-color: #7a5a24; box-shadow: none; }
+.folie.aktuell.dunkel .zeilen { opacity: .35; }
+#sb-leer { grid-column: 1 / -1; color: var(--leise); padding: 20px; text-align: center; }
+#sb-leiste button { flex: 1; font-weight: 700; }
+#sb-leiste #sb-plan-knopf { flex: 1.4; font-weight: 600; }
+#sb-h.an, #sb-b.an { background: var(--orange); border-color: var(--orange); color: #241500; }
+#sb-plan { position: absolute; left: 0; right: 0; bottom: 0; max-height: 75%; background: var(--flaeche); border-top: 1px solid var(--linie);
+  border-radius: 14px 14px 0 0; display: none; flex-direction: column; z-index: 6; box-shadow: 0 -6px 20px #0008; }
+#sb-plan.offen { display: flex; }
+#sb-plan .liste { overflow: auto; padding: 4px 8px 8px; }
+.plan-zeile { display: flex; gap: 8px; align-items: center; padding: 10px 8px; border-radius: 8px; }
+.plan-zeile.aktuell { background: #3a2b12; }
+.plan-zeile.fehlt { opacity: .4; }
+.plan-zeile .typ { font-size: 11px; color: var(--leise); width: 46px; flex: none; }
+</style>
+</head>
+<body>
+<nav id="kopf">
+  <button data-teil="0">Ablauf<span class="punkt" id="p0"></span></button>
+  <button data-teil="1">Ton<span class="punkt" id="p1"></span></button>
+  <button data-teil="2">SongBeamer<span class="punkt" id="p2"></span></button>
+</nav>
+<div id="hoer-leiste"><span>🎧 Du hörst den Stream-Ton (live)</span><div id="hoer-pegel"><div></div></div><button id="hoer-stopp">Stopp</button></div>
+<div id="band-rahmen">
+<div id="band">
+  <!-- 1. Ablauf: die vorhandene Handy-Ansicht -->
+  <section class="teil" id="teil0">
+    <iframe id="ablauf-rahmen" src="/ablauf?handy=1&amp;app=1" title="Ablauf"></iframe>
+  </section>
+
+  <!-- 2. Ton -->
+  <section class="teil" id="teil1">
+    <div id="ton-hinweis"></div>
+    <div id="ton-haupt">
+      <div id="streifen"></div>
+      <div id="jog" data-kein-wischen>
+        <div id="jog-ziel">Fader oder Wert antippen</div>
+        <div id="jog-wert">–</div>
+        <button id="jog-hoch" aria-label="ein Schritt hoch">▲</button>
+        <div id="jog-feld"><div class="griff"></div></div>
+        <button id="jog-runter" aria-label="ein Schritt runter">▼</button>
+        <button id="jog-tempo">fein</button>
+      </div>
+    </div>
+    <div class="leiste" id="ton-leiste">
+      <button id="ton-zurueck">◀ 2</button>
+      <div class="seiten" id="ton-seiten" data-kein-wischen>–</div>
+      <button id="ton-vor">2 ▶</button>
+      <button id="ton-menue-knopf" aria-label="Kanäle einrichten">☰</button>
+    </div>
+
+    <div class="ueber" id="detail">
+      <div class="titel"><button id="detail-zu">‹</button><b id="detail-name"></b><button class="on" id="detail-on">ON</button></div>
+      <div class="inhalt">
+        <div id="detail-obs">
+          <div class="zeile"><button data-param="obs_vol">Lautstärke</button></div>
+          <div class="gruppe">
+            <h4>Abhören wie im Stream</h4>
+            <button class="gross" id="hoer-start">🎧 Stream-Ton abhören</button>
+            <p class="klein">Du hörst live (ohne die YouTube-Verzögerung), was OBS in den Stream schickt – alle Quellen
+              zusammen, nicht nur diese. Kopfhörer einstecken! Läuft weiter, wenn du den Teil wechselst; oben „Stopp“.</p>
+          </div>
+        </div>
+        <div id="detail-pult">
+        <canvas id="eq-kurve" width="600" height="220"></canvas>
+        <div class="zeile"><button id="eq-on">EQ an</button><button data-param="att">ATT</button><button data-param="pan">Pan</button><button data-param="fader">Fader</button></div>
+        <div class="eq-gitter" id="eq-gitter"></div>
+        <div class="gruppe">
+          <h4>Wohin geht der Kanal?</h4>
+          <div class="zeile wahl"><button id="raum-an">Raum + Stream</button><button id="raum-aus">nur Stream</button></div>
+          <div class="klein" id="raum-info"></div>
+        </div>
+        <p class="klein">Werte mit ≈ sind aus dem Handbuch umgerechnet und noch nicht am Pult geprüft.</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="ueber" id="ton-menue">
+      <div class="titel"><b>Kanäle in der App</b><button id="menue-zu">Fertig</button></div>
+      <div class="inhalt">
+        <div class="klein">Haken = in der App zeigen. Pfeile = Reihenfolge. Gilt nur für dieses Gerät.</div>
+        <div id="menue-liste"></div>
+        <div class="gruppe">
+          <h4>Kanal dazu (wie im Reiter Mikros)</h4>
+          <div class="zeile"><input type="text" id="neu-name" placeholder="Name, z. B. Orgel"><input type="number" id="neu-kanal" placeholder="Pult-Kanal" min="1" max="32" style="max-width:110px"><button id="neu-knopf" style="flex:none">＋</button></div>
+        </div>
+        <div class="gruppe">
+          <h4>OBS-Audioquellen als Kanal</h4>
+          <div class="klein">Lautstärke und stumm wie im OBS-Audiomixer. In den Details: Stream-Ton abhören.</div>
+          <div id="obs-liste"></div>
+        </div>
+        <div class="gruppe">
+          <h4>Streifen nebeneinander</h4>
+          <div class="zeile wahl" id="breite-wahl"><button data-b="auto">Auto</button><button data-b="2">2</button><button data-b="3">3</button><button data-b="4">4</button></div>
+        </div>
+        <div class="gruppe">
+          <h4>Raum-Busse (Bus 1–4) lernen</h4>
+          <div class="klein">Knopf drücken, dann am Pult an EINEM Kanal die Zuweisung zu Bus 1–4 aus- und wieder einschalten (15 s). Danach gilt das für alle Kanäle. <span id="raum-gelernt"></span></div>
+          <div class="zeile"><button id="raum-lernen">Raum-Busse lernen</button><button id="raum-vergessen">Vergessen</button></div>
+        </div>
+        <div class="gruppe">
+          <h4>Stand abfragen</h4>
+          <div class="klein">Das Plugin fragt alle Kanäle beim Öffnen und alle 20 s ab – für alles, dessen Adresse es kennt.
+            Die Adresse lernt es von selbst: Wird am Pult irgendwann ein Fader, eine ON-Taste oder ein EQ-Regler bewegt,
+            weiß es danach, wie es diesen Wert bei allen Kanälen erfragt. <span id="abfrage-info"></span></div>
+          <div class="zeile"><button id="abgleich">Jetzt abfragen</button></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 3. SongBeamer -->
+  <section class="teil" id="teil2">
+    <div id="sb-hinweis"></div>
+    <div id="sb-kopf"><div id="sb-titel">–</div><span class="klein" id="sb-seite"></span></div>
+    <div id="sb-folien"></div>
+    <div class="leiste" id="sb-leiste">
+      <button id="sb-plan-knopf">☰ Plan</button>
+      <button id="sb-h" title="nur Hintergrund">H</button>
+      <button id="sb-b" title="schwarz">B</button>
+    </div>
+    <div id="sb-plan">
+      <div class="titel" style="display:flex;padding:8px"><b style="flex:1">SongBeamer-Plan</b><button id="sb-plan-zu">Zu</button></div>
+      <div class="liste" id="sb-plan-liste"></div>
+    </div>
+  </section>
+</div>
+</div>
+
+<div id="frage"><div class="kasten"><div id="frage-text"></div><div class="knoepfe" id="frage-knoepfe"></div></div></div>
+<div id="toast"></div>
+<div id="installieren">
+  <b>Regie als Symbol auf den Startbildschirm?</b>
+  <div class="klein" id="installieren-text" style="margin-top:6px"></div>
+  <div class="zeile"><button id="inst-ja" hidden>Hinzufügen</button><button id="inst-spaeter">Später</button><button id="inst-nie">Nicht mehr fragen</button></div>
+</div>
+
+<script>
+"use strict";
+// ======================= Allgemein =======================
+const $ = (id) => document.getElementById(id);
+let teil = Math.max(0, Math.min(2, +(localStorage.getItem("appTeil") || 0)));
+
+async function befehl(daten) {
+  try {
+    const r = await fetch("/befehl", { method: "POST", headers: { "Content-Type": "application/json", "X-Liedfilter": "1" },
+      body: JSON.stringify(daten) });
+    if (r.status === 401) location.href = "/app";
+    return r.ok;
+  } catch (_) { toast("Keine Verbindung zum Regie-Plugin", true); return false; }
+}
+async function holeJson(url) {
+  const ab = new AbortController(), uhr = setTimeout(() => ab.abort(), 4000);
+  try {
+    const r = await fetch(url, { signal: ab.signal, cache: "no-store" });
+    if (r.status === 401) { location.href = "/app"; return null; }
+    if (!r.ok) throw new Error(r.status);
+    return await r.json();
+  } finally { clearTimeout(uhr); }
+}
+let toastUhr = null;
+function toast(text, rot) {
+  const t = $("toast"); t.textContent = text; t.className = rot ? "rot" : ""; t.style.display = "block";
+  clearTimeout(toastUhr); toastUhr = setTimeout(() => t.style.display = "none", 3500);
+}
+// Frage mit Knoepfen: [{text, wert}] -> Promise(wert | null)
+function frage(text, knoepfe) {
+  return new Promise((fertig) => {
+    $("frage-text").textContent = text;
+    const k = $("frage-knoepfe"); k.innerHTML = "";
+    for (const b of [...knoepfe, { text: "Abbrechen", wert: null }]) {
+      const e = document.createElement("button"); e.textContent = b.text;
+      if (b.farbe) e.style.background = b.farbe;
+      e.onclick = () => { $("frage").classList.remove("offen"); fertig(b.wert); };
+      k.appendChild(e);
+    }
+    $("frage").classList.add("offen");
+  });
+}
+
+// ======================= Teile + Wischen =======================
+function zeigeTeil(n) {
+  teil = Math.max(0, Math.min(2, n));
+  localStorage.setItem("appTeil", teil);
+  $("band").style.transform = `translateX(${-teil * 100 / 3}%)`;
+  document.querySelectorAll("#kopf button").forEach((b) => b.classList.toggle("an", +b.dataset.teil === teil));
+  // Live-Bild im Ablauf nur laden, solange man es sieht (Netz fuer den Stream schonen)
+  try { $("ablauf-rahmen").contentWindow.appSichtbar?.(teil === 0); } catch (_) {}
+  if (teil === 1) tonHolen();
+  if (teil === 2) sbHolen();
+}
+document.querySelectorAll("#kopf button").forEach((b) => b.onclick = () => zeigeTeil(+b.dataset.teil));
+
+function wischen(doc) {
+  let x0 = 0, y0 = 0, t0 = 0, aus = false;
+  doc.addEventListener("touchstart", (e) => {
+    const t = e.touches[0]; x0 = t.clientX; y0 = t.clientY; t0 = Date.now();
+    aus = e.touches.length > 1 || !!e.target.closest?.("[data-kein-wischen], input, select, textarea, .ueber.offen, #sb-plan.offen, #frage");
+  }, { passive: true });
+  doc.addEventListener("touchend", (e) => {
+    if (aus) return;
+    const t = e.changedTouches[0], dx = t.clientX - x0, dy = t.clientY - y0;
+    if (Math.abs(dx) > 70 && Math.abs(dx) > 1.8 * Math.abs(dy) && Date.now() - t0 < 700) zeigeTeil(teil + (dx < 0 ? 1 : -1));
+  }, { passive: true });
+}
+wischen(document);
+$("ablauf-rahmen").addEventListener("load", () => {
+  try { wischen($("ablauf-rahmen").contentDocument); } catch (_) {}
+  zeigeTeil(teil);
+});
+document.addEventListener("keydown", (e) => {
+  if (e.target.closest("input")) return;
+  if (e.key === "ArrowRight" && e.altKey) zeigeTeil(teil + 1);
+  if (e.key === "ArrowLeft" && e.altKey) zeigeTeil(teil - 1);
+});
+
+// ======================= Ton =======================
+// Umrechnungen nach dem 01V96-Handbuch (≈: am Pult noch nicht geprueft)
+const Q_WERTE = [10, 9, 8, 7, 6.3, 5.6, 5, 4.5, 4, 3.5, 3.2, 2.8, 2.5, 2.2, 2, 1.8, 1.6, 1.4, 1.2, 1.1, 1, .9, .8, .7, .63, .56, .5,
+  .45, .4, .35, .32, .28, .25, .22, .2, .18, .16, .14, .12, .11, .1];
+const BAENDER = [["low", "LOW"], ["lomid", "LO-MID"], ["himid", "HI-MID"], ["high", "HIGH"]];
+function faderDb(v) {  // 0-1023 -> dB (Yamaha-Kennlinie grob: 823 = 0 dB, 1023 = +10 dB)
+  if (v == null) return null;
+  if (v <= 0) return -Infinity;
+  if (v >= 423) return (v - 823) / 20;
+  return -20 - (423 - v) / 10;  // unterhalb -20 dB steiler
+}
+function dbText(d) { return d == null ? "?" : d === -Infinity ? "−∞" : (d > 0 ? "+" : "") + d.toFixed(1) + " dB"; }
+function hz(i) { return 21.2 * Math.pow(2, i / 12); }
+function hzText(i) { if (i == null) return "?"; const f = hz(i); return f >= 1000 ? (f / 1000).toFixed(f >= 10000 ? 1 : 2) + " k" : Math.round(f) + ""; }
+function qText(i, band) {
+  if (i == null) return "?";
+  if (i <= 40) return "" + Q_WERTE[i];
+  return band === "low" ? "Shelf/HPF" : band === "high" ? "Shelf/LPF" : "" + i;
+}
+const PARAM = {  // Anzeige, Schritt fein/grob, Grenzen
+  fader: { name: "Fader", text: (v) => "≈ " + dbText(faderDb(v)), fein: 1, grob: 8, min: 0, max: 1023 },
+  pan: { name: "Pan", text: (v) => v == null ? "?" : v === 63 ? "Mitte" : (v < 63 ? "L" + (63 - v) : "R" + (v - 63)), fein: 1, grob: 4, min: 0, max: 127 },
+  att: { name: "ATT", text: (v) => v == null ? "?" : "≈ " + (v / 10).toFixed(1) + " dB", fein: 1, grob: 5, min: -960, max: 120 },
+};
+for (const [b, n] of BAENDER) {
+  PARAM[b + "_q"] = { name: n + " Q", text: (v) => qText(v, b), fein: 1, grob: 2, min: 0, max: 42 };
+  PARAM[b + "_f"] = { name: n + " F", text: (v) => v == null ? "?" : "≈ " + hzText(v) + "Hz", fein: 1, grob: 3, min: 0, max: 119 };
+  PARAM[b + "_g"] = { name: n + " G", text: (v) => v == null ? "?" : "≈ " + (v > 0 ? "+" : "") + (v / 10).toFixed(1) + " dB", fein: 1, grob: 5, min: -180, max: 180 };
+}
+
+PARAM.obs_vol = { name: "Lautstärke", text: (v) => v == null ? "?" : v <= -600 ? "−∞" : (v / 10).toFixed(1) + " dB", fein: 1, grob: 10, min: -600, max: 0 };
+const istObs = (k) => k.art === "obs";
+const kid = (k) => istObs(k) ? "obs:" + k.name : k.nr;
+const faderParam = (k) => istObs(k) ? "obs_vol" : "fader";
+const steuerbar = (k) => istObs(k) ? !k.fehlt : !!k.nr;
+function faderAnteil(k, v) { return v == null ? 0 : istObs(k) ? (v + 600) / 600 : v / 1023; }
+let ton = null;                 // letzter Stand vom Plugin
+let lokal = {};                 // "nr:param" -> {wert, bis}: eigene Eingaben gewinnen kurz gegen alte Meldungen
+let auswahl = null;             // {name, param}
+let ab = 0;                     // erster sichtbarer Streifen
+let tonUhr = null;
+let grob = false;
+const einst = () => JSON.parse(localStorage.getItem("tonKanaele") || '{"reihe":[],"aus":[]}');
+const einstSpeichern = (e) => localStorage.setItem("tonKanaele", JSON.stringify(e));
+
+function sichtbare() {
+  if (!ton) return [];
+  const e = einst(), alle = ton.kanaele;
+  const rang = (k) => { const i = e.reihe.indexOf(k.name); return i < 0 ? 1000 + alle.indexOf(k) : i; };
+  return alle.filter((k) => !e.aus.includes(k.name)).sort((a, b) => rang(a) - rang(b));
+}
+function wert(k, p) {
+  const l = lokal[kid(k) + ":" + p];
+  if (l && l.bis > Date.now()) return l.wert;
+  const w = k.werte[p];
+  return w === undefined ? null : w;
+}
+function anzahl() {
+  const b = localStorage.getItem("tonBreite") || "auto";
+  if (b !== "auto") return +b;
+  const w = $("streifen").clientWidth || (innerWidth - 96);
+  return Math.max(2, Math.min(6, Math.floor(w / 108)));
+}
+
+async function tonHolen() {
+  clearTimeout(tonUhr);
+  if (teil !== 1 || document.hidden) return;
+  try {
+    const d = await holeJson("/ton/status");
+    if (d) { ton = d; tonZeichnen(); }
+    $("p1").classList.toggle("warn", !!d && !d.verbunden);
+  } catch (_) {
+    $("ton-hinweis").innerHTML = '<div class="hinweis rot">Keine Verbindung zum Regie-Plugin – ich versuche es weiter …</div>';
+  }
+  tonUhr = setTimeout(tonHolen, 700);
+}
+
+function tonZeichnen() {
+  if (ton.laedt) { $("ton-hinweis").innerHTML = '<div class="hinweis">Regie-Plugin lädt …</div>'; return; }
+  const hinweise = [];
+  if (!ton.verbunden) hinweise.push(["Mischpult nicht verbunden – die App kann gerade nichts schalten.", true]);
+  if (ton.lernen) hinweise.push([`Lerne Raum-Busse: jetzt am Pult Bus 1–4 an einem Kanal umschalten … (${ton.lernen} s)`, false]);
+  if (ton.meldung) hinweise.push([ton.meldung.text, ton.meldung.fehler]);
+  const hb = $("ton-hinweis"); hb.innerHTML = "";
+  for (const [text, rot] of hinweise) { const d = document.createElement("div"); d.className = "hinweis" + (rot ? " rot" : ""); d.textContent = text; hb.appendChild(d); }
+
+  const liste = sichtbare(), n = anzahl();
+  if (ab > Math.max(0, liste.length - n)) ab = Math.max(0, liste.length - n);
+  const zeigen = liste.slice(ab, ab + n);
+  const s = $("streifen");
+  s.style.gridTemplateColumns = `repeat(${n}, minmax(0, 1fr))`;
+  if (!liste.length) {
+    s.dataset.sch = "";
+    s.innerHTML = '<div class="klein" style="grid-column:1/-1;padding:20px;text-align:center">Noch keine Kanäle. Unten rechts ☰ → Kanal dazu (oder im Dock-Reiter Mikros).</div>';
+  } else {
+    // Streifen nur neu bauen, wenn sich die Auswahl aendert; sonst nur auffrischen (Tipps gehen nicht verloren)
+    const sch = JSON.stringify(zeigen.map((k) => [k.name, k.nr]));
+    if (s.dataset.sch !== sch) { s.dataset.sch = sch; s.innerHTML = ""; for (const k of zeigen) s.appendChild(streifen(k)); }
+    zeigen.forEach((k, i) => s.children[i]._auffrischen(k));
+  }
+  $("ton-seiten").textContent = liste.length ? `${ab + 1}–${Math.min(liste.length, ab + n)} von ${liste.length}` : "–";
+  $("ton-zurueck").disabled = ab <= 0;
+  $("ton-vor").disabled = ab + n >= liste.length;
+  jogZeichnen();
+  if ($("detail").classList.contains("offen")) detailZeichnen();
+  if ($("ton-menue").classList.contains("offen")) menueZeichnen();
+}
+
+function streifen(k0) {
+  let k = k0;
+  const d = document.createElement("div");
+  const name = document.createElement("div"); name.className = "name"; name.textContent = k.name; d.appendChild(name);
+  const unter = document.createElement("div"); unter.className = "unter"; d.appendChild(unter);
+  const f = document.createElement("div");
+  f.innerHTML = '<div class="schiene"></div><div class="fuell"></div><div class="kappe"></div>';
+  const skala = istObs(k) ? [["0", 0], ["-10", -100], ["-20", -200], ["-30", -300], ["-40", -400], ["∞", -600]]
+                          : [["+10", 1023], ["0", 823], ["-10", 623], ["-20", 423], ["-40", 223], ["∞", 0]];
+  for (const [db, v] of skala) {
+    const m = document.createElement("div"); m.className = "skala"; m.textContent = db;
+    m.style.bottom = `calc(10px + (100% - 20px) * ${faderAnteil(k, v)})`; f.appendChild(m);
+  }
+  f.onclick = () => waehle(k.name, faderParam(k));
+  d.appendChild(f);
+  const w = document.createElement("div"); w.className = "wert"; d.appendChild(w);
+  const on = document.createElement("button"); on.onclick = () => onDruecken(k); d.appendChild(on);
+  const eq = document.createElement("button"); eq.className = "eq-knopf"; eq.textContent = istObs(k) ? "🎧 · Details ›" : "EQ · Details ›";
+  eq.onclick = () => { auswahl = { name: k.name, param: auswahl?.name === k.name ? auswahl.param : istObs(k) ? "obs_vol" : "low_g" }; $("detail").classList.add("offen"); $("teil1").classList.add("detail-offen"); tonZeichnen(); };
+  d.appendChild(eq);
+  d._auffrischen = (neu) => {
+    k = neu;
+    d.className = "streifen" + (auswahl && auswahl.name === k.name ? " gewaehlt" : "");
+    unter.innerHTML = (istObs(k) ? `<span class="marke obs">OBS</span>${k.fehlt ? '<span class="marke stream">fehlt</span>' : ""}`
+                                 : `<span class="marke">K ${k.nr || k.kanal || "?"}</span>`) +
+      (k.automatik ? '<span class="marke auto" title="Die Automatik schaltet diesen Kanal">A</span>' : "") +
+      (k.raum === false ? '<span class="marke stream">nur Stream</span>' : "");
+    const fp = faderParam(k), fw = wert(k, fp);
+    f.className = "fader" + (fw == null || !steuerbar(k) ? " unbekannt" : "") + (auswahl && auswahl.name === k.name && auswahl.param === fp ? " gewaehlt" : "");
+    const anteil = Math.max(0, Math.min(1, faderAnteil(k, fw)));
+    f.querySelector(".kappe").style.bottom = `calc(10px + (100% - 46px) * ${anteil})`;
+    f.querySelector(".fuell").style.height = `calc((100% - 20px) * ${anteil})`;
+    w.textContent = PARAM[fp].text(fw);
+    const ow = wert(k, "on");
+    on.className = "on " + (ow == null ? "weiss-nicht" : ow ? "an" : "aus");
+    on.textContent = ow == null ? "ON ?" : "ON";
+    on.disabled = !steuerbar(k); eq.disabled = !steuerbar(k);
+  };
+  return d;
+}
+
+async function onDruecken(k) {
+  const ow = wert(k, "on");
+  let ziel;
+  if (ow == null) {
+    ziel = await frage(`${k.name}: Der Stand der ON-Taste ist noch unbekannt. Was soll sie sein?`,
+      [{ text: "Einschalten", wert: 1, farbe: "#245c37" }, { text: "Ausschalten", wert: 0, farbe: "#5c2424" }]);
+    if (ziel == null) return;
+  } else {
+    ziel = ow ? 0 : 1;
+    if (k.automatik) {
+      const ok = await frage(`${k.name} wird von der Automatik geschaltet. Trotzdem jetzt ${ziel ? "ein" : "aus"}schalten? Beim nächsten Punkt schaltet die Automatik wieder nach Plan.`,
+        [{ text: ziel ? "Einschalten" : "Ausschalten", wert: true }]);
+      if (!ok) return;
+    }
+  }
+  setze(k, "on", ziel);
+}
+
+function waehle(name, param) { auswahl = { name, param }; tonZeichnen(); }
+function gewaehlt() { return ton && auswahl ? ton.kanaele.find((k) => k.name === auswahl.name) : null; }
+
+// Senden: hoechstens alle 70 ms, der letzte Wert kommt immer an
+const offen = {};
+function setze(k, p, v) {
+  lokal[kid(k) + ":" + p] = { wert: v, bis: Date.now() + 1500 };
+  const sch = kid(k) + ":" + p;
+  if (offen[sch]) { offen[sch].wert = v; } else {
+    offen[sch] = { wert: v };
+    const los = () => {
+      const o = offen[sch]; if (!o) return;
+      const w = o.wert; o.gesendet = w;
+      befehl(istObs(k) ? { aktion: "ton_setzen", obs: k.name, param: p, wert: w } : { aktion: "ton_setzen", kanal: k.nr, param: p, wert: w }).then(() => setTimeout(() => {
+        if (offen[sch] && offen[sch].wert !== offen[sch].gesendet) los(); else delete offen[sch];
+      }, 70));
+    };
+    los();
+  }
+  tonZeichnenSanft();
+}
+let zeichnenGeplant = false;
+function tonZeichnenSanft() { if (!zeichnenGeplant) { zeichnenGeplant = true; requestAnimationFrame(() => { zeichnenGeplant = false; tonZeichnen(); }); } }
+
+// Feinregler
+function jogZeichnen() {
+  const k = gewaehlt();
+  const p = auswahl && PARAM[auswahl.param];
+  if (!k || !p) {
+    $("jog-ziel").textContent = "Fader oder Wert antippen"; $("jog-wert").textContent = "–";
+    $("jog-feld").classList.add("aus"); return;
+  }
+  const v = wert(k, auswahl.param);
+  $("jog-ziel").textContent = `${k.name} · ${p.name}`;
+  $("jog-wert").textContent = v == null ? "?" : p.text(v);
+  $("jog-feld").classList.toggle("aus", v == null || !steuerbar(k));
+  $("jog-tempo").textContent = grob ? "grob" : "fein";
+}
+function schritt(n) {
+  const k = gewaehlt(); if (!k || !auswahl) return;
+  const p = PARAM[auswahl.param], v = wert(k, auswahl.param);
+  if (v == null) { toast("Stand unbekannt – den Regler am Pult einmal kurz bewegen, dann kennt ihn die App."); return; }
+  const neu = Math.max(p.min, Math.min(p.max, v + n * (grob ? p.grob : p.fein)));
+  if (neu !== v) setze(k, auswahl.param, neu);
+}
+$("jog-hoch").onclick = () => schritt(1);
+$("jog-runter").onclick = () => schritt(-1);
+$("jog-tempo").onclick = () => { grob = !grob; jogZeichnen(); };
+(function jogZiehen() {
+  const feld = $("jog-feld"), griff = feld.querySelector(".griff");
+  let y = null, rest = 0, versatz = 0;
+  const PX = 9;  // so viele Pixel je Schritt: langsam und genau
+  feld.addEventListener("pointerdown", (e) => { y = e.clientY; rest = 0; feld.setPointerCapture(e.pointerId); });
+  feld.addEventListener("pointermove", (e) => {
+    if (y == null) return;
+    rest += y - e.clientY; y = e.clientY;
+    versatz = (versatz - (rest > 0 ? 1 : -1) * Math.abs(rest)) % 12;
+    feld.style.backgroundPosition = `0 ${-versatz}px`;
+    while (Math.abs(rest) >= PX) { schritt(rest > 0 ? 1 : -1); rest -= Math.sign(rest) * PX; }
+  });
+  const ende = () => { y = null; };
+  feld.addEventListener("pointerup", ende); feld.addEventListener("pointercancel", ende);
+  griff.style.display = "none";
+})();
+
+// Seiten blaettern: Knoepfe und Wischen auf der Seitenanzeige
+$("ton-zurueck").onclick = () => { ab = Math.max(0, ab - 2); tonZeichnen(); };
+$("ton-vor").onclick = () => { ab = ab + 2; tonZeichnen(); };
+(function seitenWischen() {
+  let x0 = null;
+  const s = $("ton-seiten");
+  s.addEventListener("touchstart", (e) => x0 = e.touches[0].clientX, { passive: true });
+  s.addEventListener("touchend", (e) => {
+    if (x0 == null) return;
+    const dx = e.changedTouches[0].clientX - x0; x0 = null;
+    if (Math.abs(dx) > 30) { ab = Math.max(0, ab + (dx < 0 ? 2 : -2)); tonZeichnen(); }
+  }, { passive: true });
+})();
+
+// Detailseite
+$("detail-zu").onclick = () => { $("detail").classList.remove("offen"); $("teil1").classList.remove("detail-offen"); };
+function detailZeichnen() {
+  const k = gewaehlt(); if (!k) { $("detail").classList.remove("offen"); return; }
+  $("detail-name").textContent = istObs(k) ? `${k.name} (OBS)` : `${k.name} (K ${k.nr})`;
+  $("detail-obs").hidden = !istObs(k);
+  $("detail-pult").hidden = istObs(k);
+  const ow = wert(k, "on");
+  $("detail-on").className = "on " + (ow == null ? "weiss-nicht" : ow ? "an" : "aus");
+  $("detail-on").textContent = ow == null ? "ON ?" : "ON";
+  $("detail-on").onclick = () => onDruecken(k);
+  document.querySelectorAll("#detail [data-param]").forEach((b) => {
+    b.classList.toggle("gewaehlt", auswahl.param === b.dataset.param);
+    b.textContent = `${PARAM[b.dataset.param].name} ${PARAM[b.dataset.param].text(wert(k, b.dataset.param))}`;
+    b.onclick = () => waehle(k.name, b.dataset.param);
+  });
+  if (istObs(k)) return;
+  const eqOn = wert(k, "eq_on");
+  $("eq-on").textContent = eqOn == null ? "EQ ?" : eqOn ? "EQ an" : "EQ aus";
+  $("eq-on").classList.toggle("gewaehlt", !!eqOn);
+  $("eq-on").onclick = async () => {
+    const z = eqOn == null ? await frage("EQ-Stand unbekannt. Einschalten oder ausschalten?", [{ text: "EQ an", wert: 1 }, { text: "EQ aus", wert: 0 }]) : (eqOn ? 0 : 1);
+    if (z != null) setze(k, "eq_on", z);
+  };
+  // Gitter nur einmal bauen, danach nur Texte aendern (sonst geht ein Tipp waehrend der Abfrage verloren)
+  const g = $("eq-gitter");
+  if (!g.children.length) {
+    g.innerHTML = '<div></div>' + BAENDER.map(([, n]) => `<div class="kopf">${n}</div>`).join("");
+    for (const [x, zeile] of [["g", "G"], ["f", "F"], ["q", "Q"]]) {
+      const l = document.createElement("div"); l.className = "kopf"; l.textContent = zeile; g.appendChild(l);
+      for (const [b] of BAENDER) {
+        const btn = document.createElement("button"); btn.dataset.eq = `${b}_${x}`;
+        btn.onclick = () => { const kk = gewaehlt(); if (kk) waehle(kk.name, btn.dataset.eq); };
+        g.appendChild(btn);
+      }
+    }
+  }
+  g.querySelectorAll("button[data-eq]").forEach((btn) => {
+    const p = btn.dataset.eq;
+    btn.textContent = PARAM[p].text(wert(k, p)).replace("≈ ", "");
+    btn.classList.toggle("gewaehlt", auswahl.param === p);
+  });
+  $("raum-an").classList.toggle("an", k.raum === true);
+  $("raum-aus").classList.toggle("an", k.raum === false);
+  $("raum-info").textContent = !ton.raum_gelernt ? "Noch nicht gelernt: ☰ → Raum-Busse lernen." :
+    k.raum == null ? "Stand unbekannt (☰ → Raum-Stand abfragen)." : "";
+  $("raum-an").onclick = () => raumSetzen(k, true);
+  $("raum-aus").onclick = () => raumSetzen(k, false);
+  kurve(k);
+}
+async function raumSetzen(k, an) {
+  if (!ton.raum_gelernt) { toast("Erst die Raum-Busse lernen (☰).", true); return; }
+  const ok = await frage(an ? `${k.name} wieder auf Raum + Stream legen (Bus 1–4)? Dann ist der Kanal auch im Raum zu hören.`
+                            : `${k.name} nur noch auf den Stream? Im Raum ist der Kanal dann NICHT mehr zu hören.`,
+    [{ text: an ? "Ja, Raum + Stream" : "Ja, nur Stream", wert: true, farbe: an ? "#245c37" : "#5c3a10" }]);
+  if (ok) befehl({ aktion: "ton_raum", kanal: k.nr, an });
+}
+function kurve(k) {
+  const c = $("eq-kurve"), g = c.getContext("2d"), W = c.width, H = c.height;
+  g.clearRect(0, 0, W, H);
+  const fx = (f) => Math.log(f / 20) / Math.log(1000) * W, gy = (db) => H / 2 - db / 18 * (H / 2 - 8);
+  g.strokeStyle = "#2a3240"; g.lineWidth = 1; g.font = "16px system-ui"; g.fillStyle = "#5d6878";
+  for (const f of [100, 1000, 10000]) { g.beginPath(); g.moveTo(fx(f), 0); g.lineTo(fx(f), H); g.stroke(); g.fillText(f >= 1000 ? f / 1000 + "k" : f, fx(f) + 3, H - 4); }
+  for (const db of [-12, 0, 12]) { g.beginPath(); g.moveTo(0, gy(db)); g.lineTo(W, gy(db)); g.stroke(); }
+  // Glockenfilter je Band (RBJ), nur fuer bekannte Werte; Q-Index > 40 (Shelf/Filter) nicht gezeichnet
+  const fs = 48000, filter = [];
+  for (const [b] of BAENDER) {
+    const G = wert(k, b + "_g"), F = wert(k, b + "_f"), Qi = wert(k, b + "_q");
+    if (G == null || F == null || Qi == null || Qi > 40) continue;
+    const A = Math.pow(10, G / 10 / 40), w0 = 2 * Math.PI * hz(F) / fs, al = Math.sin(w0) / (2 * Q_WERTE[Qi]);
+    const a0 = 1 + al / A;
+    filter.push([(1 + al * A) / a0, -2 * Math.cos(w0) / a0, (1 - al * A) / a0, -2 * Math.cos(w0) / a0, (1 - al / A) / a0]);
+  }
+  const an = wert(k, "eq_on") !== 0;
+  g.strokeStyle = an ? "#4a8fd8" : "#5d6878"; g.lineWidth = 3; g.beginPath();
+  for (let x = 0; x <= W; x += 3) {
+    const f = 20 * Math.pow(1000, x / W), w = 2 * Math.PI * f / fs;
+    let db = 0;
+    for (const [b0, b1, b2, a1, a2] of filter) {
+      const re = (c1, c2, c3) => [c1 + c2 * Math.cos(-w) + c3 * Math.cos(-2 * w), c2 * Math.sin(-w) + c3 * Math.sin(-2 * w)];
+      const [nr, ni] = re(b0, b1, b2), [dr, di] = re(1, a1, a2);
+      db += 10 * Math.log10((nr * nr + ni * ni) / (dr * dr + di * di));
+    }
+    x === 0 ? g.moveTo(x, gy(db)) : g.lineTo(x, gy(db));
+  }
+  g.stroke();
+  if (!filter.length) { g.fillStyle = "#8c97a8"; g.fillText("EQ-Stand noch unbekannt – am Pult kurz am EQ drehen", 12, 24); }
+}
+
+// Menue: Auswahl, Reihenfolge, neuer Kanal, Breite, Raum lernen
+$("ton-menue-knopf").onclick = () => { $("ton-menue").classList.add("offen"); menueZeichnen(); };
+$("menue-zu").onclick = () => { $("ton-menue").classList.remove("offen"); tonZeichnen(); };
+function menueZeichnen() {
+  if (!ton || ton.laedt) return;
+  const e = einst();
+  const alle = [...ton.kanaele].sort((a, b) => {
+    const ia = e.reihe.indexOf(a.name), ib = e.reihe.indexOf(b.name);
+    return (ia < 0 ? 1000 + ton.kanaele.indexOf(a) : ia) - (ib < 0 ? 1000 + ton.kanaele.indexOf(b) : ib);
+  });
+  const l = $("menue-liste");
+  if (l.dataset.stand === JSON.stringify([alle.map((k) => k.name), e])) return;  // nicht unter dem Finger neu bauen
+  l.dataset.stand = JSON.stringify([alle.map((k) => k.name), e]);
+  l.innerHTML = "";
+  alle.forEach((k, i) => {
+    const z = document.createElement("div"); z.className = "menue-zeile";
+    const cb = document.createElement("input"); cb.type = "checkbox"; cb.checked = !e.aus.includes(k.name);
+    cb.onchange = () => { const x = einst(); x.aus = cb.checked ? x.aus.filter((n) => n !== k.name) : [...x.aus, k.name]; einstSpeichern(x); menueZeichnen(); };
+    const s = document.createElement("span"); s.textContent = istObs(k) ? `${k.name}  ·  OBS` : `${k.name}  ·  K ${k.kanal || "?"}`;
+    if (!istObs(k) && !k.nr) s.textContent += " (keine Kanalnummer 1–32)";
+    const hoch = document.createElement("button"); hoch.textContent = "↑"; hoch.disabled = i === 0;
+    const runter = document.createElement("button"); runter.textContent = "↓"; runter.disabled = i === alle.length - 1;
+    const tausch = (j) => { const r = alle.map((x) => x.name); [r[i], r[j]] = [r[j], r[i]]; const x = einst(); x.reihe = r; einstSpeichern(x); menueZeichnen(); };
+    hoch.onclick = () => tausch(i - 1); runter.onclick = () => tausch(i + 1);
+    z.append(cb, s, hoch, runter); l.appendChild(z);
+  });
+  const b = localStorage.getItem("tonBreite") || "auto";
+  document.querySelectorAll("#breite-wahl button").forEach((x) => {
+    x.classList.toggle("an", x.dataset.b === b);
+    x.onclick = () => { localStorage.setItem("tonBreite", x.dataset.b); menueZeichnen(); tonZeichnen(); };
+  });
+  $("raum-gelernt").textContent = ton.raum_gelernt ? `Gelernt: ${ton.raum_gelernt} Schalter.` : "Noch nicht gelernt.";
+  const ab = ton.abfragbar || [];
+  $("abfrage-info").textContent = ab.length ? `Schon bekannt: ${ab.map((p) => PARAM[p]?.name || (p === "on" ? "ON" : p === "eq_on" ? "EQ an/aus" : p)).join(", ")}.`
+                                            : "Noch keine Adresse bekannt – am Pult einmal einen Fader bewegen.";
+  const ol = $("obs-liste"), gewaehlteObs = ton.kanaele.filter(istObs).map((k) => k.name);
+  const obsAlle = [...new Set([...(ton.obs?.alle || []), ...gewaehlteObs])];
+  const obsStand = JSON.stringify([obsAlle, gewaehlteObs, !!ton.obs?.verbunden]);
+  if (ol.dataset.stand !== obsStand) {
+    ol.dataset.stand = obsStand; ol.innerHTML = "";
+    if (!ton.obs) ol.innerHTML = '<div class="klein">OBS-Anbindung fehlt.</div>';
+    else if (!obsAlle.length) ol.innerHTML = `<div class="klein">${ton.obs.verbunden ? "Keine Audioquellen in OBS." : "Verbinde mit OBS …"}</div>`;
+    for (const n of obsAlle) {
+      const z = document.createElement("label"); z.className = "menue-zeile";
+      const cb = document.createElement("input"); cb.type = "checkbox"; cb.checked = gewaehlteObs.includes(n);
+      cb.onchange = () => befehl({ aktion: "ton_obs_quelle", name: n, an: cb.checked });
+      const t = document.createElement("span"); t.textContent = n + ((ton.obs?.alle || []).includes(n) ? "" : " (gibt es in OBS nicht mehr)");
+      z.append(cb, t); ol.appendChild(z);
+    }
+  }
+}
+$("neu-knopf").onclick = async () => {
+  const name = $("neu-name").value.trim(), kanal = $("neu-kanal").value.trim();
+  if (!name || !kanal) { toast("Name und Pult-Kanal angeben", true); return; }
+  if (await befehl({ aktion: "mikro_kanal_neu", name, kanal })) { $("neu-name").value = ""; $("neu-kanal").value = ""; toast(`${name} angelegt`); }
+};
+$("raum-lernen").onclick = () => befehl({ aktion: "ton_raum_lernen" });
+$("raum-vergessen").onclick = async () => {
+  if (await frage("Gelernte Raum-Busse vergessen?", [{ text: "Vergessen", wert: true }])) befehl({ aktion: "ton_raum_vergessen" });
+};
+$("abgleich").onclick = () => { befehl({ aktion: "ton_abgleich" }); toast("Abgefragt – Antworten kommen gleich."); };
+
+// ======================= Abhoeren (Stream-Ton live) =======================
+// Roh-PCM (16 bit) per fetch-Strom, abgespielt mit kleinem Puffer (~150 ms). Geht auch ohne HTTPS.
+let hoer = null;
+async function abhoerenStart() {
+  if (hoer) return;
+  const Ctx = window.AudioContext || window.webkitAudioContext;
+  const ctx = new Ctx({ latencyHint: "interactive" });
+  await ctx.resume();
+  const ab = new AbortController();
+  hoer = { ctx, ab };
+  $("hoer-leiste").classList.add("an");
+  try {
+    const r = await fetch("/ton/abhoeren?t=" + Date.now(), { signal: ab.signal, cache: "no-store" });
+    if (r.status === 401) { location.href = "/app"; return; }
+    if (!r.ok) {
+      let grund = "Abhören geht gerade nicht.";
+      try { grund = (await r.json()).fehler || grund; } catch (_) {}
+      toast(grund, true); return;
+    }
+    const rate = +r.headers.get("X-Rate") || 48000, kan = +r.headers.get("X-Kanaele") || 2;
+    const leser = r.body.getReader();
+    let rest = new Uint8Array(0), zeit = 0, spitze = 0;
+    for (;;) {
+      const { value, done } = await leser.read();
+      if (done) break;
+      const alles = new Uint8Array(rest.length + value.length); alles.set(rest); alles.set(value, rest.length);
+      const bilder = Math.floor(alles.length / (2 * kan));
+      if (!bilder) { rest = alles; continue; }
+      rest = alles.slice(bilder * 2 * kan);
+      const pcm = new Int16Array(alles.buffer, 0, bilder * kan);
+      const puffer = ctx.createBuffer(kan, bilder, rate);
+      for (let c = 0; c < kan; c++) {
+        const d = puffer.getChannelData(c);
+        for (let i = 0; i < bilder; i++) { const x = pcm[i * kan + c] / 32768; d[i] = x; if (x > spitze) spitze = x; else if (-x > spitze) spitze = -x; }
+      }
+      const quelle = ctx.createBufferSource(); quelle.buffer = puffer; quelle.connect(ctx.destination);
+      const jetzt = ctx.currentTime;
+      if (zeit < jetzt + 0.03 || zeit > jetzt + 0.6) zeit = jetzt + 0.15;  // neu einrasten (Aussetzer / zu weit vorn)
+      quelle.start(zeit); zeit += puffer.duration;
+      $("hoer-pegel").firstElementChild.style.width = Math.round(Math.min(1, spitze) * 100) + "%";
+      spitze *= 0.8;
+    }
+    toast("Abhören beendet (Verbindung zu).");
+  } catch (e) {
+    if (e.name !== "AbortError") toast("Abhören unterbrochen – keine Verbindung.", true);
+  } finally { abhoerenStopp(); }
+}
+function abhoerenStopp() {
+  if (!hoer) return;
+  try { hoer.ab.abort(); } catch (_) {}
+  try { hoer.ctx.close(); } catch (_) {}
+  hoer = null;
+  $("hoer-leiste").classList.remove("an");
+}
+$("hoer-start").onclick = () => abhoerenStart();
+$("hoer-stopp").onclick = () => abhoerenStopp();
+addEventListener("resize", () => ton && tonZeichnen());
+
+// ======================= SongBeamer =======================
+let sb = null, sbUhr = null, sbAlteSeite = null;
+async function sbHolen() {
+  clearTimeout(sbUhr);
+  if (teil !== 2 || document.hidden) return;
+  try {
+    const d = await holeJson("/sb/status");
+    if (d) { sb = d; sbZeichnen(); }
+    $("sb-hinweis").innerHTML = d && !d.verbunden ? '<div class="hinweis rot">SongBeamer nicht verbunden (läuft SongBeamer? Knopf „Netzwerk“ an?)</div>' : "";
+  } catch (_) {
+    $("sb-hinweis").innerHTML = '<div class="hinweis rot">Keine Verbindung zum Regie-Plugin – ich versuche es weiter …</div>';
+  }
+  sbUhr = setTimeout(sbHolen, 1000);
+}
+function sbZeichnen() {
+  if (sb.laedt) return;
+  $("sb-titel").textContent = sb.titel || "Nichts geladen";
+  $("sb-seite").textContent = sb.seite && sb.folien.length ? `Folie ${sb.seite}/${sb.folien.length}` : "";
+  $("sb-h").classList.toggle("an", sb.hintergrund);
+  $("sb-b").classList.toggle("an", sb.schwarz && !sb.hintergrund);
+  const f = $("sb-folien");
+  const schluessel = JSON.stringify([sb.titel, sb.folien.length]);
+  if (f.dataset.lied !== schluessel) {
+    f.dataset.lied = schluessel; f.innerHTML = "";
+    if (!sb.folien.length) {
+      const l = document.createElement("div"); l.id = "sb-leer";
+      l.textContent = sb.titel ? "Kein Lied – SongBeamer zeigt gerade etwas anderes." : "Kein Lied geladen.";
+      f.appendChild(l);
+    }
+    sb.folien.forEach((x, i) => {
+      const d = document.createElement("div"); d.className = "folie"; d.dataset.seite = i + 1;
+      const t = document.createElement("div"); t.className = "teilname"; t.textContent = x.teil ? `${x.teil}${x.nr > 1 ? " (" + x.nr + ")" : ""}` : "";
+      const z = document.createElement("div"); z.className = "zeilen";
+      for (const zeile of x.zeilen.slice(0, 8)) { const e = document.createElement("div"); e.textContent = zeile; z.appendChild(e); }
+      d.append(t, z);
+      d.onclick = () => { befehl({ aktion: "sb_seite", seite: i + 1 }); sb.seite = i + 1; sb.schwarz = sb.hintergrund = false; sbZeichnen(); };
+      f.appendChild(d);
+    });
+    sbAlteSeite = null;
+  }
+  f.querySelectorAll(".folie").forEach((d) => {
+    const ist = +d.dataset.seite === sb.seite;
+    d.classList.toggle("aktuell", ist);
+    d.classList.toggle("dunkel", ist && sb.schwarz);
+  });
+  if (sb.seite !== sbAlteSeite) {
+    sbAlteSeite = sb.seite;
+    f.querySelector(".folie.aktuell")?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }
+  if ($("sb-plan").classList.contains("offen")) planZeichnen();
+}
+$("sb-h").onclick = () => befehl({ aktion: "sb_h" });
+$("sb-b").onclick = () => befehl({ aktion: "sb_b" });
+$("sb-plan-knopf").onclick = () => { $("sb-plan").classList.toggle("offen"); if (sb) planZeichnen(); };
+$("sb-plan-zu").onclick = () => $("sb-plan").classList.remove("offen");
+function planZeichnen() {
+  const l = $("sb-plan-liste"); l.innerHTML = "";
+  if (!sb.plan.length) l.innerHTML = '<div class="klein" style="padding:10px">Kein SongBeamer-Plan gefunden.</div>';
+  for (const e of sb.plan) {
+    const z = document.createElement("div");
+    z.className = "plan-zeile" + (e.nr === sb.aktuell ? " aktuell" : "") + (e.ok ? "" : " fehlt");
+    const typ = document.createElement("span"); typ.className = "typ"; typ.textContent = e.typ;
+    const t = document.createElement("span"); t.textContent = e.titel;
+    z.append(typ, t);
+    if (e.ok && e.nr !== sb.aktuell) z.onclick = async () => {
+      if (await frage(`„${e.titel}“ in SongBeamer laden?`, [{ text: "Laden", wert: true }])) {
+        befehl({ aktion: "sb_laden", nr: e.nr }); $("sb-plan").classList.remove("offen");
+      }
+    };
+    l.appendChild(z);
+  }
+}
+
+// ======================= Startbildschirm =======================
+// Beim ersten Start anbieten. Nicht, wenn die App schon vom Symbol aus laeuft (Vollbild) oder wenn
+// "Nicht mehr fragen" gewaehlt wurde; "Spaeter" fragt nach 7 Tagen wieder.
+let installEreignis = null;
+addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); installEreignis = e; $("inst-ja").hidden = false; });
+function installHinweis() {
+  const vomSymbol = matchMedia("(display-mode: standalone)").matches || matchMedia("(display-mode: fullscreen)").matches || navigator.standalone;
+  const merk = localStorage.getItem("installHinweis") || "";
+  if (vomSymbol || merk === "nie" || (merk && Date.now() - +merk < 7 * 864e5)) return;
+  const ua = navigator.userAgent, ios = /iPhone|iPad|iPod/.test(ua) || (ua.includes("Macintosh") && navigator.maxTouchPoints > 1);
+  $("installieren-text").innerHTML = ios
+    ? "In Safari unten auf <b>Teilen</b> (□↑) tippen, dann <b>„Zum Home-Bildschirm“</b>."
+    : /Firefox/.test(ua) ? "Oben rechts <b>⋮</b> → <b>„Zum Startbildschirm hinzufügen“</b> (oder „Installieren“)."
+    : "Oben rechts <b>⋮</b> → <b>„Zum Startbildschirm hinzufügen“</b> (oder „App installieren“).";
+  $("installieren").classList.add("offen");
+}
+$("inst-ja").onclick = async () => { if (installEreignis) { installEreignis.prompt(); await installEreignis.userChoice; } $("installieren").classList.remove("offen"); localStorage.setItem("installHinweis", "nie"); };
+$("inst-spaeter").onclick = () => { $("installieren").classList.remove("offen"); localStorage.setItem("installHinweis", String(Date.now())); };
+$("inst-nie").onclick = () => { $("installieren").classList.remove("offen"); localStorage.setItem("installHinweis", "nie"); };
+setTimeout(installHinweis, 2500);
+
+document.addEventListener("visibilitychange", () => { if (!document.hidden) { if (teil === 1) tonHolen(); if (teil === 2) sbHolen(); } });
+zeigeTeil(teil);
+</script>
+</body>
+</html>

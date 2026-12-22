@@ -1,0 +1,302 @@
+"""Test Ton- und SongBeamer-Teil der Handy-App (pult_tabelle.py, mischer.py, sbteil.py) ohne Pult."""
+from __future__ import annotations
+
+import sys
+import tempfile
+import time
+from pathlib import Path
+from types import SimpleNamespace
+
+import mischer
+import sbplan
+import sbteil
+from pult_tabelle import adressen, rueckwaerts
+
+FEHLER = 0
+
+
+def pruefe(ok: bool, text: str) -> None:
+    global FEHLER
+    print(("  ok     " if ok else "  FEHLER ") + text)
+    FEHLER += 0 if ok else 1
+
+
+class Pult:
+    def __init__(self):
+        self.aus = 1
+        self.beobachter = []
+        self.kurz: list[tuple[int, int, int]] = []  # (MIDI-Kanal, CC, Wert)
+        self.lang: list[bytes] = []
+        self.w = self
+
+    def midiOutShortMsg(self, h, msg):
+        self.kurz.append(((msg & 0x0F) + 1, (msg >> 8) & 0x7F, (msg >> 16) & 0x7F))
+        return 0
+
+    def _sysex(self, daten):
+        self.lang.append(daten)
+        return True
+
+    def melden(self, schluessel, wert):
+        for b in self.beobachter:
+            b(schluessel, wert, b"")
+
+
+mischer.ABFRAGE_ALLE_S = 1e9  # keine Abfrage im Hintergrund waehrend der Zaehlungen
+print("1. CC-Tabelle (Handbuch S. 157-172, Kirche 20.12.2026)")
+pruefe(adressen(3)["fader_h"] == (1, 3) and adressen(3)["fader_l"] == (1, 35), "Fader Kanal 3 = CC 3/35 auf MIDI-Kanal 1")
+pruefe(adressen(5)["on"] == (1, 68) and adressen(6)["on"] == (1, 69), "ON Kanal 5/6 = CC 68/69")
+pruefe(adressen(8)["pan"] == (1, 102), "Pan Kanal 8 = CC 102 (96-101 frei)")
+pruefe(adressen(25)["fader_h"] == (2, 1) and adressen(32)["on"] == (2, 71), "Kanal 25-32 auf MIDI-Kanal 2")
+pruefe(adressen(17)["low_g_h"] == (3, 17) and adressen(17)["high_q"] == (9, 111) and adressen(17)["eq_on"] == (13, 111), "EQ Kanal 17")
+pruefe(adressen(0) == {} and adressen(33) == {}, "nur Kanal 1-32")
+r = rueckwaerts()
+pruefe(len(r) == 32 * 23 and len(set(r)) == len(r), "keine doppelte Adresse")
+
+print("2. Mitlesen")
+pult = Pult()
+tmp = Path(tempfile.mkdtemp())
+mk = SimpleNamespace(pult=pult, verbunden=True, automatisch=True, soll=lambda: {"Kanzel": True},
+                     kanaele=[{"name": "Kanzel", "kanal": "17"}, {"name": "Orgel", "kanal": "11"}, {"name": "Beamer", "kanal": ""}])
+m = mischer.Mischer(mk, tmp / "mischer.json")
+st = m.schnappschuss()
+pruefe(len(pult.beobachter) == 1 and len(m.schnappschuss()["kanaele"]) == 3, "als Beobachter eingetragen (einmal)")
+pruefe(st["kanaele"][0]["werte"] == {} and st["kanaele"][0]["automatik"] and not st["kanaele"][1]["automatik"],
+       "anfangs unbekannt, Automatik markiert")
+pruefe(st["kanaele"][2]["nr"] is None, "Kanal ohne Nummer: nr None")
+pult.melden("cc:1:17", 102)
+pult.melden("cc:1:49", 112)
+pult.melden("cc:1:80", 127)
+pult.melden("cc:3:17", 0x7F)  # Gain -0,1 dB = 0x3FFF
+pult.melden("cc:3:49", 0x7F)
+pult.melden("cc:3:80", 40)
+w = m.schnappschuss()["kanaele"][0]["werte"]
+pruefe(w.get("fader") == ((102 << 7 | 112) >> 4), f"Fader 14 bit -> 10 bit ({w.get('fader')})")
+pruefe(w.get("on") == 1, "ON an")
+pruefe(w.get("low_g") == -1 and w.get("low_f") == 40, "Gain mit Vorzeichen, Frequenz")
+
+print("3. Senden")
+pult.kurz.clear()
+pruefe(m.setzen(17, "fader", 823), "Fader setzen")
+h, l = (823 << 4) >> 7, (823 << 4) & 0x7F
+pruefe(pult.kurz == [(1, 17, h), (1, 49, l)], f"Fader als CC 17/49 ({pult.kurz})")
+pult.kurz.clear()
+m.setzen(17, "low_g", -25)
+v = -25 & 0x3FFF
+pruefe(pult.kurz == [(3, 17, v >> 7), (3, 49, v & 0x7F)], "Gain -2,5 dB")
+pult.kurz.clear()
+m.setzen(17, "on", 0)
+m.setzen(17, "eq_on", 1)
+pruefe(pult.kurz == [(1, 80, 0), (13, 111, 127)], "ON aus, EQ an = 127")
+pult.kurz.clear()
+m.setzen(17, "fader", 5000)
+pruefe(pult.kurz[0][2] == 127 and m.schnappschuss()["kanaele"][0]["werte"]["fader"] == 1023, "Grenze 1023")
+pruefe(not m.setzen(40, "fader", 1) and not m.setzen(17, "quatsch", 1), "falscher Kanal/Parameter: nichts")
+m.befehl({"aktion": "ton_setzen", "kanal": 11, "param": "pan", "wert": 63})
+pruefe(m.schnappschuss()["kanaele"][1]["werte"].get("pan") == 63, "Befehl ton_setzen")
+pult.aus = None
+m.befehl({"aktion": "ton_setzen", "kanal": 11, "param": "pan", "wert": 10})
+pruefe(m.schnappschuss()["meldung"]["fehler"], "Pult weg: Meldung statt stillem Fehler")
+pult.aus = 1
+
+print("4. Raum-Busse lernen und anwenden")
+mischer.LERNEN_S = 0.3
+m.befehl({"aktion": "ton_raum_lernen"})
+for bus in (0x10, 0x11, 0x12, 0x13):  # Kanal 5 (Byte 04): Bus 1-4 aus und wieder an
+    pult.melden("sx:43103e7f01" + f"{bus:02x}" + "0004", 0)
+    pult.melden("sx:43103e7f01" + f"{bus:02x}" + "0004", 1)
+time.sleep(0.8)
+st = m.schnappschuss()
+pruefe(st["raum_gelernt"] == 4, f"4 Schalter gelernt ({st['raum_gelernt']})")
+pruefe((tmp / "mischer.json").exists(), "gespeichert")
+pult.lang.clear()
+m.befehl({"aktion": "ton_raum", "kanal": 17, "an": False})
+pruefe(len(pult.lang) == 4 and all(b[-6] == 16 and b[-2] == 0 for b in pult.lang),
+       "nur Stream: Kanal-Byte 16 (= Kanal 17), Wert 0")
+pruefe(m.schnappschuss()["kanaele"][0]["raum"] is False, "Stand: nur Stream")
+pult.melden("sx:43103e7f01100010", 1)
+pult.melden("sx:43103e7f01110010", 1)
+pruefe(m.schnappschuss()["kanaele"][0]["raum"] is True, "Meldung vom Pult: wieder Raum")
+pult.lang.clear()
+m.befehl({"aktion": "ton_abgleich"})
+time.sleep(0.3)
+pruefe(len(pult.lang) == 8 and all(b[2] == 0x30 for b in pult.lang), f"Abfrage (3n) fuer 2 Kanaele x 4 Busse ({len(pult.lang)})")
+m2 = mischer.Mischer(mk, tmp / "mischer.json")
+pruefe(len(m2.raum) == 4, "nach Neustart noch gelernt")
+m.befehl({"aktion": "ton_raum_lernen"})
+pult.melden("sx:43103e7f01100004", 0)
+pult.melden("sx:43103e7f01100005", 0)
+time.sleep(0.8)
+pruefe(m.schnappschuss()["meldung"]["fehler"] and len(m.raum) == 4, "zwei Kanaele gedrueckt: nichts Neues gelernt")
+
+print("4b. Abfrage-Adressen automatisch lernen (CC + Parameter Change derselben Bewegung)")
+m3 = mischer.Mischer(SimpleNamespace(pult=pult, verbunden=False, automatisch=False, kanaele=mk.kanaele), tmp / "m3.json")
+m3._anmelden()
+FADER = "43103e7f011c00"  # ausgedacht; das echte Pult liefert seinen eigenen Kopf
+
+
+def fader_bewegen(kanal, wert10):
+    v = wert10 << 4
+    pult.melden(f"cc:1:{kanal}", v >> 7)
+    pult.melden(f"cc:1:{kanal + 32}", v & 0x7F)
+    pult.melden("sx:" + FADER + f"{kanal - 1:02x}", wert10)
+
+
+fader_bewegen(17, 600)
+pruefe("fader" not in m3.vorlagen, "einmal gesehen: noch nicht gelernt")
+fader_bewegen(17, 610)
+pruefe(m3.vorlagen.get("fader", {}).get("kopf") == FADER and m3.vorlagen["fader"]["versatz"] == 0, f"gelernt ({m3.vorlagen})")
+pult.lang.clear()
+m3.abgleich([17, 11])
+pruefe(len(pult.lang) == 2 and pult.lang[0].hex() == "f04330" + FADER[4:] + "10f7", f"Anfrage je Kanal ({[x.hex() for x in pult.lang]})")
+pult.melden("sx:" + FADER + "0a", 823)  # Antwort fuer Kanal 11
+pruefe(m3.schnappschuss()["kanaele"][1]["werte"].get("fader") == 823, "Antwort setzt den Stand von Kanal 11")
+pruefe(mischer.Mischer(mk, tmp / "m3.json").vorlagen.get("fader", {}).get("kopf") == FADER, "gespeichert")
+# Szene abgerufen: viele Meldungen auf einmal -> nichts Falsches lernen
+pult.melden("cc:1:80", 127)
+pult.melden("sx:43103e7f011a0010", 1)
+pult.melden("sx:43103e7f011b0010", 1)
+pult.melden("cc:1:80", 0)
+pult.melden("sx:43103e7f011a0010", 0)
+pult.melden("sx:43103e7f011b0010", 0)
+pruefe("on" not in m3.vorlagen, "mehrdeutig: nicht gelernt")
+
+print("5. SongBeamer-Teil")
+songs = tmp / "Songs"
+songs.mkdir()
+lied = songs / "Lied.sng"
+lied.write_text("#Title=Testlied\n#VerseOrder=Vers 1,Refrain,Vers 2,Refrain\n---\nVers 1\nEins a\nEins b\n---\nRefrain\nKehr\n"
+                "---\nVers 2\nZwei\n---\nZwei weiter\n", encoding="utf-8")
+f = sbplan.folien_mit_text(lied)
+pruefe([(x["teil"], x["nr"]) for x in f] == [("Vers 1", 1), ("Refrain", 1), ("Vers 2", 1), ("Vers 2", 2), ("Refrain", 1)],
+       "Folgen nach VerseOrder")
+pruefe(f[0]["zeilen"] == ["Eins a", "Eins b"] and f[3]["zeilen"] == ["Zwei weiter"], "Text je Folie")
+plan = [{"nr": 0, "caption_anzeige": "Testlied", "typ": "lied", "datei": str(lied), "datei_roh": "Lied.sng", "existiert": True,
+         "vers_order": None, "vers_stop": None},
+        {"nr": 1, "caption_anzeige": "Bild", "typ": "bild", "datei": "", "datei_roh": "x.jpg", "existiert": False,
+         "vers_order": None, "vers_stop": None}]
+sbplan.aktueller_plan = lambda: (None, plan)
+
+
+class SB:
+    def __init__(self):
+        self.gesendet = []
+        self.z = {"verbunden": True, "datei": "Lied.sng", "typ": "lied", "seite": 3, "schwarz": False, "hintergrund": False}
+
+    def zustand(self):
+        return dict(self.z)
+
+    def senden(self, a, p=""):
+        self.gesendet.append((a, p))
+        return True
+
+
+sb = SB()
+t = sbteil.SbTeil(sb)
+s = t.schnappschuss()
+pruefe(s["aktuell"] == 0 and s["titel"] == "Testlied" and len(s["folien"]) == 5 and s["seite"] == 3, "laufendes Lied mit Folien")
+pruefe([p["ok"] for p in s["plan"]] == [True, False], "Plan mit fehlender Datei")
+t.befehl({"aktion": "sb_seite", "seite": 2})
+t.befehl({"aktion": "sb_h"})
+t.befehl({"aktion": "sb_b"})
+t.befehl({"aktion": "sb_laden", "nr": 0})
+t.befehl({"aktion": "sb_laden", "nr": 1})  # fehlt: nichts
+t.befehl({"aktion": "sb_seite", "seite": "x"})
+pruefe(sb.gesendet == [("Presenter_SetPage", "2"), ("Presenter_BGOnly", ""), ("Presenter_Black", ""), ("LoadItem", str(lied))],
+       f"Befehle an SongBeamer ({sb.gesendet})")
+sb.z["datei"] = "x.jpg"
+pruefe(sbteil.SbTeil(sb).schnappschuss()["folien"] == [], "Bild: keine Folien")
+pruefe(sbteil.SbTeil(None).schnappschuss()["verbunden"] is False, "ohne SongBeamer")
+
+print("6. OBS-Audioquellen als Kanal")
+import obs_ton
+
+
+class ObsClient:
+    gesendet = []
+    offen = 0
+
+    def __init__(self):
+        ObsClient.offen += 1
+        self.vol = {"Focusrite": -6.0, "Desktop-Audio": -20.0}
+        self.stumm = {"Focusrite": False, "Desktop-Audio": True}
+
+    def send(self, typ, daten=None, raw=False):
+        ObsClient.gesendet.append((typ, daten))
+        n = (daten or {}).get("inputName")
+        if typ == "GetInputList":
+            return {"inputs": [{"inputName": "Focusrite"}, {"inputName": "Desktop-Audio"}, {"inputName": "Logo"}]}
+        if typ == "GetInputVolume":
+            if n == "Logo":
+                raise RuntimeError("kein Ton")
+            return {"inputVolumeDb": self.vol[n]}
+        if typ == "GetInputMute":
+            return {"inputMuted": self.stumm[n]}
+        if typ == "SetInputVolume":
+            self.vol[n] = daten["inputVolumeDb"]
+        if typ == "SetInputMute":
+            self.stumm[n] = daten["inputMuted"]
+        return {}
+
+    def disconnect(self):
+        ObsClient.offen -= 1
+
+
+obs_ton.LEERLAUF_S = 0.6
+obs_ton.TAKT_S = 0.05
+ot = obs_ton.ObsTon(ObsClient)
+m4 = mischer.Mischer(mk, tmp / "m4.json", obs=ot)
+m4.schnappschuss()
+time.sleep(0.4)
+st = m4.schnappschuss()
+pruefe(st["obs"]["alle"] == ["Focusrite", "Desktop-Audio"], f"Audioquellen erkannt, Bild-Quelle nicht ({st['obs']['alle']})")
+m4.befehl({"aktion": "ton_obs_quelle", "name": "Focusrite", "an": True})
+m4.schnappschuss()  # die App fragt laufend; erst dann wird die neue Quelle abgefragt
+time.sleep(0.3)
+k = [x for x in m4.schnappschuss()["kanaele"] if x["art"] == "obs"]
+pruefe(len(k) == 1 and k[0]["werte"] == {"obs_vol": -60, "on": 1}, f"Kanal Focusrite: -6,0 dB, an ({k})")
+m4.befehl({"aktion": "ton_setzen", "obs": "Focusrite", "param": "obs_vol", "wert": -125})
+m4.befehl({"aktion": "ton_setzen", "obs": "Focusrite", "param": "on", "wert": 0})
+time.sleep(0.3)
+pruefe(("SetInputVolume", {"inputName": "Focusrite", "inputVolumeDb": -12.5}) in ObsClient.gesendet
+       and ("SetInputMute", {"inputName": "Focusrite", "inputMuted": True}) in ObsClient.gesendet, "an OBS gesendet")
+m4.befehl({"aktion": "ton_setzen", "obs": "Focusrite", "param": "obs_vol", "wert": -600})
+time.sleep(0.3)
+pruefe(("SetInputVolume", {"inputName": "Focusrite", "inputVolumeDb": -100.0}) in ObsClient.gesendet, "ganz unten = -unendlich")
+pruefe(mischer.Mischer(mk, tmp / "m4.json").obs_quellen == ["Focusrite"], "Auswahl gespeichert")
+time.sleep(1.2)
+pruefe(ObsClient.offen == 0, "Verbindung nach Leerlauf zu")
+
+print("7. Abhoeren")
+import abhoeren
+
+
+def quelle():
+    for i in range(10000):
+        yield bytes([i % 256]) * (abhoeren.BLOCK * 4)
+        time.sleep(0.005)
+
+
+abhoeren.LEERLAUF_S = 0.3
+ab = abhoeren.Abhoeren(quelle=quelle)
+pruefe(ab.bereit() == "", "mit Quelle bereit")
+pruefe("nicht eingerichtet" in abhoeren.Abhoeren("").bereit(), "ohne Geraet: aus (nie Raum-Lautsprecher raten)")
+h1, h2 = ab.hoeren(), ab.hoeren()
+b1, b2 = next(h1), next(h2)
+pruefe(len(b1) == abhoeren.BLOCK * 4 and len(b2) == len(b1), "zwei Hoerer bekommen Bloecke")
+h1.close(); h2.close()
+time.sleep(0.8)
+pruefe(not ab._faden.is_alive(), "niemand hoert mehr: Aufnahme beendet")
+
+
+def kaputt():
+    raise RuntimeError("Ausgabegerät „CABLE“ nicht gefunden")
+    yield b""
+
+
+ab2 = abhoeren.Abhoeren(quelle=kaputt)
+pruefe(list(ab2.hoeren()) == [] and "CABLE" in ab2.fehler, "Fehler kommt an, Hoerer endet")
+
+print()
+print("FEHLER:", FEHLER)
+sys.exit(1 if FEHLER else 0)

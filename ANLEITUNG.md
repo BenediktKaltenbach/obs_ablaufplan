@@ -510,7 +510,27 @@ gerade dran ist, darunter die nächsten.
 - Zum Mitlesen ohne OBS: `.\.venv\Scripts\python.exe mischpult.py 60`. Das geht nur, solange der
   Liedfilter das Pult nicht selbst geöffnet hat.
 
-Test ohne OBS: `.\.venv\Scripts\python.exe test_ablauf.py`
+### Handy-App „Regie“ (Entwurf)
+Am Handy `http://<Rechner>:8766/app` (Handy-Bedienung im Dock an, PIN). Drei Teile, umschalten durch
+Wischen nach links/rechts oder oben antippen:
+- **Ablauf:** die bekannte Handy-Ansicht. Kategorien und Laden sind am Handy kleine Knöpfe im Kopf statt Reiter. Das Live-Bild lädt nur, solange dieser Teil zu sehen ist.
+- **Ton:** die Kanäle aus dem Reiter Mikros (Name + Pult-Kanal 1–32). Je Kanal Fader, ON und „EQ · Details“.
+  Fader oder Wert antippen, dann rechts am **Feinregler** langsam ziehen (▲/▼ = ein Schritt, „fein/grob“).
+  Fader bewegen sich nur über den Feinregler, nie durch Antippen. Unten: 2 Kanäle weiter/zurück (oder auf der
+  Anzeige wischen), ☰ = Auswahl und Reihenfolge (je Gerät), neuer Kanal, Streifen nebeneinander,
+  Raum-Busse lernen. „A“ = die Automatik schaltet diesen Kanal (ON von Hand fragt nach).
+  Detailseite: EQ (4 Bänder, G/F/Q) mit Kurve, EQ an/aus, ATT, Pan, Raum + Stream / nur Stream (fragt nach).
+  „?“ = Wert noch unbekannt. Das Plugin fragt alle Kanäle beim Öffnen und alle 20 s ab, für alles, dessen
+  Abfrage-Adresse es kennt – die lernt es von selbst, sobald am Pult so ein Regler einmal bewegt wird.
+  OBS-Audioquellen (z. B. Focusrite) lassen sich im ☰ als Kanal dazunehmen (Lautstärke, stumm); in ihren
+  Details hört man mit 🎧 den Stream-Ton live (Einrichtung: `KIRCHENRECHNER_TODO.md` 6h).
+  Beim ersten Start bietet die App an, sie auf den Startbildschirm zu legen. Werte mit ≈ sind aus dem
+  Handbuch umgerechnet. Das Pult spricht die App über die Werks-CC-Tabelle an (`pult_tabelle.py`),
+  Raum-Busse werden einmal gelernt (`mischer.json`).
+- **SongBeamer:** Folien des laufenden Lieds, aktuelle mit Rahmen; antippen = diese Folie. Unten
+  ☰ Plan (anderes Lied laden), H (nur Hintergrund), B (schwarz).
+
+Test ohne OBS: `.\.venv\Scripts\python.exe test_ablauf.py`, `test_mischer.py`
 
 ## Test ohne OBS
 

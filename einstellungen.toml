@@ -149,6 +149,9 @@ aktiv = true
 quelle = ""
 # Windows-Aufnahmegeraet fest vorgeben (Name oder Anfang davon). Leer = das Geraet der Quelle oben.
 geraet = ""
+# Abhoeren am Handy (abhoeren.py): Ausgabegeraet, das OBS als Monitoring-Geraet benutzt (Teil des
+# Namens, z. B. "CABLE Input"). NIE Lautsprecher im Raum! Leer = Abhoeren aus.
+abhoeren_geraet = ""
 
 [ablauf.kameras]
 # Standardkamera (OBS-Szene) je Kategorie - gilt, wenn bei einem Punkt keine eigene

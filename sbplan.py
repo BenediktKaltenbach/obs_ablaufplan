@@ -723,6 +723,7 @@ def _lese_sng(pfad: Path) -> dict:
             rest = f
         if rest:
             teile[-1]["folien"] += 1
+            teile[-1].setdefault("texte", []).append(rest)
             liedtext += rest
 
     order, stop = _parse_reihenfolge(kopf.get("verseorder"))
@@ -732,6 +733,7 @@ def _lese_sng(pfad: Path) -> dict:
         "titel": titel,
         "liederbuch": buecher,
         "teile": [(t["name"], t["folien"]) for t in teile],
+        "texte": [t.get("texte", []) for t in teile],  # je Teil die Folien (Zeilen), fuer die Handy-App
         "folien_gesamt": sum(t["folien"] for t in teile),
         "vers_order_datei": order,
         "vers_stop_datei": stop,
@@ -824,6 +826,19 @@ def folien_folge(pfad, vers_order=None, vers_stop: bool | None = None) -> list[t
     info = sng_info(pfad)
     order, stop, _ = _wirksame_reihenfolge(info, vers_order, vers_stop)
     return _folge(info, order, stop)[0]
+
+
+def folien_mit_text(pfad, vers_order=None, vers_stop: bool | None = None) -> list[dict]:
+    """Wie ``folien_folge``, dazu der Text: [{"teil", "nr", "zeilen"}] (Seite = Index + 1)."""
+    info = sng_info(pfad)
+    texte: dict[str, list[list[str]]] = {}
+    for (n, _), t in zip(info["teile"], info.get("texte", [])):
+        texte.setdefault(n, t)
+    erg = []
+    for n, k in folien_folge(pfad, vers_order, vers_stop):
+        t = texte.get(n, [])
+        erg.append({"teil": n, "nr": k, "zeilen": list(t[k - 1]) if k <= len(t) else []})
+    return erg
 
 
 def folienzahl(pfad, vers_order=None, vers_stop: bool | None = None) -> int:

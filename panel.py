@@ -32,6 +32,9 @@ log = logging.getLogger("liedfilter")
 SEITE = Path(__file__).with_name("panel.html")
 ABLAUF_SEITE = Path(__file__).with_name("ablauf.html")
 ASSISTENT_SEITE = Path(__file__).with_name("assistent.html")  # Fragen Schritt fuer Schritt (Pfarrer)
+APP_SEITE = Path(__file__).with_name("app.html")  # Handy-App: Ablauf | Ton | SongBeamer
+APP_DATEIEN = {"/app.webmanifest": (Path(__file__).with_name("app.webmanifest"), "application/manifest+json"),
+               "/app-symbol.svg": (Path(__file__).with_name("app-symbol.svg"), "image/svg+xml")}
 
 
 class _Server(ThreadingHTTPServer):
@@ -50,6 +53,10 @@ class Panel:
         self.sitzung: Sitzung | None = None   # None = Liedfilter laedt noch
         self.ablauf = None                    # Ablauf-Dock (ablauf.Ablauf)
         self.livebild = None                  # Live-Bild fuers Handy (livebild.LiveBild)
+        self.mischer = None                   # Ton-Teil der App (mischer.Mischer)
+        self.sbteil = None                    # SongBeamer-Teil der App (sbteil.SbTeil)
+        self.obston = None                    # OBS-Audioquellen als Kanaele (obs_ton.ObsTon)
+        self.abhoeren = None                  # Stream-Ton am Handy (abhoeren.Abhoeren)
         self.ende = threading.Event()         # Befehl "beenden" (z. B. vom OBS-Skript)
         self.server: ThreadingHTTPServer | None = None
         self.einstellungen_gesehen = 0.0       # letzte Abfrage des sichtbaren Docks „Ablauf-Einstellungen“
@@ -58,7 +65,8 @@ class Panel:
 
 
 COOKIE = "lf_handy"
-GESCHUETZT_JSON = ("/status", "/ablauf/status", "/ablauf/medien", "/ablauf/lieder", "/ablauf/kamerabild", "/ablauf/livebild")  # ohne Anmeldung: 401 statt Login-Seite
+GESCHUETZT_JSON = ("/status", "/ablauf/status", "/ablauf/medien", "/ablauf/lieder", "/ablauf/kamerabild", "/ablauf/livebild",
+                   "/ton/status", "/sb/status", "/ton/abhoeren")  # ohne Anmeldung: 401 statt Login-Seite
 
 
 def starte_panel(port: int, warten_s: float = 10, fern=None) -> Panel | None:
@@ -105,8 +113,33 @@ def starte_panel(port: int, warten_s: float = 10, fern=None) -> Panel | None:
             if not token:
                 self._login_seite(meldung)
                 return
-            self._antwort(303, kopf={"Location": "/ablauf",
+            ziel = "/app" if "lf_ziel=app" in self.headers.get("Cookie", "") else "/ablauf"
+            self._antwort(303, kopf={"Location": ziel,
                                      "Set-Cookie": f"{COOKIE}={token}; Path=/; Max-Age=31536000; HttpOnly; SameSite=Lax"})
+
+        def _abhoeren(self) -> None:
+            ab = panel.abhoeren
+            grund = "Abhören ist hier nicht verfügbar." if ab is None else ab.bereit()
+            if grund:
+                self._antwort(503, json.dumps({"fehler": grund}, ensure_ascii=False).encode())
+                return
+            from abhoeren import KANAELE, RATE
+            self.send_response(200)
+            self.send_header("Content-Type", "application/octet-stream")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Rate", str(RATE))
+            self.send_header("X-Kanaele", str(KANAELE))
+            self.end_headers()  # HTTP/1.0 ohne Laenge: Ende = Verbindung zu
+            try:
+                for block in ab.hoeren():
+                    self.wfile.write(block)
+                    self.wfile.flush()
+            except (BrokenPipeError, ConnectionError, OSError):
+                pass  # Handy hat aufgehoert
+
+        def _app_datei(self, pfad: str) -> None:
+            datei, art = APP_DATEIEN[pfad]
+            self._antwort(200, datei.read_bytes(), art)
 
         def do_GET(self):
             pfad = self.path.split("?", 1)[0]
@@ -117,6 +150,11 @@ def starte_panel(port: int, warten_s: float = 10, fern=None) -> Panel | None:
                 if not self._angemeldet():
                     if pfad in GESCHUETZT_JSON:
                         self._antwort(401)
+                    elif pfad in ("/app", "/app/"):  # nach der PIN zurueck in die App
+                        self._antwort(303, kopf={"Location": "/login",
+                                                 "Set-Cookie": "lf_ziel=app; Path=/; Max-Age=600; SameSite=Lax"})
+                    elif pfad in APP_DATEIEN:  # Manifest und Symbol braucht der Browser ohne Anmeldung
+                        self._app_datei(pfad)
                     else:
                         self._antwort(303, kopf={"Location": "/login"})
                     return
@@ -127,6 +165,18 @@ def starte_panel(port: int, warten_s: float = 10, fern=None) -> Panel | None:
                 self._antwort(200, json.dumps(stand, ensure_ascii=False).encode())
             elif pfad in ("/ablauf", "/ablauf/"):
                 self._antwort(200, ABLAUF_SEITE.read_bytes(), "text/html; charset=utf-8")
+            elif pfad in ("/app", "/app/"):  # Handy-App: Ablauf | Ton | SongBeamer
+                self._antwort(200, APP_SEITE.read_bytes(), "text/html; charset=utf-8")
+            elif pfad in APP_DATEIEN:
+                self._app_datei(pfad)
+            elif pfad == "/ton/status":
+                stand = panel.mischer.schnappschuss() if panel.mischer else {"laedt": True}
+                self._antwort(200, json.dumps(stand, ensure_ascii=False).encode())
+            elif pfad == "/ton/abhoeren":  # Stream-Ton roh (PCM 16 bit) bis die App aufhoert
+                self._abhoeren()
+            elif pfad == "/sb/status":
+                stand = panel.sbteil.schnappschuss() if panel.sbteil else {"laedt": True}
+                self._antwort(200, json.dumps(stand, ensure_ascii=False).encode())
             elif pfad in ("/assistent", "/assistent/"):
                 self._antwort(200, ASSISTENT_SEITE.read_bytes(), "text/html; charset=utf-8")
             elif pfad == "/ablauf/medien":  # Bildauswahl im Ablauf-Dock
@@ -211,6 +261,12 @@ def starte_panel(port: int, warten_s: float = 10, fern=None) -> Panel | None:
             elif aktion.startswith("fern_"):
                 if panel.fern is not None:
                     panel.fern.befehl(befehl)
+            elif aktion.startswith("ton_"):
+                if panel.mischer is not None:
+                    panel.mischer.befehl(befehl)
+            elif aktion.startswith("sb_"):
+                if panel.sbteil is not None:
+                    panel.sbteil.befehl(befehl)
             elif str(befehl.get("aktion", "")).startswith(("ablauf_", "mikro_")):  # Ablauf-Dock (mit Mikros)
                 if panel.ablauf is not None:
                     panel.ablauf.befehl(befehl)  # aendert nur Zustand; OBS schaltet der Hauptfaden
