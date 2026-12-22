@@ -107,7 +107,7 @@ def strafe(woerter: list[str], i: int, reime: set[str]) -> float:
     elif re.sub(r"[^\wäöüß]", "", n.casefold()) in GUT_DAVOR:
         p = 1.6
     else:
-        p = 4.0
+        p = 6.0  # mitten im Satz ohne Satzzeichen
     if _endung(w) and _endung(w) in reime:
         p -= 1.2  # Reim: wahrscheinlich ein Versende
     if n[:1] in "(\"„»" or w.endswith("("):
@@ -133,6 +133,16 @@ def _zeile_teilen(zeile: str, grenze: float, schrift: str, reime: set[str]) -> t
             if best[i][0] >= 10**9:
                 continue
             p = best[i][1] + (strafe(woerter, i - 1, reime) if i > 0 else 0.0)
+            stueck_w = woerter[i:j]
+            for k, w in enumerate(stueck_w[:-1]):
+                if re.search(r"[.;!?:]['\"»«“”)]*$", w):
+                    # Satzende mitten in der Zeile: schlecht, wenn davor oder danach nur ein, zwei
+                    # Woerter stehen ("Leben. Vor Dir ...", "vergeben; es ist")
+                    p += 6.0 if k <= 1 or len(stueck_w) - k - 1 <= 2 else 1.0
+                elif w.endswith(",") and k <= 1 and i > 0:
+                    p += 2.0  # Zeile beginnt mit dem Rest des vorigen Satzteils ("und Gunst, ...")
+                elif w.endswith(",") and 0 < len(stueck_w) - k - 1 <= 2 and j < n:
+                    p += 2.0  # Komma, danach nur ein, zwei Woerter und die Zeile bricht weiter um
             if j - i <= 2 and n > 3:
                 p += 3.0 if j - i == 1 else 2.0  # Rest aus ein, zwei Woertern allein in der Zeile
             elif breite(stueck, schrift) < grenze * 0.35:
@@ -147,7 +157,11 @@ def _zeile_teilen(zeile: str, grenze: float, schrift: str, reime: set[str]) -> t
         i = zurueck[j]
         teile.append(" ".join(woerter[i:j]))
         j = i
-    return teile[::-1], best[n][1]
+    teile = teile[::-1]
+    if len(teile) == 2:  # eine Zeile in zwei: lieber ausgewogen ("Land / kann ploetzlich" statt "kann / ploetzlich")
+        a_, b_ = breite(teile[0], schrift), breite(teile[1], schrift)
+        return teile, best[n][1] + 2.5 * (1 - min(a_, b_) / max(a_, b_))
+    return teile, best[n][1]
 
 
 def folie_setzen(zeilen: list[str], schrift: str = "arial") -> tuple[list[str], float]:
@@ -159,8 +173,13 @@ def folie_setzen(zeilen: list[str], schrift: str = "arial") -> tuple[list[str], 
     jetzt = schriftgroesse(zeilen, schrift)
     bestes = (jetzt, zeilen, 0.0)
     max_w = max(breite(z, schrift) for z in zeilen)
-    grenzen = sorted({round(max_w * f, 3) for f in (0.95, 0.9, 0.85, 0.8, 0.75, 0.7, 0.65, 0.6, 0.55, 0.5, 0.45, 0.4, 0.35)})
-    for g in grenzen:
+    # Breiten-Stufen in festen Schritten (em): von der Breite fuer GENUG_SCHRIFT bis zur laengsten Zeile
+    unten = max(max(breite(w, schrift) for z in zeilen for w in z.split()), BREITE / (GENUG_SCHRIFT * 1.4))
+    grenzen, g = [], unten
+    while g < max_w:
+        grenzen.append(round(g, 3))
+        g *= 1.06
+    for g in reversed(grenzen):  # breit zuerst: bei Gleichstand gewinnt die Fassung mit weniger Umbruechen
         neu, p = [], 0.0
         for z in zeilen:
             r = _zeile_teilen(z, g, schrift, reime)

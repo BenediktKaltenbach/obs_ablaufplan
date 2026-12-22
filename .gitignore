@@ -78,3 +78,5 @@ kategorien.json
 # Starter.exe (starter_bauen.py)
 build/
 dist/
+psalmen_liste.txt
+umbruch_entscheidungen.json
