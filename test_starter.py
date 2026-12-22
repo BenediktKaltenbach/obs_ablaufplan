@@ -162,6 +162,7 @@ def main() -> int:
         g.mkdir(parents=True)
         pruefe(starter.ablauf_ordner_finden(g, "Regie-Plugin") == ordner, "Ordner über Regie-Plugin")
         pruefe(starter.ablauf_ordner_finden(tmp, "Regie-Plugin") is None, "sonst None")
+        pruefe(starter.ablauf_ordner_finden(ordner, "Regie-Plugin") == ordner, "exe direkt im Ablauf-Ordner")
 
         print("5) Starter als Programm")
         env = dict(os.environ, LOCALAPPDATA=str(tmp / "lokal"), PYTHONIOENCODING="utf-8")

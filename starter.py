@@ -44,10 +44,13 @@ def _hier() -> Path:
 
 
 def ablauf_ordner_finden(start: Path, name: str) -> Path | None:
-    """Der Ordner ueber dem gemeinsamen Ordner (``...\\Regie-Plugin\\Starter`` -> ``...``)."""
+    """Der Ordner ueber dem gemeinsamen Ordner (``...\\Regie-Plugin\\Starter`` -> ``...``), oder der
+    Ordner, in dem die exe liegt, wenn darin ``Regie-Plugin`` ist (Starter direkt im Ablauf-Ordner)."""
     for o in [start, *start.parents]:
         if o.name.casefold() == name.casefold():
             return o.parent
+    if (start / name).is_dir():
+        return start
     return None
 
 
@@ -87,7 +90,7 @@ def main(argv: list[str] | None = None) -> int:
         ordner = ablauf_ordner_finden(_hier(), GEMEINSAM_NAME) or e.ablauf_ordner
     if not ordner or not Path(ordner).is_dir():
         log.error("STARTER: Ablauf-Ordner nicht gefunden (%s)", ordner)
-        _sagen("Ablauf-Ordner nicht gefunden. Der Starter muss im Ordner Regie-Plugin im OneDrive liegen.", fehler=True)
+        _sagen("Ablauf-Ordner nicht gefunden. Der Starter muss im Ablauf-Ordner im OneDrive liegen (oder darin im Ordner Regie-Plugin).", fehler=True)
         return 2
     einst = dict(e.ablauf or {})
     einst["gemeinsamer_ordner"] = "auto"
