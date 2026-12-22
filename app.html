@@ -895,7 +895,7 @@ function installHinweis() {
   const ua = navigator.userAgent, ios = /iPhone|iPad|iPod/.test(ua) || (ua.includes("Macintosh") && navigator.maxTouchPoints > 1);
   $("installieren-text").innerHTML = ios
     ? "In Safari unten auf <b>Teilen</b> (□↑) tippen, dann <b>„Zum Home-Bildschirm“</b>."
-    : /Firefox/.test(ua) ? "Oben rechts <b>⋮</b> → <b>„Zum Startbildschirm hinzufügen“</b> (oder „Installieren“)."
+    : /Firefox/.test(ua) ? "Unten rechts <b>⋮</b> → <b>„Zum Startbildschirm hinzufügen“</b> (oder „Installieren“)."
     : "Oben rechts <b>⋮</b> → <b>„Zum Startbildschirm hinzufügen“</b> (oder „App installieren“).";
   $("installieren").classList.add("offen");
 }
