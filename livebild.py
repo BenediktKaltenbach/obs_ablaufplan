@@ -16,6 +16,8 @@ log = logging.getLogger("liedfilter")
 
 LEERLAUF_S = 5.0    # so lange ohne Abfrage -> Faden endet, Verbindung zu
 FRISCH_S = 3.0      # aelteres Bild wird nicht mehr ausgeliefert
+MAX_FPS = 15        # mehr rechnet OBS nicht, egal was ein Handy wuenscht
+WUNSCH_S = 2.0      # Wunsch-Bildrate eines Handys gilt so lange
 
 
 class LiveBild:
@@ -28,11 +30,16 @@ class LiveBild:
         self._gefragt = 0.0
         self._faden: threading.Thread | None = None
         self.ende = threading.Event()
+        self._wuensche: list[tuple[float, float]] = []  # (Zeit, Bilder/s) der letzten Abfragen
 
-    def bild(self, warten_s: float = 1.5) -> bytes | None:
-        """Neuestes JPEG (HTTP-Faden). Startet den Faden bei Bedarf und wartet kurz aufs erste Bild."""
+    def bild(self, fps: float | None = None, warten_s: float = 1.5) -> bytes | None:
+        """Neuestes JPEG (HTTP-Faden). Startet den Faden bei Bedarf und wartet kurz aufs erste Bild.
+        `fps`: gewuenschte Bildrate dieses Handys; OBS rechnet mit der hoechsten der letzten 2 s."""
         with self.lock:
-            self._gefragt = time.monotonic()
+            self._gefragt = jetzt = time.monotonic()
+            if fps:
+                self._wuensche = [w for w in self._wuensche if jetzt - w[0] < WUNSCH_S][-50:]
+                self._wuensche.append((jetzt, min(MAX_FPS, max(0.5, float(fps)))))
             if self._faden is None or not self._faden.is_alive():
                 self._bild = None  # nach einer Pause kein altes Bild zeigen
                 self._faden = threading.Thread(target=self._lauf, name="livebild", daemon=True)
@@ -73,9 +80,15 @@ class LiveBild:
                     client = None
                     self.ende.wait(2.0)
                     continue
-                self.ende.wait(max(0.0, self.takt_s - (time.monotonic() - t0)))
+                self.ende.wait(max(0.0, self._takt() - (time.monotonic() - t0)))
         finally:
             self._schliessen(client)
+
+    def _takt(self) -> float:
+        jetzt = time.monotonic()
+        with self.lock:
+            w = [f for z, f in self._wuensche if jetzt - z < WUNSCH_S]
+        return 1.0 / max(w) if w else self.takt_s
 
     @staticmethod
     def _schliessen(client) -> None:

@@ -370,7 +370,8 @@ gerade dran ist, darunter die nächsten.
 - **Handy-Ansicht** (über die Handy-Bedienung, oder am PC `…/ablauf?handy=1`): Reiter Ablauf,
   Kategorien (Name, Szene, Mikros) und Laden; große Zurück/Weiter-Leiste unten, immer sichtbar (die Seite
   scrollt nur innen, damit die Browserleiste sie nicht überdeckt); darüber das **Live-Bild** (was gerade
-  auf Sendung ist, etwa 5 Bilder pro Sekunde, „Bild aus“ klappt es weg); dazu
+  auf Sendung ist; „Bild aus“ klappt es weg; Bildrate wählbar: „Auto“ = so viele, wie das WLAN schafft,
+  höchstens 15/s, oder fest 2/5/10/15 pro Sekunde, das Handy merkt sich die Wahl); dazu
   Zurück/Weiter in der Karte des laufenden Punkts; je Punkt ▶, Szene und „+ Bild/PP/V“. Stehen die
   Kameras auf „von Hand“, zeigt das Handy keine Szenen-Auswahl. Was zur Vorbereitung gehört
   (Kategorien, Mikros einrichten, Strophen aufnehmen/ändern, Punkte verschieben/löschen, Fragen,

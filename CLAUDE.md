@@ -188,7 +188,8 @@ Der Nutzer startet `einrichten.cmd`, oder du führst die Schritte selbst aus. De
       außerhalb von `#inhalt` (in der klebenden Karte verschwand sie beim Scrollen). Nutzerwunsch 22.12.2026.
     - Live-Bild am Handy (`livebild.py`, `test_livebild.py`, `/ablauf/livebild`): eigener Faden und eigene
       WebSocket-Verbindung (`obs_anbindung.neuer_client`), nur solange abgefragt, 5 s Leerlauf → zu
-      (OBS wartet beim Beenden auf offene Verbindungen). Programm-Szene, 480 px, ca. 5 Bilder/s.
+      (OBS wartet beim Beenden auf offene Verbindungen). Programm-Szene, 480 px. Bildrate je Handy
+      (`?fps=`, Auto nach Ladezeit oder fest), OBS rechnet mit dem höchsten Wunsch, max. 15/s.
       Kameras „von Hand“: am Handy keine Szenen-Auswahl. `#platz` (Jetzt nach oben) nie am Handy.
     - Nach dem Laden eines Ablaufs (`_aus_zeilen`): SongBeamer und Mikros automatisch an (Nutzer, 22.12.2026).
     - Fragen im Dock als Pop-up nur beim ersten Laden eines Ablaufs auf diesem Rechner (`schon_geladen`

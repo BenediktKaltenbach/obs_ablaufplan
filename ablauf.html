@@ -66,9 +66,11 @@
   #live-box { position: relative; }
   #live-img { display: block; width: 100%; max-height: 28vh; object-fit: contain; background: #000; border-radius: 4px; }
   #live-box.zu #live-img, #live-img:not([src]) { display: none; }
-  #live-schalter { position: absolute; right: 4px; top: 4px; min-height: 0 !important; padding: 1px 8px; font-size: 12px;
-    background: rgba(0, 0, 0, .55); border-color: transparent; }
-  #live-box.zu #live-schalter { position: static; display: block; margin-left: auto; }
+  #live-steuer { position: absolute; right: 4px; top: 4px; display: flex; gap: 4px; align-items: center; }
+  #live-steuer button, #live-steuer select { min-height: 0 !important; padding: 1px 6px; font-size: 12px;
+    background: rgba(0, 0, 0, .55); border-color: transparent; color: #fff; }
+  #live-box.zu #live-steuer { position: static; justify-content: flex-end; }
+  #live-box.zu #live-fps { display: none; }
   #handy-knoepfe { display: flex; gap: 8px; }
   #handy-knoepfe:empty { display: none; }
   .handy #handy-knoepfe button { min-height: 56px; font-size: 17px; flex: 1; }
@@ -1209,29 +1211,46 @@ function nahZustand() {
 }
 // Live-Bild am Handy: neues Bild, sobald das alte da ist (gut 4-5 pro Sekunde)
 let liveAn = localStorage.getItem("liveBild") !== "0", liveUhr = null;
+// Bildrate: fest oder „auto“ (nach der gemessenen Ladezeit, höchstens 15/s)
+let liveFps = localStorage.getItem("liveFps") || "auto", liveDauer = 200;
 function liveSchalter() {
   const box = document.getElementById("live-box");
   if (!box) return;
   box.classList.toggle("zu", !liveAn);
-  let k = document.getElementById("live-schalter");
-  if (!k) { k = document.createElement("button"); k.id = "live-schalter"; box.appendChild(k); }
+  if (!document.getElementById("live-steuer")) {
+    const d = document.createElement("div");
+    d.id = "live-steuer";
+    d.innerHTML = `<select id="live-fps" title="Bilder pro Sekunde. Auto: so viele, wie die Verbindung schafft (höchstens 15).">${
+      ["auto", "2", "5", "10", "15"].map(v => `<option value="${v}"${v === liveFps ? " selected" : ""}>${v === "auto" ? "Auto" : v + "/s"}</option>`).join("")}</select>
+      <button id="live-schalter"></button>`;
+    box.appendChild(d);
+  }
+  const k = document.getElementById("live-schalter");
   k.textContent = liveAn ? "Bild aus" : "▸ Live-Bild";
 }
 async function liveLaden() {
   clearTimeout(liveUhr);
   if (!HANDY || !liveAn || document.hidden) return;
+  const fps = liveFps === "auto" ? Math.max(1, Math.min(15, Math.round(1000 / liveDauer))) : +liveFps;
+  const t0 = performance.now();
   try {
-    const r = await fetch("/ablauf/livebild?t=" + Date.now());
+    const r = await fetch(`/ablauf/livebild?fps=${fps}&t=${Date.now()}`);
     if (r.status !== 200) throw new Error(r.status);
     const u = URL.createObjectURL(await r.blob()), img = document.getElementById("live-img"), alt = img.src;
     img.src = u;
     if (alt.startsWith("blob:")) URL.revokeObjectURL(alt);
-    liveUhr = setTimeout(liveLaden, 120);
+    const dauer = performance.now() - t0;
+    liveDauer = liveDauer * 0.7 + dauer * 0.3;  // geglättet
+    liveUhr = setTimeout(liveLaden, Math.max(0, 1000 / fps - dauer));
   } catch (_) { liveUhr = setTimeout(liveLaden, 3000); }
 }
 if (HANDY) {
   liveSchalter(); liveLaden();
   document.addEventListener("visibilitychange", liveLaden);
+  document.addEventListener("change", ev => {
+    if (ev.target.id !== "live-fps") return;
+    liveFps = ev.target.value; localStorage.setItem("liveFps", liveFps); liveLaden();
+  });
   document.addEventListener("click", ev => {
     if (ev.target.id !== "live-schalter") return;
     liveAn = !liveAn; localStorage.setItem("liveBild", liveAn ? "1" : "0"); liveSchalter();

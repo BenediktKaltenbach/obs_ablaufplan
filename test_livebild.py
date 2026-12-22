@@ -54,6 +54,15 @@ def main() -> int:
     time.sleep(0.3)
     pruefe(FakeClient.offen == 0, "beim Beenden: Verbindung zu")
 
+    print("1b) Bildrate: hoechster Wunsch der letzten 2 s, hoechstens 15/s")
+    lb = livebild.LiveBild(FakeClient, takt_s=0.2)
+    pruefe(abs(lb._takt() - 0.2) < 1e-9, "ohne Wunsch: 5/s")
+    lb.bild(fps=2); lb.bild(fps=10)
+    pruefe(abs(lb._takt() - 0.1) < 1e-9, "zwei Handys (2/s, 10/s): 10/s")
+    lb.bild(fps=60)
+    pruefe(abs(lb._takt() - 1 / 15) < 1e-9, "60/s gewuenscht: 15/s")
+    lb.ende.set()
+
     print("2) OBS nicht erreichbar: kein Bild, kein Absturz")
     def kaputt():
         raise ConnectionRefusedError("OBS aus")

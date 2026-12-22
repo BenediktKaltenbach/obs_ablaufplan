@@ -143,7 +143,12 @@ def starte_panel(port: int, warten_s: float = 10, fern=None) -> Panel | None:
                 else:
                     self._antwort(404)
             elif pfad == "/ablauf/livebild":  # Programm-Bild fuer die Handy-Ansicht
-                bild = panel.livebild.bild() if panel.livebild else None
+                from urllib.parse import parse_qs, urlsplit
+                try:
+                    fps = float(parse_qs(urlsplit(self.path).query).get("fps", ["0"])[0])
+                except ValueError:
+                    fps = 0.0
+                bild = panel.livebild.bild(fps=fps) if panel.livebild else None
                 if bild:
                     self._antwort(200, bild, "image/jpeg")
                 else:
