@@ -217,17 +217,44 @@ def plan_dateien(plan_ordner: list[Path], songs: Path | None) -> list[Path]:
     return aus
 
 
+UMZUG_NAME = "lieder_umzug.json"  # von baeume.py: verschobene Kopie -> behaltene Fassung
+
+
+def umzug_lesen(pfad: Path) -> dict[str, str]:
+    try:
+        d = json.loads(Path(pfad).read_text(encoding="utf-8"))
+        return {str(k).casefold(): str(v) for k, v in d.items()} if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
 def bauen(ablauf_ordner: list[Path], plan_ordner: list[Path], songs: Path | None,
-          lese_zeilen, ist_lied, datum_aus_text=None) -> dict:
+          lese_zeilen, ist_lied, datum_aus_text=None, umzug: dict[str, str] | None = None) -> dict:
     """Index aus alten Plaenen (.col) und Ablaeufen (.docx/.txt) bauen.
-    lese_zeilen(pfad) -> Zeilen; ist_lied(zeile) -> bool; datum_aus_text(zeilen) -> JJJJ-MM-TT."""
+    lese_zeilen(pfad) -> Zeilen; ist_lied(zeile) -> bool; datum_aus_text(zeilen) -> JJJJ-MM-TT.
+    umzug: alter Pfad (klein) -> neuer Pfad; alte Plaene zaehlen dann fuer die behaltene Fassung."""
+    umzug = umzug or {}
+
+    def rel(pfad) -> str | None:  # relativ zum Liedordner, mit Umzuegen
+        r = relativ(pfad, songs)
+        return umzug.get(r.casefold(), r) if r else r
+
+    def mit_umzug(items: list[dict]) -> list[dict]:
+        """Eintraege, deren Datei verschoben wurde (datei leer), zeigen auf die behaltene Fassung."""
+        for e in items:
+            if e.get("typ") == "lied" and not e.get("datei") and e.get("datei_roh") and songs is not None:
+                neu = umzug.get(str(e["datei_roh"]).replace("\\", "/").casefold())
+                if neu:
+                    e["datei"] = str(Path(songs) / neu)
+        return items
+
     dateien: dict[str, dict] = {}
     zuordnung: dict[str, dict[str, int]] = {}
     plaene_am: dict[str, list[list[dict]]] = {}
     n_plaene = n_ablaeufe = 0
     for col in plan_dateien(plan_ordner, songs):
         try:
-            items = sbplan.lese_col(col)
+            items = mit_umzug(sbplan.lese_col(col))
         except Exception as fehler:  # kaputte/fremde .col ueberspringen
             log.debug("Plan %s nicht lesbar: %s", col, fehler)
             continue
@@ -239,7 +266,7 @@ def bauen(ablauf_ordner: list[Path], plan_ordner: list[Path], songs: Path | None
         n_plaene += 1
         datum = datum_aus_name(col.name) or datetime.date.fromtimestamp(col.stat().st_mtime).isoformat()
         for e in lieder:
-            r = relativ(e["datei"], songs)
+            r = rel(e["datei"])
             if not r:
                 continue
             d = dateien.setdefault(r.casefold(), {"pfad": r, "anzahl": 0, "zuletzt": ""})
@@ -272,7 +299,7 @@ def bauen(ablauf_ordner: list[Path], plan_ordner: list[Path], songs: Path | None
                 if e is None:
                     continue
                 frei.remove(e)
-                r = relativ(e["datei"], songs)
+                r = rel(e["datei"])
                 if r:
                     zz = zuordnung.setdefault(k, {})
                     # der Ablauf selbst zaehlt doppelt: er sagt, was mit der Zeile gemeint war

@@ -546,7 +546,8 @@ class Ablauf:
             def ist_lied(z: str) -> bool:
                 return kategorie_erkennen(z, stichworte) in ("lied", "") or bool(PSALM_ODER_NUMMER_RE.search(z))
 
-            index = liederindex.bauen(ablaeufe, plaene, self._songs(), lese_zeilen, ist_lied, datum_finden)
+            index = liederindex.bauen(ablaeufe, plaene, self._songs(), lese_zeilen, ist_lied, datum_finden,
+                                      liederindex.umzug_lesen(self._index_pfad().with_name(liederindex.UMZUG_NAME)))
             # Der Starter des Pfarrers sieht meist weniger alte SongBeamer-Plaene als der Kirchenrechner:
             # dann die gemeinsame Statistik nicht verschlechtern (nur wenn die alte lange nicht erneuert wurde)
             alt = liederindex.lesen(self._index_pfad())
