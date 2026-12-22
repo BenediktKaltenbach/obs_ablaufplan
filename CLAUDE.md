@@ -211,6 +211,8 @@ Der Nutzer startet `einrichten.cmd`, oder du führst die Schritte selbst aus. De
       Abhören (`abhoeren.py`, `/ton/abhoeren`, PCM 48 kHz roh, WASAPI-Loopback über `soundcard` vom
       OBS-Monitoring-Gerät `[ton] abhoeren_geraet`; leer = aus, nie Raum-Lautsprecher raten).
       Handy: Kategorien/Laden als Knöpfe im Kopf (`handy-mehr`). QR-Codes gleich groß, Adresse → `/app`.
+      Mikro-Gruppen (`Mikros.gruppen`, `mikro_gruppe_neu/_mitglied/_loeschen`, nur Abkürzung beim Eintragen
+      im Dock; „+ Mikro“ trägt die Mitglieder einzeln ein). QR-Beschriftung: „Web-App im Browser“ / „Android-App installieren“.
       Kein Szenenspeicher fürs Pult (Nutzer): nur Ansichten (Layout, `ton_ansicht_*`) und EQ-Vorlagen
       (`ton_eq_merken/_anwenden/_loeschen`, nur vollständig bekannter EQ), beides in mischer.json.
       Android-App `android/` (WebView-Hülle ohne AndroidX, `RegieApp`-Brücke: version/adresse/setzeAdresse/

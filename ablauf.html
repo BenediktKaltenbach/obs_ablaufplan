@@ -126,6 +126,9 @@
   .warnung { margin: 2px 0 0 14px; font-size: 12px; color: #f0c674; }
   button.ok { padding: 0 6px; font-size: 11px; margin-left: 4px; }
   button.entfernen.scharf { border-color: var(--rot); color: #ffb3b0; }
+  .mk-gruppen { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--linie, #333); }
+  button.mk-mitglied { opacity: .55; }
+  button.mk-mitglied.an { opacity: 1; background: var(--blau); color: #fff; }
   button.weg { padding: 1px 7px; font-size: 14px; line-height: 18px; background: none; border-color: transparent; color: var(--leise); }
   button.weg:hover { background: none; border-color: var(--rot); color: #ffb3b0; }
   button.weg.scharf { font-size: 12px; }
@@ -303,7 +306,9 @@ function mikroChips(z, ziel, standard) {
       ? "An-Mikro: wird für diesen Punkt eingeschaltet und danach wieder aus (wenn es vorher aus war)"
       : "Aus-Mikro: wird für diesen Punkt ausgeschaltet und danach wieder an (wenn es vorher an war)"}${standard ? " – Standard der Kategorie" : ""}">${w === "an" ? "🎤" : "🔇"} ${esc(n)}<button class="x" data-aktion="mk_weg" ${d} data-name="${esc(n)}" title="Entfernen${ziel.i !== undefined ? " (nur bei diesem Punkt)" : ""}">×</button></span>`;
   const frei = w => m.kanaele.map(k => k.name).filter(n => !z[w].includes(n));
-  const opt = w => frei(w).map(n => `<option value="${w}:${esc(n)}">${esc(n)} ${w}</option>`).join("");
+  const opt = w => Object.entries(m.gruppen || {}).filter(([, g]) => g.some(n => !z[w].includes(n)))
+      .map(([g, mit]) => `<option value="${w}:${esc(g)}" data-gruppe="1" title="${esc(mit.join(", "))}">👥 ${esc(g)} ${w}</option>`).join("")
+    + frei(w).map(n => `<option value="${w}:${esc(n)}">${esc(n)} ${w}</option>`).join("");
   const plus = (frei("an").length || frei("aus").length) ? `<select class="mk-plus" data-aktion="mk_plus" ${d} title="Mikro hinzufügen: an = für den Punkt einschalten, aus = für den Punkt ausschalten">
       <option value="">+ Mikro</option><optgroup label="einschalten">${opt("an")}</optgroup><optgroup label="ausschalten">${opt("aus")}</optgroup></select>` : "";
   return z.an.map(n => chip(n, "an")).join(" ") + " " + z.aus.map(n => chip(n, "aus")).join(" ") + " " + plus;
@@ -585,7 +590,7 @@ document.addEventListener("dragend", () => {
 });
 
 // --- Mikrofone (Pult) ---
-let mkNeuName = "", mkNeuKanal = "";
+let mkNeuName = "", mkNeuKanal = "", mkGruppeName = "";
 const mkZustand = k => !k.gelernt ? `<span class="marke" title="Noch nicht gelernt: „Lernen“ klicken und am Pult die ON-Taste drücken">nicht gelernt</span>`
   : k.an === null ? `<span class="marke" title="Zustand unbekannt – kommt, sobald die ON-Taste einmal gedrückt oder geschaltet wurde">?</span>`
   : `<span class="marke ${k.an ? "gruen" : "rot"}">${k.an ? "an" : "aus"}</span>`;
@@ -618,8 +623,8 @@ function handyBereich(s) {
   if (!f.aktiv) return h + `<div class="leise" style="margin-top:6px">Einschalten, dann erscheinen hier ein QR-Code und die PIN.</div>`;
   if (f.qr || f.wlan_qr) h += `<div class="handy-qr">
       ${f.wlan_qr ? `<div>${f.wlan_qr}1. WLAN „${esc(f.wlan_name)}“</div>` : ""}
-      ${f.qr ? `<div>${f.qr}${f.wlan_qr ? "2. " : ""}App öffnen</div>` : ""}
-      ${f.apk_qr ? `<div title="Android: einmal installieren (Installieren aus dieser Quelle erlauben). Gibt es eine neue Version, meldet die App sich selbst; derselbe Code holt das Update.">${f.apk_qr}Android-App<br>Version ${f.apk_version} · auch Update</div>` : ""}</div>`;
+      ${f.qr ? `<div>${f.qr}${f.wlan_qr ? "2. " : ""}Web-App im Browser<br><span class="leise">jedes Handy, ohne Installieren</span></div>` : ""}
+      ${f.apk_qr ? `<div title="Android: einmal installieren (Installieren aus dieser Quelle erlauben). Gibt es eine neue Version, meldet die App sich selbst; derselbe Code holt das Update.">${f.apk_qr}Android-App installieren<br><span class="leise">Version ${f.apk_version} · auch fürs Update</span></div>` : ""}</div>`;
   h += `<div class="raster" style="margin-top:8px">
     <span class="leise">Adresse</span><span>${f.adresse ? `<b style="word-break:break-all">${esc(f.adresse)}</b>` : "keine Netzwerkverbindung"}
       ${f.weitere.length ? `<div class="leise">oder ${f.weitere.map(esc).join(", ")}</div>` : ""}</span>
@@ -682,6 +687,13 @@ function mikroBereich(s) {
       <td><input type="text" id="mk-neu-kanal" placeholder="17" value="${esc(mkNeuKanal)}" style="width:44px"></td>
       <td colspan="3"><button class="klein" id="b-mk-neu">+ Hinzufügen</button></td></tr></table>
     ${m.kanaele.length ? `<div class="leise" style="margin-top:8px">Welche Mikros wann: unter „Standard je Kategorie“ und an jedem Punkt.</div>` : ""}
+    ${m.kanaele.length > 1 ? `<div class="mk-gruppen"><b>Gruppen</b> <span class="leise">– mehrere Mikros (z. B. Band) beim „+ Mikro“ gemeinsam hinzufügen</span>
+      ${Object.entries(m.gruppen || {}).map(([g, mit]) => `<div class="zeile" style="margin-top:4px;gap:4px;flex-wrap:wrap">
+        <b style="min-width:70px">👥 ${esc(g)}</b>${m.kanaele.map(k => `<button class="klein mk-mitglied${mit.includes(k.name) ? " an" : ""}"
+          data-aktion="mk_gruppe_mitglied" data-gruppe="${esc(g)}" data-name="${esc(k.name)}" title="${mit.includes(k.name) ? "Aus der Gruppe nehmen" : "In die Gruppe"}">${esc(k.name)}</button>`).join("")}
+        <button class="weg entfernen${bestaetigen["mkg-" + g] ? " scharf" : ""}" data-aktion="mk_gruppe_loeschen" data-name="${esc(g)}" data-key="mkg-${esc(g)}" title="Gruppe löschen (zweimal klicken); die Mikros bleiben">×</button></div>`).join("")}
+      <div class="zeile" style="margin-top:4px"><input type="text" id="mk-gruppe-name" placeholder="z. B. Band" value="${esc(mkGruppeName)}" style="width:120px">
+        <button class="klein" id="b-mk-gruppe">+ Gruppe</button></div></div>` : ""}
     <div class="zeile" style="margin-top:8px"><span class="leise">Ausschalten erst nach</span>
       <input type="number" class="mk-zahl" id="mk-verz" min="0" max="30" step="0.5" value="${m.verzoegerung}"> <span class="leise">s</span></div>
     <div class="leise" style="margin-top:4px">Schalter „Mikros“ oben: automatisch = beim Punktwechsel schalten; von Hand = nur warnen.</div>`;
@@ -956,8 +968,15 @@ document.addEventListener("change", ev => {
   if (el.id === "mk-szene") { befehl({ aktion: "mikro_szene_soll", wert: +el.value }); return; }
   if (el.dataset.aktion === "mk_plus" && el.value) {
     const [w, ...rest] = el.value.split(":"), name = rest.join(":");
-    if (el.dataset.i !== undefined) befehl({ aktion: "ablauf_mikro", index: +el.dataset.i, name, wert: w });
-    else befehl({ aktion: "mikro_zuordnung", kategorie: el.dataset.kategorie, name, wert: w });
+    // Gruppe: alle Mikros der Gruppe nacheinander dazu (die schon drin sind, bleiben)
+    const gruppe = el.selectedOptions[0]?.dataset.gruppe ? (stand.mikros.gruppen || {})[name] || [] : null;
+    const ziel = el.dataset.i !== undefined ? +el.dataset.i : null, kat = el.dataset.kategorie;
+    (async () => {
+      for (const n of gruppe || [name]) {
+        if (ziel !== null) await befehl({ aktion: "ablauf_mikro", index: ziel, name: n, wert: w });
+        else await befehl({ aktion: "mikro_zuordnung", kategorie: kat, name: n, wert: w });
+      }
+    })();
     return;
   }
   if (el.dataset.aktion === "mk_name" && el.value.trim() && el.value.trim() !== el.dataset.alt)
@@ -1030,6 +1049,14 @@ document.addEventListener("click", ev => {
   else if (el.dataset.aktion === "mk_taste_lernen") befehl({ aktion: "mikro_taste_lernen", wert: el.dataset.wert });
   else if (el.dataset.aktion === "mk_taste_vergessen") befehl({ aktion: "mikro_taste_vergessen", wert: el.dataset.wert });
   else if (el.dataset.aktion === "mk_schalten") befehl({ aktion: "mikro_schalten", name: el.dataset.name, wert: !!el.dataset.wert });
+  else if (el.id === "b-mk-gruppe") {
+    const n = $("mk-gruppe-name").value.trim();
+    if (!n) { $("mk-gruppe-name").focus(); return; }
+    befehl({ aktion: "mikro_gruppe_neu", name: n }); mkGruppeName = "";
+  }
+  else if (el.dataset.aktion === "mk_gruppe_mitglied") befehl({ aktion: "mikro_gruppe_mitglied", gruppe: el.dataset.gruppe, mikro: el.dataset.name });
+  else if (el.dataset.aktion === "mk_gruppe_loeschen")
+    zweifach(el, "Löschen?", () => befehl({ aktion: "mikro_gruppe_loeschen", name: el.dataset.name }));
   else if (el.dataset.aktion === "mk_loeschen")
     zweifach(el, "Entfernen?", () => befehl({ aktion: "mikro_kanal_loeschen", name: el.dataset.name }));
   else if (el.id === "b-ordner") befehl({ aktion: "ablauf_ordner_waehlen" });
@@ -1127,6 +1154,7 @@ document.addEventListener("input", ev => {
   if (ev.target.id === "handy-wlan") { handyWlan = ev.target.value; return; }
   if (ev.target.id === "handy-wlan-pw") { handyPw = ev.target.value; return; }
   if (ev.target.id === "mk-neu-kanal") { mkNeuKanal = ev.target.value; return; }
+  if (ev.target.id === "mk-gruppe-name") { mkGruppeName = ev.target.value; return; }
   if (ev.target.id !== "auswahl-suche") return;
   auswahlSuche = ev.target.value;
   clearTimeout(auswahlUhr);

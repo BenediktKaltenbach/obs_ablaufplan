@@ -79,6 +79,9 @@ class Mikros:
         self.lock = threading.RLock()
         self.kanaele: list[dict] = []  # {"name", "kanal", "midi"}
         self.kategorien: dict[str, dict[str, list[str]]] = {}  # kategorie -> {"an": [...], "aus": [...]}
+        # Gruppen (z. B. "Band" -> [Gitarre, Bass, Gesang 1]): im Dock gemeinsam an Punkt/Kategorie hinzufuegen.
+        # Nur eine Abkuerzung beim Eintragen; geschaltet werden weiter die einzelnen Mikros.
+        self.gruppen: dict[str, list[str]] = {}
         self.automatisch = False
         self.aus_verzoegerung_s = 3.0
         self.verbunden = False
@@ -125,6 +128,9 @@ class Mikros:
                             for k in d.get("kanaele", []) if isinstance(k, dict) and k.get("name")]
             self.kategorien = {str(kat): {"an": [str(n) for n in v.get("an", [])], "aus": [str(n) for n in v.get("aus", [])]}
                                for kat, v in d.get("kategorien", {}).items() if isinstance(v, dict)}
+            namen = {k["name"] for k in self.kanaele}
+            self.gruppen = {str(g): [str(n) for n in m if str(n) in namen]
+                            for g, m in d.get("gruppen", {}).items() if isinstance(m, list)}
             self.automatisch = bool(d.get("automatisch", False))
             self.aus_verzoegerung_s = float(d.get("aus_verzoegerung_s", 3.0))
             tasten = d.get("tasten", {}) if isinstance(d.get("tasten"), dict) else {}
@@ -140,7 +146,8 @@ class Mikros:
                      "szene_soll": self.szene_soll,
                      "tasten": dict(self.tasten),
                      "kanaele": self.kanaele,
-                     "kategorien": {k: v for k, v in self.kategorien.items() if v["an"] or v["aus"]}}
+                     "kategorien": {k: v for k, v in self.kategorien.items() if v["an"] or v["aus"]},
+                     "gruppen": self.gruppen}
         try:
             neu = self.datei.with_suffix(".tmp")
             neu.write_text(json.dumps(daten, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
@@ -551,6 +558,8 @@ class Mikros:
                     for z in self.kategorien.values():  # Umbenennen auch in den Kategorien
                         for seite in ("an", "aus"):
                             z[seite] = [name if n == k["name"] else n for n in z[seite]]
+                    for g in self.gruppen.values():  # und in den Gruppen
+                        g[:] = [name if n == k["name"] else n for n in g]
                     if k["name"] in self._vorher:
                         self._vorher[name] = self._vorher.pop(k["name"])
                     k["name"] = name
@@ -562,6 +571,8 @@ class Mikros:
                 for z in self.kategorien.values():
                     for seite in ("an", "aus"):
                         z[seite] = [n for n in z[seite] if n != name]
+                for g in self.gruppen.values():
+                    g[:] = [n for n in g if n != name]
             elif a == "mikro_vergessen":  # Gelerntes loeschen
                 k = self._kanal(name)
                 if k:
@@ -630,6 +641,22 @@ class Mikros:
                     z[wert].append(name)
                 if kat == self._kategorie and self._eigen is None:
                     self._umstellen()
+            elif a == "mikro_gruppe_neu":
+                if not name or name in self.gruppen:
+                    self._melden("Gruppenname fehlt oder ist schon vergeben", fehler=True)
+                    return
+                self.gruppen[name] = []
+            elif a == "mikro_gruppe_mitglied":  # Mikro in Gruppe an/aus
+                g, mikro = self.gruppen.get(str(b.get("gruppe", ""))), str(b.get("mikro", ""))
+                if g is None or self._kanal(mikro) is None:
+                    return
+                if mikro in g:
+                    g.remove(mikro)
+                else:
+                    g.append(mikro)
+            elif a == "mikro_gruppe_loeschen":
+                if self.gruppen.pop(name, None) is None:
+                    return
             elif a == "mikro_schalten":  # Probe-Knopf im Dock
                 k = self._kanal(name)
                 if k and k["midi"] and self.verbunden:
@@ -666,6 +693,7 @@ class Mikros:
                              "fader_gelernt": bool(k.get("fader")), "fader": self.fader_stand(k["name"])}
                             for k in self.kanaele],
                 "kategorien": {k: dict(v) for k, v in self.kategorien.items()},
+                "gruppen": {g: list(m) for g, m in self.gruppen.items()},
                 "warnungen": self.warnungen(),
                 "ausstehend": [{"name": n, "in_s": max(0, round(t - jetzt))} for n, t in self._aus_um.items()],
                 "meldung": self.meldung if self.meldung and time.time() - self.meldung["zeit"] < 8 else None,

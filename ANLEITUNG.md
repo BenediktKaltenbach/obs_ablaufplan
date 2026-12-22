@@ -525,6 +525,8 @@ Wischen nach links/rechts oder oben antippen:
   OBS-Audioquellen (z. B. Focusrite) lassen sich im ☰ als Kanal dazunehmen (Lautstärke, stumm); in ihren
   Details hört man mit 🎧 den Stream-Ton live (Einrichtung: `KIRCHENRECHNER_TODO.md` 6h).
   Beim ersten Start bietet die App an, sie auf den Startbildschirm zu legen.
+- **Mikro-Gruppen (Dock, Reiter Mikros):** „+ Gruppe“ (z. B. Band), Mikros antippen = Mitglied. Beim
+  „+ Mikro“ an Punkten und Kategorien steht dann „👥 Band an/aus“ und trägt alle Mikros der Gruppe ein.
 - **Ansicht merken:** ☰ → Name → „Merken“: Reihenfolge, ausgeblendete Kanäle und Breite, im Plugin
   gespeichert, auf jedem Gerät mit „Übernehmen“ abrufbar. Am Pult ändert das nichts (kein Szenenspeicher).
 - **EQ-Vorlagen:** in den Details eines Kanals „EQ merken“ (z. B. „Sprache“), bei einem anderen Kanal
