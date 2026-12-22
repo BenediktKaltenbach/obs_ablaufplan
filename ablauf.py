@@ -214,7 +214,12 @@ def _mikro_listen(z) -> dict | None:
     """Eigene Mikro-Listen eines Punkts aus einer Datei lesen (None = Standard der Kategorie)."""
     if not isinstance(z, dict):
         return None
-    return {s: [str(n) for n in z.get(s, []) if isinstance(n, str)] for s in ("an", "aus")}
+    def listen(d: dict) -> dict:
+        return {s: [n for n in d.get(s) or [] if isinstance(n, str)] for s in ("an", "aus")}
+    e = listen(z)
+    if isinstance(z.get("basis"), dict):  # Standard der Kategorie beim Aendern, siehe Mikros.zuordnung
+        e["basis"] = listen(z["basis"])
+    return e
 
 
 def _dfm_wert(text: str) -> list[str]:
@@ -2541,13 +2546,13 @@ class Ablauf:
                     name, wert = str(b.get("name", "")), str(b.get("wert", ""))
                     if self.mikros._kanal(name) is None or wert not in ("an", "aus", ""):
                         return
-                    z = p.get("mikros")
-                    if z is None:  # bisher Standard der Kategorie: als eigene Liste uebernehmen
-                        z = self.mikros.zuordnung(p["kategorie"])
+                    # nur die Abweichung vom Standard zaehlt (basis), siehe Mikros.zuordnung
+                    basis = self.mikros.zuordnung(p["kategorie"])
+                    z = self.mikros.zuordnung(p["kategorie"], p.get("mikros"))
                     z = {s: [n for n in z.get(s, []) if n != name] for s in ("an", "aus")}
                     if wert:
                         z[wert].append(name)
-                    p["mikros"] = z
+                    p["mikros"] = {**z, "basis": basis}
                     log.info("ABLAUF: '%s' Mikros an %s, aus %s", p["text"], z["an"] or "-", z["aus"] or "-")
                     self._liste_speichern()
                 elif aktion == "ablauf_mikros_standard":
@@ -3181,9 +3186,9 @@ class Ablauf:
         with self.lock:
             for p in self.punkte:
                 z = p.get("mikros")
-                if z:
-                    for s in ("an", "aus"):
-                        z[s] = [neu if x == alt else x for x in z[s] if neu or x != alt]
+                for d in (z, z.get("basis")) if z else ():
+                    for s in ("an", "aus") if d else ():
+                        d[s] = [neu if x == alt else x for x in d[s] if neu or x != alt]
             self._liste_speichern()
             self._geaendert()
 

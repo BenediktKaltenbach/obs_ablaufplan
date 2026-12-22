@@ -429,16 +429,30 @@ def main() -> None:
         pruefe(a.punkte[0]["mikros"]["an"] == ["Kanzel", "Orgelmikro"], "Umbenennen gilt auch am Punkt")
         a.befehl({"aktion": "mikro_kanal_aendern", "alt": "Orgelmikro", "name": "Orgel"})
         gemerkt = json.loads((a.listen_ordner / "test.txt.json").read_text(encoding="utf-8"))
-        pruefe(gemerkt["punkte"][0]["mikros"] == {"an": ["Kanzel", "Orgel"], "aus": ["Chor"]},
+        pruefe({s: gemerkt["punkte"][0]["mikros"][s] for s in ("an", "aus")} == {"an": ["Kanzel", "Orgel"], "aus": ["Chor"]},
                "eigene Mikros werden in der Liste gemerkt")
         gemeldet.clear()
         m.punkt = lambda k, t="", naechste=None, **kw: gemeldet.append((k, kw))
         with a.lock:
             a._setze_aktuell(0, "Test")
             a._geaendert(speichern=False)
-        pruefe(gemeldet and gemeldet[-1][1] == {"eigen": {"an": ["Kanzel", "Orgel"], "aus": ["Chor"]},
+        pruefe(gemeldet and {k: {s: v[s] for s in ("an", "aus")} for k, v in gemeldet[-1][1].items()} == {"eigen": {"an": ["Kanzel", "Orgel"], "aus": ["Chor"]},
                                                 "naechste_eigen": {"an": [], "aus": ["Chor"]}},
                f"Ablauf gibt die eigenen Listen weiter ({gemeldet[-1:]})")
+        # Standard der Kategorie aendert sich spaeter: kommt auch an geaenderten Punkten an (22.12.2026)
+        import ablauf as _ab
+        vorher = {s: list(m.kategorien["predigt"][s]) for s in ("an", "aus")}
+        a.befehl({"nr": a.nr, "aktion": "ablauf_mikro", "index": 0, "name": "Kanzel", "wert": ""})  # x
+        m.kategorien["predigt"] = {"an": ["Kanzel"], "aus": ["Orgel"]}
+        z = a.schnappschuss()["punkte"][0]["mikros"]
+        pruefe(z == {"an": ["Orgel"], "aus": []}, f"am Punkt Geaendertes bleibt, aus der Kategorie Entferntes geht ({z})")
+        m.kategorien["predigt"] = {"an": ["Kanzel", "Chor"], "aus": []}
+        z = a.schnappschuss()["punkte"][0]["mikros"]
+        pruefe(sorted(z["an"]) == ["Chor", "Orgel"], f"neues Mikro der Kategorie kommt am Punkt an ({z})")
+        gelesen = _ab._mikro_listen(json.loads(json.dumps(a.punkte[0]["mikros"])))
+        pruefe(m.zuordnung("predigt", gelesen) == z, "nach Speichern und Laden gleich")
+        pruefe(m.zuordnung("predigt", {"an": [], "aus": []}) == {"an": [], "aus": []}, "alte Listen ohne basis gelten wie bisher")
+        m.kategorien["predigt"] = vorher
         a.befehl({"nr": a.nr, "aktion": "ablauf_mikros_standard", "index": 0})
         pruefe(not a.schnappschuss()["punkte"][0]["mikros_eigen"], "↺: wieder Standard der Kategorie")
         del m.punkt

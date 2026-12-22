@@ -166,8 +166,22 @@ class Mikros:
     def zuordnung(self, kategorie: str | None, eigen: dict | None = None) -> dict[str, list[str]]:
         """Welche Mikros ein Punkt an / aus haben will: eigene Listen des Punkts, sonst der
         Standard seiner Kategorie. Nur Kanaele, die es gibt, in der Reihenfolge der Kanalliste;
-        steht ein Kanal in beiden Listen, gilt "an"."""
-        if eigen is not None:
+        steht ein Kanal in beiden Listen, gilt "an".
+        Hat ``eigen`` eine ``basis`` (Standard der Kategorie beim Aendern), zaehlt nur, was am Punkt
+        davon abweicht: Spaetere Aenderungen an der Kategorie kommen auch dort an."""
+        basis = eigen.get("basis") if eigen is not None else None
+        if basis is not None:
+            def stand(listen: dict, n: str) -> str | None:
+                return next((s for s in ("an", "aus") if n in listen.get(s, [])), None)
+            kat = self.kategorien.get(kategorie, {})
+            z = {"an": [], "aus": []}
+            for n in (k["name"] for k in self.kanaele):
+                s = stand(eigen, n)
+                if s == stand(basis, n):  # am Punkt nicht geaendert
+                    s = stand(kat, n)
+                if s:
+                    z[s].append(n)
+        elif eigen is not None:
             z = {"an": list(eigen.get("an", [])), "aus": list(eigen.get("aus", []))}
         elif kategorie is None:
             return {"an": [], "aus": []}
