@@ -14,6 +14,12 @@ gleichzeitig fuer denselben Kanal, ist die Parameter-Change-Adresse dieses Param
 (automatisch, je Parametertyp einmal; gespeichert in mischer.json). Danach fragt das Plugin
 alle Kanaele mit Parameter Request ab. AM PULT PRUEFEN.
 
+Bekannt (Projekt kryops/01v96-remote, MIT): Fader = Element 0x1C, ON = 0x1A, Kopf 43 10 3E 7F 01 <Element> 00.
+Alles andere (EQ, Pan, ATT) sucht das Plugin einmal selbst (`adressen_suchen`, Nutzer 22.12.2026): Es fragt die
+ganze Adresstabelle eines freien, stummen Kanals ab, verstellt dort je Parameter kurz einen Wert ueber die
+CC-Tabelle, sieht, welche Adresse sich aendert, und stellt den alten Wert sofort wieder her. Adressen gelten fuer
+alle Kanaele und werden gespeichert - die Suche laeuft also nur einmal. AM PULT PRUEFEN.
+
 Raum-Busse (Bus 1-4 = Raum): Die Zuweisung steht nicht in der CC-Tabelle. Sie wird einmal
 gelernt (am Pult an einem Kanal Bus 1-4 umschalten) und dann fuer alle Kanaele benutzt, indem
 das Kanal-Byte der Parameter-Change-Meldung ersetzt wird. AM PULT PRUEFEN.
@@ -46,7 +52,34 @@ PAAR_NOETIG = 2          # so oft dieselbe Zuordnung gesehen -> gilt
 EQ_PARAMS = ("eq_on", *[f"{b}_{x}" for b in BAENDER for x in ("g", "f", "q")])
 ABFRAGE_ALLE_S = 20  # nur Sicherheitsnetz: Bewegungen am Pult kommen sofort. Mehr waere zu viel MIDI
 #                     (alle Kanaele x alle Werte ~ 1-2 s Leitung; das Pult soll fuer Mikro-Schalten frei bleiben)
+BEKANNT = {"fader": "43103e7f011c00", "on": "43103e7f011a00"}  # kryops/01v96-remote; Versatz 0 - AM PULT PRUEFEN
+SUCH_ELEMENTE = range(0x00, 0x80)   # Parameter Request ueber alle Elemente ...
+SUCH_PARAMETER = range(0x00, 0x10)  # ... und Parameter-Bytes eines Kanals (2048 Anfragen, ~5 s, nur einmal)
+SUCH_ZIELE = {"pan": (20, 100), "att": (-60, -120), "eq_on": (1, 0),
+              **{f"{b}_g": (60, -60) for b in BAENDER}, **{f"{b}_f": (40, 80) for b in BAENDER},
+              **{f"{b}_q": (20, 60) for b in BAENDER}}
+SUCH_PAUSE_S = 0.002
+SUCH_ANTWORT_S = 0.4   # so lange auf Antworten warten (Tabelle: 1 s)
+SUCH_STELLEN_S = 0.15  # nach dem Verstellen kurz warten
+SELBST_SUCHEN = True   # Tests schalten das ab
 SZENE_WARTE_S = 1.0  # nach Szenenaufruf am Pult so bald neu abfragen      # Ton-Teil offen: hoechstens so oft alles abfragen
+
+
+def _norm(kopf: str) -> str:
+    """Kopf ohne Kanal-Byte vereinheitlichen: Geraetenummer (1n) und Modell-Byte (0D oder 7F) egal."""
+    try:
+        b = bytearray(bytes.fromhex(kopf))
+    except ValueError:
+        return kopf
+    if len(b) >= 4 and b[0] == 0x43:
+        b[1], b[3] = 0x10, 0x7F
+    return b.hex()
+
+
+def _roh_bytes(wert: int) -> bytes:
+    """28-bit-Rohwert -> 4 Datenbytes zu 7 bit (wie in der Meldung)."""
+    wert &= (1 << 28) - 1
+    return bytes([(wert >> 21) & 0x7F, (wert >> 14) & 0x7F, (wert >> 7) & 0x7F, wert & 0x7F])
 
 
 def _14_zu_wert(param: str, h: int, l: int) -> int:
@@ -88,7 +121,14 @@ class Mischer:
         self.lern_ergebnis: dict | None = None  # {"text", "fehler"} des letzten Lernens, bleibt im Menue stehen
         self.meldung: dict | None = None
         self.version = 0
+        self._fang: dict[tuple[str, int], int] | None = None  # waehrend der Adresssuche: (Kopf, Kanal-Byte) -> Rohwert
+        self.suche = ""            # "" | "laeuft" | Ergebnis-Text
+        self._gesucht = False      # einmal je Start von selbst
         self._laden()
+        for param, kopf in BEKANNT.items():
+            if param not in self.vorlagen:
+                self.vorlagen[param] = {"kopf": kopf, "versatz": 0}
+        self._kopf_param = {v["kopf"]: k for k, v in self.vorlagen.items()}
         self._angemeldet = None
 
     # --- Datei -------------------------------------------------------------------
@@ -98,7 +138,7 @@ class Mischer:
         except (OSError, ValueError):
             return
         self.raum = [r for r in d.get("raum", []) if isinstance(r, dict) and r.get("kopf")]
-        self.vorlagen = {str(k): {"kopf": str(v["kopf"]), "versatz": int(v.get("versatz", 0))}
+        self.vorlagen = {str(k): {"kopf": _norm(str(v["kopf"])), "versatz": int(v.get("versatz", 0))}
                          for k, v in d.get("vorlagen", {}).items() if isinstance(v, dict) and v.get("kopf")}
         self._kopf_param = {v["kopf"]: k for k, v in self.vorlagen.items()}
         self.obs_quellen = [str(n) for n in d.get("obs_quellen", []) if n]
@@ -196,7 +236,7 @@ class Mischer:
             self._sx_neu = [x for x in self._sx_neu if jetzt - x[0] < 1]
             for eintrag in list(self._cc_neu):
                 t, kanal, param = eintrag
-                passend = {x[1][:-1].hex(): x for x in self._sx_neu if abs(x[0] - t) <= PAAR_FENSTER_S and x[1][-1] == kanal - 1}
+                passend = {_norm(x[1][:-1].hex()): x for x in self._sx_neu if abs(x[0] - t) <= PAAR_FENSTER_S and x[1][-1] == kanal - 1}
                 if not passend:
                     continue
                 self._cc_neu.remove(eintrag)
@@ -234,7 +274,12 @@ class Mischer:
             return
         if len(b) < 5:
             return
-        param = self._kopf_param.get(b[:-1].hex())
+        nk = _norm(b[:-1].hex())
+        if self._fang is not None:
+            with self.lock:
+                if self._fang is not None:
+                    self._fang[(nk, b[-1])] = wert
+        param = self._kopf_param.get(nk)
         if param:  # bekannte Adresse (auch Antwort auf eine Anfrage): Wert uebernehmen
             v = self._mit_vorzeichen(wert) + self.vorlagen[param]["versatz"]
             lo, hi = GRENZEN.get(param, (-(1 << 27), 1 << 27))
@@ -354,11 +399,111 @@ class Mischer:
                 time.sleep(0.002)  # USB-MIDI nicht ueberfahren
         return n
 
+    def _suchen_dann_abfragen(self) -> None:
+        self.adressen_suchen()
+        self.abgleich(self._alle_kanaele())
+
     def _alle_kanaele(self) -> list[int]:
         return [k for k in (self._nr(x) for x in self._kanal_liste()) if k]
 
+    # --- Adressen einmal selbst suchen (siehe Kopf der Datei) ---------------------------------
+    def _anfrage(self, kopf: str, kanal_byte: int) -> bool:
+        p = self.pult
+        b = bytearray(bytes.fromhex(kopf) + bytes([kanal_byte]))
+        b[1] = 0x30 | (b[1] & 0x0F)
+        ok = bool(p._sysex(b"\xF0" + bytes(b) + b"\xF7"))
+        time.sleep(SUCH_PAUSE_S)
+        return ok
+
+    def _aendern(self, kopf: str, kanal_byte: int, roh: int) -> bool:
+        b = bytes.fromhex(kopf) + bytes([kanal_byte]) + _roh_bytes(roh)
+        return bool(self.pult._sysex(b"\xF0" + b + b"\xF7"))
+
+    def _fangen(self, anfragen: list[tuple[str, int]], warten_s: float | None = None) -> dict[tuple[str, int], int]:
+        with self.lock:
+            self._fang = {}
+        for kopf, kb in anfragen:
+            self._anfrage(kopf, kb)
+        time.sleep(SUCH_ANTWORT_S if warten_s is None else warten_s)
+        with self.lock:
+            f, self._fang = self._fang or {}, None
+        return f
+
+    def fehlende_adressen(self) -> list[str]:
+        return [p for p in SUCH_ZIELE if p not in self.vorlagen]
+
+    def adressen_suchen(self) -> None:
+        """Einmal: fehlende Abfrage-Adressen auf einem freien, stummen Kanal finden (siehe Kopf der Datei)."""
+        p = self.pult
+        if p is None or not getattr(p, "aus", None):
+            self.suche = "Pult nicht verbunden."
+            return
+        self.suche = "laeuft"
+        self.version += 1
+        try:
+            belegt = set(self._alle_kanaele())
+            frei = [k for k in range(1, 33) if k not in belegt]
+            on, fader = self.vorlagen["on"]["kopf"], self.vorlagen["fader"]["kopf"]
+            # nur ON aus zaehlt: ein heruntergezogener Fader waere ueber Pre-Fader-Aux (Monitore) noch zu hoeren
+            stand = self._fangen([(on, k - 1) for k in frei] + [(fader, k - 1) for k in frei])
+            stumm = [k for k in frei if stand.get((on, k - 1)) == 0]
+            if not stand:
+                self.suche = "Das Pult antwortet nicht auf Abfragen (MIDI → SETUP: Parameter Change Rx/Tx an?)."
+                return
+            if not stumm:
+                self.suche = "Kein freier Kanal mit ON aus – Suche abgebrochen, nichts verstellt. Einen unbenutzten Kanal am Pult ausschalten, dann „Adressen suchen“."
+                return
+            k = stumm[-1]
+            kb = k - 1
+            alle = self._fangen([(_norm(bytes([0x43, 0x10, 0x3E, 0x7F, 0x01, e, q]).hex()), kb)
+                                 for e in SUCH_ELEMENTE for q in SUCH_PARAMETER], warten_s=SUCH_ANTWORT_S * 2.5)
+            tabelle = {kopf: w for (kopf, b), w in alle.items() if b == kb and kopf not in self._kopf_param}
+            log.info("Mischer: Adresssuche auf Kanal %d, %d Adressen", k, len(tabelle))
+            gefunden = []
+            for param in self.fehlende_adressen():
+                for ziel in SUCH_ZIELE[param]:
+                    if not self.setzen(k, param, ziel):
+                        break
+                    time.sleep(SUCH_STELLEN_S)
+                    neu = self._fangen([(kopf, kb) for kopf in tabelle])
+                    anders = {kopf: w for (kopf, b), w in neu.items() if b == kb and kopf in tabelle and w != tabelle[kopf]}
+                    for kopf in anders:  # alten Wert sofort zurueck
+                        self._aendern(kopf, kb, tabelle[kopf])
+                    if len(anders) == 1:
+                        kopf, w = next(iter(anders.items()))
+                        with self.lock:
+                            self.vorlagen[param] = {"kopf": kopf, "versatz": ziel - self._mit_vorzeichen(w)}
+                            self._kopf_param[kopf] = param
+                            self.version += 1
+                        tabelle.pop(kopf)
+                        gefunden.append(param)
+                        log.info("Mischer: Adresse fuer %s gefunden (%s)", param, kopf)
+                    if anders:
+                        break  # gefunden oder mehrdeutig: naechster Parameter
+            if gefunden:
+                self._speichern()
+            rest = self.fehlende_adressen()
+            self.suche = (f"{len(gefunden)} Adressen gefunden (Kanal {k} kurz verstellt und zurückgestellt)."
+                          + (f" Nicht gefunden: {', '.join(rest)}." if rest else ""))
+            self._abgefragt = 0.0  # gleich alles abfragen
+        except Exception as fehler:
+            log.warning("Mischer: Adresssuche: %s", fehler)
+            self.suche = f"Adresssuche abgebrochen: {fehler}"
+        finally:
+            with self.lock:
+                self._fang = None
+                self.version += 1
+
     def bei_bedarf_abfragen(self) -> None:
-        """Ton-Teil wird angesehen: hoechstens alle ABFRAGE_ALLE_S alles abfragen (im Hintergrund)."""
+        """Ton-Teil wird angesehen: hoechstens alle ABFRAGE_ALLE_S alles abfragen (im Hintergrund).
+        Fehlen noch Adressen, einmal je Start vorher selbst suchen."""
+        if SELBST_SUCHEN and not self._gesucht and self.fehlende_adressen() and getattr(self.pult, "aus", None):
+            self._gesucht = True
+            self._abgefragt = time.monotonic()
+            threading.Thread(target=self._suchen_dann_abfragen, daemon=True).start()
+            return
+        if self.suche == "laeuft":
+            return
         if (self.vorlagen or self.raum) and time.monotonic() - self._abgefragt > ABFRAGE_ALLE_S:
             self._abgefragt = time.monotonic()
             threading.Thread(target=self.abgleich, args=(self._alle_kanaele(),), daemon=True).start()
@@ -472,6 +617,10 @@ class Mischer:
                 self.lern_ergebnis = None
                 self.version += 1
             self._speichern()
+        elif a == "ton_adressen_suchen":
+            if self.suche != "laeuft":
+                self._gesucht = True
+                threading.Thread(target=self._suchen_dann_abfragen, daemon=True).start()
         elif a == "ton_abgleich":
             threading.Thread(target=self.abgleich, args=(self._alle_kanaele(),), daemon=True).start()
 
@@ -522,5 +671,6 @@ class Mischer:
                     "ansichten": self.ansichten, "eq_vorlagen": self.eq_vorlagen,
                     "raum_gelernt": len(self.raum), "abfragbar": sorted(self.vorlagen), "lernen": max(0, round(self.lernen_bis - time.monotonic())),
                     "lernen_erkannt": self._lern_stand()[0] if self.lernen_bis else 0, "lern_ergebnis": self.lern_ergebnis,
+                    "fehlt": self.fehlende_adressen(), "suche": self.suche,
                     "version": self.version,
                     "meldung": self.meldung if self.meldung and time.time() - self.meldung["zeit"] < 8 else None}

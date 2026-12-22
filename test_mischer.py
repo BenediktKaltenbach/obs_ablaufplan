@@ -43,6 +43,7 @@ class Pult:
 
 
 mischer.ABFRAGE_ALLE_S = 1e9  # keine Abfrage im Hintergrund waehrend der Zaehlungen
+mischer.SELBST_SUCHEN = False  # Adresssuche eigener Abschnitt (4c)
 print("1. CC-Tabelle (Handbuch S. 157-172, Kirche 20.12.2026)")
 pruefe(adressen(3)["fader_h"] == (1, 3) and adressen(3)["fader_l"] == (1, 35), "Fader Kanal 3 = CC 3/35 auf MIDI-Kanal 1")
 pruefe(adressen(5)["on"] == (1, 68) and adressen(6)["on"] == (1, 69), "ON Kanal 5/6 = CC 68/69")
@@ -120,7 +121,7 @@ pruefe(m.schnappschuss()["kanaele"][0]["raum"] is True, "Meldung vom Pult: wiede
 pult.lang.clear()
 m.befehl({"aktion": "ton_abgleich"})
 time.sleep(0.3)
-pruefe(len(pult.lang) == 8 and all(b[2] == 0x30 for b in pult.lang), f"Abfrage (3n) fuer 2 Kanaele x 4 Busse ({len(pult.lang)})")
+pruefe(len(pult.lang) == 12 and all(b[2] == 0x30 for b in pult.lang), f"Abfrage (3n) fuer 2 Kanaele x (4 Busse + Fader + ON) ({len(pult.lang)})")
 m2 = mischer.Mischer(mk, tmp / "mischer.json")
 pruefe(len(m2.raum) == 4, "nach Neustart noch gelernt")
 m.befehl({"aktion": "ton_raum_lernen"})
@@ -151,7 +152,10 @@ pruefe("nicht verbunden" in _m.lern_ergebnis["text"] and not _m.lernen_bis, "Pul
 print("4b. Abfrage-Adressen automatisch lernen (CC + Parameter Change derselben Bewegung)")
 m3 = mischer.Mischer(SimpleNamespace(pult=pult, verbunden=False, automatisch=False, kanaele=mk.kanaele), tmp / "m3.json")
 m3._anmelden()
-FADER = "43103e7f011c00"  # ausgedacht; das echte Pult liefert seinen eigenen Kopf
+pruefe(m3.vorlagen.get("fader", {}).get("kopf") == "43103e7f011c00" and m3.vorlagen.get("on", {}).get("kopf") == "43103e7f011a00",
+       "Fader und ON von Anfang an bekannt (kryops/01v96-remote)")
+m3.vorlagen.pop("fader"); m3._kopf_param.pop("43103e7f011c00")  # Lernen trotzdem pruefen
+FADER = "43103e7f011c00"
 
 
 def fader_bewegen(kanal, wert10):
@@ -167,6 +171,7 @@ fader_bewegen(17, 610)
 pruefe(m3.vorlagen.get("fader", {}).get("kopf") == FADER and m3.vorlagen["fader"]["versatz"] == 0, f"gelernt ({m3.vorlagen})")
 pult.lang.clear()
 m3.abgleich([17, 11])
+pult.lang = [x for x in pult.lang if x.hex()[12:14] == "1c"]
 pruefe(len(pult.lang) == 2 and pult.lang[0].hex() == "f04330" + FADER[4:] + "10f7", f"Anfrage je Kanal ({[x.hex() for x in pult.lang]})")
 pult.melden("sx:" + FADER + "0a", 823)  # Antwort fuer Kanal 11
 pruefe(m3.schnappschuss()["kanaele"][1]["werte"].get("fader") == 823, "Antwort setzt den Stand von Kanal 11")
@@ -178,7 +183,91 @@ pult.melden("sx:43103e7f011b0010", 1)
 pult.melden("cc:1:80", 0)
 pult.melden("sx:43103e7f011a0010", 0)
 pult.melden("sx:43103e7f011b0010", 0)
-pruefe("on" not in m3.vorlagen, "mehrdeutig: nicht gelernt")
+pruefe("pan" not in m3.vorlagen and m3.vorlagen["on"]["kopf"] == "43103e7f011a00", "mehrdeutig: nichts (Falsches) gelernt")
+pult.melden("sx:43103e0d011c000a", 700)  # Modell-Byte 0D statt 7F: gleiche Adresse
+pruefe(m3.schnappschuss()["kanaele"][1]["werte"].get("fader") == 700, "Meldung mit Modell-Byte 0D wird erkannt")
+
+print("4c. Fehlende Adressen selbst suchen (nachgebautes Pult)")
+mischer.SUCH_PAUSE_S, mischer.SUCH_ANTWORT_S, mischer.SUCH_STELLEN_S = 0, 0.05, 0.01
+GEHEIM = {p: (0x40 + i, 0x02) for i, p in enumerate(mischer.SUCH_ZIELE)}  # ausgedachte Adressen des Pults
+VERSATZ = {"low_f": 4}  # z. B. Frequenz-Index um 4 verschoben
+
+
+class SimPult(Pult):
+    """Antwortet auf Parameter Request, nimmt CC und Parameter Change an."""
+    def __init__(self):
+        super().__init__()
+        self.tab = {}  # (Element, Parameter, Kanal-Byte) -> Rohwert
+        for kb in range(32):
+            self.tab[(0x1A, 0, kb)] = 1 if kb in (10, 16) else 0  # ON: nur 11 und 17 an
+            self.tab[(0x1C, 0, kb)] = 600
+            for (e, q) in GEHEIM.values():
+                self.tab[(e, q, kb)] = 50 + kb
+            self.tab[(0x10, 0, kb)] = 1  # Bus 1, nicht gesucht
+        self.halb = {}
+
+    def midiOutShortMsg(self, h, msg):
+        super().midiOutShortMsg(h, msg)
+        ch, cc, w = self.kurz[-1]
+        ziel = rueckwaerts().get((ch, cc))
+        if not ziel:
+            return 0
+        kanal, teil = ziel
+        for param, (hh, ll) in mischer.PAARE.items():
+            if teil in (hh, ll):
+                self.halb[(kanal, teil)] = w
+                if teil == ll and (kanal, hh) in self.halb:
+                    wert = mischer._14_zu_wert(param, self.halb[(kanal, hh)], w)
+                    break
+                return 0
+        else:
+            param, wert = teil, (1 if w >= 64 else 0) if teil in ("on", "eq_on") else w
+        if param in GEHEIM:
+            e, q = GEHEIM[param]
+            self.tab[(e, q, kanal - 1)] = (wert - VERSATZ.get(param, 0)) & ((1 << 28) - 1)
+        return 0
+
+    def _sysex(self, daten):
+        self.lang.append(daten)
+        art, e, q, kb = daten[2] & 0xF0, daten[6], daten[7], daten[8]
+        if (e, q, kb) not in self.tab:
+            return True
+        if art == 0x30:
+            w = self.tab[(e, q, kb)]
+            self.melden("sx:" + bytes([0x43, 0x10, 0x3E, 0x0D, 0x01, e, q, kb]).hex(), w)
+        elif art == 0x10:
+            d = daten[9:13]
+            self.tab[(e, q, kb)] = (d[0] << 21) | (d[1] << 14) | (d[2] << 7) | d[3]
+        return True
+
+
+sim = SimPult()
+vorher = dict(sim.tab)
+m4 = mischer.Mischer(SimpleNamespace(pult=sim, verbunden=True, automatisch=False, kanaele=mk.kanaele), tmp / "m4.json")
+m4._anmelden()
+pruefe(len(m4.fehlende_adressen()) == len(mischer.SUCH_ZIELE), "anfangs fehlen EQ/Pan/ATT")
+m4.adressen_suchen()
+pruefe(m4.fehlende_adressen() == [], f"alle gefunden ({m4.suche})")
+pruefe(all(m4.vorlagen[p]["kopf"] == bytes([0x43, 0x10, 0x3E, 0x7F, 0x01, *GEHEIM[p]]).hex() for p in GEHEIM), "richtige Adressen")
+pruefe(m4.vorlagen["low_f"]["versatz"] == 4 and m4.vorlagen["high_g"]["versatz"] == 0, "Versatz erkannt")
+pruefe(sim.tab == vorher, "alle Werte am Pult wieder wie vorher")
+geaendert = {(ch, cc) for ch, cc, _ in sim.kurz}
+kanaele_ber = {rueckwaerts()[x][0] for x in geaendert if x in rueckwaerts()}
+pruefe(kanaele_ber == {32}, f"nur der freie, stumme Kanal 32 verstellt ({kanaele_ber})")
+pruefe(mischer.Mischer(mk, tmp / "m4.json").fehlende_adressen() == [], "gespeichert: beim naechsten Start nicht nochmal")
+m4.abgleich([17])
+time.sleep(0.05)
+w17 = m4.schnappschuss()["kanaele"][0]["werte"]
+pruefe(w17.get("low_f") == 50 + 16 + 4 and w17.get("eq_on") == 1 and w17.get("high_q") == 66 and w17.get("fader") == 600 and w17.get("on") == 1,
+       f"Abfrage liefert alles fuer Kanal 17 ({w17})")
+# kein stummer freier Kanal: nichts verstellen
+sim2 = SimPult()
+for kb in range(32):
+    sim2.tab[(0x1A, 0, kb)] = 1
+m5 = mischer.Mischer(SimpleNamespace(pult=sim2, verbunden=True, automatisch=False, kanaele=mk.kanaele), tmp / "m5.json")
+m5._anmelden()
+m5.adressen_suchen()
+pruefe(not sim2.kurz and "Kein freier Kanal" in m5.suche, "kein stummer Kanal: abgebrochen, nichts gesendet")
 
 print("5. SongBeamer-Teil")
 songs = tmp / "Songs"

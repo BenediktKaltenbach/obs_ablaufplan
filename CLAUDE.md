@@ -221,6 +221,10 @@ Der Nutzer startet `einrichten.cmd`, oder du führst die Schritte selbst aus. De
       Kacheln 16:9 per padding (aspect-ratio ließ das Raster überlappen), eine Schriftgröße je Lied (`folienEinpassen`).
       Vorschau-Kachel: nach Einschalten sofort Szene lesen und Bild rechnen; 204 = es gibt keine (Grund am Handy);
       `vorLauf` verhindert doppelte Abfragen. „meldet nichts“: am PC kurz + ⓘ, am Handy „SongBeamer neu starten“.
+      Abfrage ohne Reglerbewegung (Nutzer 22.12.2026: „an allen Reglern drehen macht nie jemand“): Fader 0x1C / ON 0x1A
+      bekannt (kryops/01v96-remote, `BEKANNT`); Rest sucht `adressen_suchen` einmal selbst (Adresstabelle eines freien
+      Kanals mit ON aus, je Parameter per CC verstellen → geänderte Adresse, alter Wert sofort zurück). Köpfe normiert
+      (`_norm`: 1n/Modell-Byte 0D|7F egal). Mit echtem Pult ungetestet: TODO 6h.
       Kein Szenenspeicher fürs Pult (Nutzer): nur Ansichten (Layout, `ton_ansicht_*`) und EQ-Vorlagen
       (`ton_eq_merken/_anwenden/_loeschen`, nur vollständig bekannter EQ), beides in mischer.json.
       Android-App `android/` (WebView-Hülle ohne AndroidX, `RegieApp`-Brücke: version/adresse/setzeAdresse/

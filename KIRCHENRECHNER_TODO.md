@@ -332,6 +332,10 @@ H/B unten, ☰ Plan → anderes Lied laden (mit Rückfrage). Prüfen: stimmt die
 **Installieren:** Android Chrome „Zum Startbildschirm“ geht schon über http (nur Verknüpfung). Für eine echte
 App (Vollbild, iOS) braucht es HTTPS → Tailscale mit `*.ts.net`-Zertifikat einrichten (noch nicht gebaut).
 
+- **Adressen suchen (neu):** Beim ersten Öffnen des Ton-Teils sucht das Plugin EQ-/Pan-/ATT-Adressen selbst. Vorher
+  einen unbenutzten Kanal am Pult auf ON aus stellen. Prüfen: Ton-Menü → „Stand abfragen“ zeigt „Alle Adressen bekannt“,
+  EQ-Werte in der App stimmen mit dem Pult überein, der Probe-Kanal ist danach unverändert. `liedfilter.log`: „Adresse für … gefunden“.
+
 ## 7. Kategorien verfeinern (Wunsch vom 21.12.2026)
 - **Austeilung → Szene „Abendmahl“, immer.** Nicht das ganze Abendmahl (Einsetzungsworte usw.),
   nur die Austeilung. Heute schon so: Steht „Austeilung“ im Punkt, geht er auf die Szene

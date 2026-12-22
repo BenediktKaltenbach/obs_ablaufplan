@@ -276,10 +276,12 @@ input[type=text], input[type=number] { font: inherit; background: #151a22; color
         </div>
         <div class="gruppe">
           <h4>Stand abfragen</h4>
-          <div class="klein">Das Plugin fragt alle Kanäle beim Öffnen und alle 20 s ab – für alles, dessen Adresse es kennt.
-            Die Adresse lernt es von selbst: Wird am Pult irgendwann ein Fader, eine ON-Taste oder ein EQ-Regler bewegt,
-            weiß es danach, wie es diesen Wert bei allen Kanälen erfragt. <span id="abfrage-info"></span></div>
-          <div class="zeile"><button id="abgleich">Jetzt abfragen</button></div>
+          <div class="klein">Das Plugin fragt alle Kanäle beim Öffnen und alle 20 s ab. Fader und ON kennt es von Anfang an.
+            Die übrigen Adressen (EQ, Pan) sucht es einmal selbst: Auf einem freien Kanal, der aus ist, verstellt es kurz
+            jeden Wert und stellt ihn sofort zurück (nicht zu hören). Danach gilt das für alle Kanäle und bleibt gespeichert.
+            <span id="abfrage-info"></span></div>
+          <div class="zeile"><button id="abgleich">Jetzt abfragen</button>
+            <button id="adressen-suchen">Adressen suchen</button></div>
         </div>
       </div>
     </div>
@@ -837,8 +839,11 @@ function menueZeichnen() {
   $("raum-lernen").textContent = ton.lernen ? "Lerne …" : ton.raum_gelernt ? "Neu lernen" : "Lernen starten";
   $("raum-vergessen").style.display = ton.raum_gelernt && !ton.lernen ? "" : "none";
   const ab = ton.abfragbar || [];
-  $("abfrage-info").textContent = ab.length ? `Schon bekannt: ${ab.map((p) => PARAM[p]?.name || (p === "on" ? "ON" : p === "eq_on" ? "EQ an/aus" : p)).join(", ")}.`
-                                            : "Noch keine Adresse bekannt – am Pult einmal einen Fader bewegen.";
+  const fehlt = ton.fehlt || [];
+  $("abfrage-info").textContent = ton.suche === "laeuft" ? "Suche läuft (ca. 10 s) …"
+    : (fehlt.length ? `Noch unbekannt: ${fehlt.length} Werte.` : "Alle Adressen bekannt.") + (ton.suche ? " " + ton.suche : "");
+  $("adressen-suchen").hidden = !fehlt.length;
+  $("adressen-suchen").disabled = ton.suche === "laeuft";
   const ol = $("obs-liste"), gewaehlteObs = ton.kanaele.filter(istObs).map((k) => k.name);
   const obsAlle = [...new Set([...(ton.obs?.alle || []), ...gewaehlteObs])];
   const obsStand = JSON.stringify([obsAlle, gewaehlteObs, !!ton.obs?.verbunden]);
@@ -891,6 +896,7 @@ $("raum-lernen").onclick = async () => { await befehl({ aktion: "ton_raum_lernen
 $("raum-vergessen").onclick = async () => {
   if (await frage("Gelernte Raum-Busse vergessen?", [{ text: "Vergessen", wert: true }])) befehl({ aktion: "ton_raum_vergessen" });
 };
+$("adressen-suchen").onclick = () => { befehl({ aktion: "ton_adressen_suchen" }); toast("Suche gestartet – dauert ca. 10 s."); };
 $("abgleich").onclick = () => { befehl({ aktion: "ton_abgleich" }); toast("Abgefragt – Antworten kommen gleich."); };
 
 // ======================= Abhoeren (Stream-Ton live) =======================
