@@ -403,6 +403,8 @@ $("teilen-knopf").onclick = () => {
 let groesseUhr = null;
 addEventListener("resize", () => { clearTimeout(groesseUhr); groesseUhr = setTimeout(() => zeigeTeil(teil), 150); });
 
+// Der Rahmen darf nie selbst scrollen (nur das Band per transform), sonst bleiben Teile halb im Bild stehen
+for (const id of ["band-rahmen", "band"]) $(id).addEventListener("scroll", (e) => { e.target.scrollLeft = 0; e.target.scrollTop = 0; });
 function wischen(doc) {
   let x0 = 0, y0 = 0, t0 = 0, aus = false;
   doc.addEventListener("touchstart", (e) => {
@@ -983,7 +985,13 @@ function sbZeichnen() {
   });
   if (sb.seite !== sbAlteSeite) {
     sbAlteSeite = sb.seite;
-    f.querySelector(".folie.aktuell")?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    // Nur die Folienliste scrollen. scrollIntoView verschob auch #band-rahmen -> Teile blieben halb stehen
+    const a = f.querySelector(".folie.aktuell");
+    if (a) {
+      const o = a.offsetTop - f.offsetTop, u = o + a.offsetHeight;
+      if (o < f.scrollTop) f.scrollTo({ top: o - 8, behavior: "smooth" });
+      else if (u > f.scrollTop + f.clientHeight) f.scrollTo({ top: u - f.clientHeight + 8, behavior: "smooth" });
+    }
   }
   if ($("sb-plan").classList.contains("offen")) planZeichnen();
 }
