@@ -68,6 +68,15 @@ def _szene_duplizieren() -> bool:
         return True
 
 
+def neuer_client(e: Einstellungen):
+    """Eigene WebSocket-Verbindung (z. B. fuer das Live-Bild am Handy) mit denselben Zugangsdaten."""
+    konf = _obs_websocket_konfiguration()
+    port = e.obs_port or int(konf.get("server_port", 4455))
+    passwort = e.obs_passwort or (konf.get("server_password", "") if konf.get("auth_required") else "")
+    logging.getLogger("obsws_python").setLevel(logging.CRITICAL)
+    return obsws.ReqClient(host=e.obs_host, port=port, password=passwort, timeout=3)
+
+
 class Obs:
     def __init__(self, e: Einstellungen):
         self.e = e

@@ -1,0 +1,68 @@
+"""Test Live-Bild fuers Handy (livebild.py) ohne OBS."""
+from __future__ import annotations
+
+import base64
+import sys
+import time
+
+import livebild
+
+FEHLER = 0
+
+
+def pruefe(ok: bool, text: str) -> None:
+    global FEHLER
+    print(("  ok     " if ok else "  FEHLER ") + text)
+    FEHLER += 0 if ok else 1
+
+
+class FakeClient:
+    verbunden = 0
+    offen = 0
+
+    def __init__(self):
+        FakeClient.verbunden += 1
+        FakeClient.offen += 1
+        self.n = 0
+
+    def send(self, typ, daten=None, raw=False):
+        if typ == "GetCurrentProgramScene":
+            return {"currentProgramSceneName": "Kamera 1"}
+        assert typ == "GetSourceScreenshot" and daten["sourceName"] == "Kamera 1"
+        self.n += 1
+        return {"imageData": "data:image/jpg;base64," + base64.b64encode(b"JPEG%d" % self.n).decode()}
+
+    def disconnect(self):
+        FakeClient.offen -= 1
+
+
+def main() -> int:
+    livebild.LEERLAUF_S = 0.6
+    lb = livebild.LiveBild(FakeClient, takt_s=0.05)
+    print("1) Bild holen, Faden laeuft nur bei Bedarf")
+    b = lb.bild()
+    pruefe(b is not None and b.startswith(b"JPEG"), "erstes Bild kommt")
+    time.sleep(0.3)
+    b2 = lb.bild()
+    pruefe(b2 != b, "danach neue Bilder")
+    pruefe(FakeClient.verbunden == 1, "eine Verbindung fuer alle Abfragen")
+    time.sleep(1.2)
+    pruefe(not lb._faden.is_alive() and FakeClient.offen == 0, "ohne Abfrage: Faden endet, Verbindung zu")
+    lb.bild()
+    pruefe(FakeClient.verbunden == 2, "neue Abfrage: wieder verbunden")
+    lb.ende.set()
+    time.sleep(0.3)
+    pruefe(FakeClient.offen == 0, "beim Beenden: Verbindung zu")
+
+    print("2) OBS nicht erreichbar: kein Bild, kein Absturz")
+    def kaputt():
+        raise ConnectionRefusedError("OBS aus")
+    lb = livebild.LiveBild(kaputt, takt_s=0.05)
+    pruefe(lb.bild(warten_s=0.3) is None, "liefert None")
+    lb.ende.set()
+    print("Alles in Ordnung" if FEHLER == 0 else f"{FEHLER} FEHLER")
+    return 1 if FEHLER else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

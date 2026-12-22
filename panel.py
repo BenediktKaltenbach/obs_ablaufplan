@@ -49,6 +49,7 @@ class Panel:
     def __init__(self):
         self.sitzung: Sitzung | None = None   # None = Liedfilter laedt noch
         self.ablauf = None                    # Ablauf-Dock (ablauf.Ablauf)
+        self.livebild = None                  # Live-Bild fuers Handy (livebild.LiveBild)
         self.ende = threading.Event()         # Befehl "beenden" (z. B. vom OBS-Skript)
         self.server: ThreadingHTTPServer | None = None
         self.einstellungen_gesehen = 0.0       # letzte Abfrage des sichtbaren Docks „Ablauf-Einstellungen“
@@ -57,7 +58,7 @@ class Panel:
 
 
 COOKIE = "lf_handy"
-GESCHUETZT_JSON = ("/status", "/ablauf/status", "/ablauf/medien", "/ablauf/lieder", "/ablauf/kamerabild")  # ohne Anmeldung: 401 statt Login-Seite
+GESCHUETZT_JSON = ("/status", "/ablauf/status", "/ablauf/medien", "/ablauf/lieder", "/ablauf/kamerabild", "/ablauf/livebild")  # ohne Anmeldung: 401 statt Login-Seite
 
 
 def starte_panel(port: int, warten_s: float = 10, fern=None) -> Panel | None:
@@ -137,6 +138,12 @@ def starte_panel(port: int, warten_s: float = 10, fern=None) -> Panel | None:
                 from urllib.parse import parse_qs, urlsplit
                 szene = parse_qs(urlsplit(self.path).query).get("szene", [""])[0][:200]
                 bild = panel.ablauf.kamerabild(szene) if panel.ablauf else None
+                if bild:
+                    self._antwort(200, bild, "image/jpeg")
+                else:
+                    self._antwort(404)
+            elif pfad == "/ablauf/livebild":  # Programm-Bild fuer die Handy-Ansicht
+                bild = panel.livebild.bild() if panel.livebild else None
                 if bild:
                     self._antwort(200, bild, "image/jpeg")
                 else:

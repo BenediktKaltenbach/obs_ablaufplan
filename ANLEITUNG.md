@@ -368,8 +368,11 @@ gerade dran ist, darunter die nächsten.
   „Nicht mehr benutzt“; „🧹 in OBS löschen“ (zweimal klicken) entfernt sie. Von Hand angelegte
   Szenen fasst das Plugin nie an.
 - **Handy-Ansicht** (über die Handy-Bedienung, oder am PC `…/ablauf?handy=1`): Reiter Ablauf,
-  Kategorien (nur Name und Szene) und Laden; große Zurück/Weiter-Leiste unten, immer sichtbar; dazu
-  Zurück/Weiter in der Karte des laufenden Punkts; je Punkt ▶, Szene und „+ Bild/PP/V“. Was zur Vorbereitung gehört
+  Kategorien (Name, Szene, Mikros) und Laden; große Zurück/Weiter-Leiste unten, immer sichtbar (die Seite
+  scrollt nur innen, damit die Browserleiste sie nicht überdeckt); darüber das **Live-Bild** (was gerade
+  auf Sendung ist, etwa 5 Bilder pro Sekunde, „Bild aus“ klappt es weg); dazu
+  Zurück/Weiter in der Karte des laufenden Punkts; je Punkt ▶, Szene und „+ Bild/PP/V“. Stehen die
+  Kameras auf „von Hand“, zeigt das Handy keine Szenen-Auswahl. Was zur Vorbereitung gehört
   (Kategorien, Mikros einrichten, Strophen aufnehmen/ändern, Punkte verschieben/löschen, Fragen,
   Plan-Prüfung), gibt es nur am Rechner.
 - **Kameras tauschen** (Reiter Kategorien, unter den Kategorien): zwei Szenen wählen, „tauschen“ –

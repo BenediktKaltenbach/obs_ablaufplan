@@ -55,13 +55,25 @@
   .handy button.icon { min-width: 38px; }
   .handy .punkt .oben { align-items: center; }
   #handy-leiste { display: none; }
-  .handy #handy-leiste { display: flex; position: fixed; left: 0; right: 0; bottom: 0; z-index: 50; gap: 8px;
-    padding: 8px 10px calc(8px + env(safe-area-inset-bottom)); background: rgba(20, 24, 30, .97); border-top: 1px solid #3a4350; }
-  .handy #handy-leiste:empty { display: none; }
-  .handy #handy-leiste button { min-height: 56px; font-size: 17px; flex: 1; }
-  .handy #handy-leiste button.weiter { flex: 2; font-weight: 600; border-color: var(--blau); background: var(--blau-bg); }
+  /* Handy: die Seite selbst scrollt nicht (sonst schiebt Firefox/Chrome die Browserleiste über
+     eine feste Leiste unten), sondern nur #inhalt; die Weiter-Leiste ist der untere Teil des Fensters */
+  .handy, .handy body { height: 100%; overflow: hidden; }
+  .handy body { padding: 0; display: flex; flex-direction: column; height: 100vh; height: 100dvh; }
+  .handy #platz { display: none; }
+  .handy #inhalt { flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; padding: 8px 8px 16px; }
+  .handy #handy-leiste { display: flex; flex-direction: column; flex: none; gap: 6px;
+    padding: 6px 10px calc(8px + env(safe-area-inset-bottom)); background: rgba(20, 24, 30, .97); border-top: 1px solid #3a4350; }
+  #live-box { position: relative; }
+  #live-img { display: block; width: 100%; max-height: 28vh; object-fit: contain; background: #000; border-radius: 4px; }
+  #live-box.zu #live-img, #live-img:not([src]) { display: none; }
+  #live-schalter { position: absolute; right: 4px; top: 4px; min-height: 0 !important; padding: 1px 8px; font-size: 12px;
+    background: rgba(0, 0, 0, .55); border-color: transparent; }
+  #live-box.zu #live-schalter { position: static; display: block; margin-left: auto; }
+  #handy-knoepfe { display: flex; gap: 8px; }
+  #handy-knoepfe:empty { display: none; }
+  .handy #handy-knoepfe button { min-height: 56px; font-size: 17px; flex: 1; }
+  .handy #handy-knoepfe button.weiter { flex: 2; font-weight: 600; border-color: var(--blau); background: var(--blau-bg); }
   .handy .jetzt .knoepfe button { min-height: 38px; font-size: 14px; }
-  .handy #inhalt { padding-bottom: 96px; }
   .neu-punkt input { flex: 1; }
   .punkt .text { flex: 1; word-break: break-word; }
   .punkt .unten { display: flex; gap: 6px; align-items: center; margin-top: 5px; flex-wrap: wrap; }
@@ -183,7 +195,8 @@
 </head>
 <body>
 <div id="inhalt"><div class="leer">Ablauf lädt …</div></div>
-<div id="handy-leiste"></div>
+<div id="handy-leiste"><div id="live-box"><img id="live-img" alt=""></div>
+  <div id="handy-knoepfe"></div></div>
 <div id="platz"></div>
 
 <script>
@@ -466,7 +479,7 @@ function zeile(p, i) {
       <button class="weg entfernen${bestaetigen["loeschen-" + i] ? " scharf" : ""}" data-aktion="loeschen" data-i="${i}" data-key="loeschen-${i}"
         title="Punkt aus dieser Liste entfernen (zweimal klicken). Die Ablauf-Datei bleibt unverändert.">${bestaetigen["loeschen-" + i] ? "Entfernen?" : "×"}</button></div>
     ${sbZeilen(p, i)}${notizZeilen(p, i)}${medienZeilen(p, i)}${auswahlKasten(i)}
-    <div class="unten">${HANDY ? kameraAuswahl(p, i) : `${katAuswahl(p, i)} ${kameraAuswahl(p, i)} ${punktMikros(p, i)}`}</div></div>`;
+    <div class="unten">${HANDY ? (stand.kameras_auto ? kameraAuswahl(p, i) : "") : `${katAuswahl(p, i)} ${kameraAuswahl(p, i)} ${punktMikros(p, i)}`}</div></div>`;
 }
 
 function beginnText(s) {
@@ -741,7 +754,7 @@ function zeichnen(s) {
         <div class="leise">Jetzt · ${esc(katName(p.kategorie) || "ohne Kategorie")}${p.kamera_wirkt && s.kameras_auto ?" · Szene " + esc(p.kamera_wirkt) : ""}</div>
         <div class="text">${esc(p.text)}</div>
         ${sbZeilen(p, s.aktuell)}${mikroJetzt(s.mikros)}${medienZeilen(p, s.aktuell)}${auswahlKasten(s.aktuell)}
-        <div class="unten" style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap;align-items:center">${HANDY ? kameraAuswahl(p, s.aktuell)
+        <div class="unten" style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap;align-items:center">${HANDY ? (s.kameras_auto ? kameraAuswahl(p, s.aktuell) : "")
           : `${katAuswahl(p, s.aktuell)} ${kameraAuswahl(p, s.aktuell)} ${punktMikros(p, s.aktuell)}`}
           <button class="klein" data-aktion="auswahl" data-i="${s.aktuell}" title="Bild, PowerPoint oder Video anhängen">+ Bild/PP/V</button></div>
         <div class="knoepfe"><button id="b-zurueck" title="Einen Punkt zurück">◀ Zurück</button>
@@ -843,8 +856,9 @@ function zeichnen(s) {
 
   const mkWarn = s.mikros && s.mikros.warnungen.length ? " ⚠" : "";
   const katHandy = `${s.kategorien.map(k => `<div class="kat k-${k.key}"><div class="kopf"><b>${esc(k.label)}</b>
-      <select data-aktion="standardkamera" data-kategorie="${k.key}">${kameraOptionen(s.standard_kameras[k.key] || "", "", false)}</select></div></div>`).join("")}
-    <div class="leise" style="margin-top:8px">Stichworte, Nahaufnahme und Mikros stellst du am Rechner ein.</div>`;
+      ${s.kameras_auto ? `<select data-aktion="standardkamera" data-kategorie="${k.key}">${kameraOptionen(s.standard_kameras[k.key] || "", "", false)}</select>` : ""}</div>
+      ${mitMikros ? `<div style="display:flex;gap:4px;flex-wrap:wrap;align-items:center;margin-top:4px">${mikroChips(s.mikros.kategorien[k.key] || { an: [], aus: [] }, { kategorie: k.key }, false)}</div>` : ""}</div>`).join("")}
+    <div class="leise" style="margin-top:8px">Stichworte und Nahaufnahme stellst du am Rechner ein.</div>`;
   const teile = {
     kategorien: HANDY ? { titel: "Kategorien", reiter: "Kategorien", inhalt: katHandy } : { titel: `Kategorien (Name, Stichworte, Szene${mitMikros ? ", Mikros" : ""})`, reiter: "Kategorien", inhalt: katInhalt + gelerntInhalt },
     mikros: s.mikros || (s.ton && s.ton.aktiv) ? { titel: (s.mikros ? "Mikrofone (Pult)" : "Ton") + mkWarn,
@@ -870,7 +884,7 @@ function zeichnen(s) {
   $("inhalt").innerHTML = h + popupHtml;
   if (HANDY) {  // große Knöpfe unten, immer sichtbar (auch in den anderen Reitern)
     const P = s.punkte || [];
-    $("handy-leiste").innerHTML = !P.length ? ""
+    $("handy-knoepfe").innerHTML = !P.length ? ""
       : s.aktuell !== null ? `<button id="b-zurueck">◀</button><button id="b-cue" class="weiter">Weiter ▶</button>`
       : P.every(p => p.erledigt) ? `<button id="b-zurueck">◀ Zurück</button>`
       : `<button id="b-weiter" class="weiter">Ersten Punkt starten ▶</button>`;
@@ -1085,7 +1099,8 @@ document.addEventListener("toggle", ev => {
 // Läuft der Ablauf und ist das Dock „Ablauf-Einstellungen“ offen: den Jetzt-Punkt ganz nach oben
 // rücken, sobald ein neuer Punkt dran ist. Kopf und Reiter bleiben darüber (hochscrollen).
 function nachOben(s) {
-  const punkt = ANSICHT === "ablauf" && reiter === "ablauf" && s.einstellungen_dock && s.aktuell !== null ? s.aktuell : null;
+  // nur im OBS-Dock: am Handy würde der Platzhalter den Inhalt zusammendrücken
+  const punkt = !HANDY && ANSICHT === "ablauf" && reiter === "ablauf" && s.einstellungen_dock && s.aktuell !== null ? s.aktuell : null;
   const karte = document.querySelector(".jetzt");
   const platz = $("platz");
   if (punkt === null || !karte) { platz.style.height = "0px"; gerueckt = null; return; }
@@ -1191,6 +1206,37 @@ function nahZustand() {
     : n.zustand === "aus" ? "⚠ Kamera gerade nicht aktiv – Bild evtl. veraltet (Studiomodus an oder in OBS „Deaktivieren, wenn nicht angezeigt“ aus)"
     : "● live";
   z.style.color = n.zustand === "aus" ? "#f0a35e" : "#7fd18b";
+}
+// Live-Bild am Handy: neues Bild, sobald das alte da ist (gut 4-5 pro Sekunde)
+let liveAn = localStorage.getItem("liveBild") !== "0", liveUhr = null;
+function liveSchalter() {
+  const box = document.getElementById("live-box");
+  if (!box) return;
+  box.classList.toggle("zu", !liveAn);
+  let k = document.getElementById("live-schalter");
+  if (!k) { k = document.createElement("button"); k.id = "live-schalter"; box.appendChild(k); }
+  k.textContent = liveAn ? "Bild aus" : "▸ Live-Bild";
+}
+async function liveLaden() {
+  clearTimeout(liveUhr);
+  if (!HANDY || !liveAn || document.hidden) return;
+  try {
+    const r = await fetch("/ablauf/livebild?t=" + Date.now());
+    if (r.status !== 200) throw new Error(r.status);
+    const u = URL.createObjectURL(await r.blob()), img = document.getElementById("live-img"), alt = img.src;
+    img.src = u;
+    if (alt.startsWith("blob:")) URL.revokeObjectURL(alt);
+    liveUhr = setTimeout(liveLaden, 120);
+  } catch (_) { liveUhr = setTimeout(liveLaden, 3000); }
+}
+if (HANDY) {
+  liveSchalter(); liveLaden();
+  document.addEventListener("visibilitychange", liveLaden);
+  document.addEventListener("click", ev => {
+    if (ev.target.id !== "live-schalter") return;
+    liveAn = !liveAn; localStorage.setItem("liveBild", liveAn ? "1" : "0"); liveSchalter();
+    if (liveAn) liveLaden(); else { clearTimeout(liveUhr); document.getElementById("live-img").removeAttribute("src"); }
+  });
 }
 let nahZieht = false;
 function nahZiehen(ev) {

@@ -73,6 +73,12 @@ def _lauf(e, mit_obs: bool) -> None:
     ablauf = Ablauf(e.ablauf_ordner, e.ablauf_stand, e.ablauf)
     if panel:
         panel.ablauf = ablauf
+        try:  # Live-Bild fuers Handy (eigene Verbindung, nur solange jemand hinschaut)
+            from livebild import LiveBild
+            from obs_anbindung import neuer_client
+            panel.livebild = LiveBild(lambda: neuer_client(e))
+        except Exception as fehler:
+            log.warning("Live-Bild nicht verfuegbar: %s", fehler)
     # Direkte Verbindung zu SongBeamer (Mailslots, rein lokal)
     songbeamer = SongBeamer(e.songbeamer) if e.songbeamer.get("aktiv", True) else None
     ablauf.songbeamer = songbeamer
@@ -171,6 +177,8 @@ def _lauf(e, mit_obs: bool) -> None:
     except KeyboardInterrupt:
         pass
     sitzung.speichern(sofort=True)
+    if panel and panel.livebild is not None:
+        panel.livebild.ende.set()
     if mikros is not None:
         mikros.schliessen()
     if st is not None and obs is not None:
