@@ -37,7 +37,7 @@ from marker_setzen import AUSLASSEN, lesen  # noqa: E402
 BREITE, HOEHE = 1920 * 0.90, 1080 * 0.86
 ZEILENHOEHE = 1.18          # Zeilenabstand in Schriftgroessen
 MIN_SCHRIFT = 62            # darunter wird die Folie geteilt (px bei 1080p)
-MAX_ZEILEN = 6              # mehr Zeilen -> Folie teilen
+MAX_ZEILEN = 12             # mehr Zeilen -> Folie teilen (sonst nur, wenn die Schrift zu klein wird; Nutzer 21.12.2026)
 ZIEL_SCHRIFT = 80           # so gross wird zu voller Text beim Verteilen gesetzt
 GEWICHT = 2.5               # px Schrift, die ein Strafpunkt "kostet"
 SCHRIFTEN = {"arial": "arialbd.ttf", "comic sans ms": "comicbd.ttf", "tahoma": "tahomabd.ttf"}

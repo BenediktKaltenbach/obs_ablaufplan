@@ -68,6 +68,7 @@ sng_sicherung/
 # rechtschreibung.py: Sicherungen liegen ebenfalls unter sng_sicherung/
 duplikate_bericht.txt
 umbruch_vorschau.html
+umbruch_extrem.html
 
 # Gemeinsamer Ordner (OneDrive), falls der Ablauf-Ordner im Repo liegt
 Regie-Plugin/
