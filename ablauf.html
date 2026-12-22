@@ -60,10 +60,6 @@
   .handy, .handy body { height: 100%; overflow: hidden; }
   .handy body { padding: 0; display: flex; flex-direction: column; height: 100vh; height: 100dvh; }
   .handy #platz { display: none; }
-  .handy #handy-hinweise { position: sticky; top: -8px; z-index: 5; margin: -8px -8px 6px; padding: 8px 8px 2px;
-    background: var(--bg, #1e2228); max-height: 40vh; overflow-y: auto; box-shadow: 0 4px 6px -4px rgba(0,0,0,.6); }
-  .handy #handy-hinweise:empty { display: none; }
-  .handy #handy-hinweise .hinweis { margin: 0 0 6px; }
   .handy #inhalt { position: relative; flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; padding: 8px 8px 16px; }
   .handy body { position: relative; }
   /* Die Leiste liegt ueber dem Ablauf; nur Bilder und Knoepfe sind undurchsichtig, daneben (z. B. ueber
@@ -1138,24 +1134,19 @@ function nachOben(s) {
   if (punkt !== gerueckt) { karte.scrollIntoView({ block: "start" }); gerueckt = punkt; }
 }
 
-// Handy: Hinweise bleiben oben stehen (klebend), der Jetzt-Punkt rückt beim Weiterschalten direkt
-// darunter. Der Platz unten (padding) bleibt beim Neuzeichnen stehen, sonst springt die Liste.
+// Handy: beim Weiterschalten rückt der Jetzt-Punkt ganz nach oben (Hinweise darüber scrollen weg,
+// Nutzer 22.12.2026). Der Platz unten (padding) bleibt beim Neuzeichnen stehen, sonst springt die Liste.
 let handyGerueckt = null, leisteHoehe = 0;
 function handyOben(s) {
   if (!HANDY || !s || s.laedt) return;
   const inhalt = $("inhalt");
-  let oben = $("handy-hinweise");
-  if (!oben) { oben = document.createElement("div"); oben.id = "handy-hinweise"; }
-  if (oben.parentNode !== inhalt) inhalt.prepend(oben);
-  for (const h of [...inhalt.children].filter(e => e.classList.contains("hinweis") && !e.classList.contains("fragen"))) oben.append(h);
   const karte = reiter === "ablauf" && s.aktuell !== null ? inhalt.querySelector(".jetzt") : null;
-  const obenH = oben.offsetHeight;
   if (!karte) { inhalt.style.paddingBottom = (leisteHoehe + 8) + "px"; handyGerueckt = null; return; }
   const inhaltOhne = inhalt.scrollHeight - parseFloat(inhalt.style.paddingBottom || 0);
-  const noetig = inhalt.clientHeight - obenH - (inhaltOhne - karte.offsetTop) + 8;
+  const noetig = inhalt.clientHeight - (inhaltOhne - karte.offsetTop) + 8;
   inhalt.style.paddingBottom = Math.max(leisteHoehe + 8, noetig) + "px";
   if (s.aktuell !== handyGerueckt) {
-    inhalt.scrollTo({ top: Math.max(0, karte.offsetTop - obenH - 6), behavior: handyGerueckt === null ? "auto" : "smooth" });
+    inhalt.scrollTo({ top: Math.max(0, karte.offsetTop - 6), behavior: handyGerueckt === null ? "auto" : "smooth" });
     handyGerueckt = s.aktuell;
   }
 }
