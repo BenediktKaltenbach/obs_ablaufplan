@@ -38,6 +38,7 @@ BREITE, HOEHE = 1920 * 0.90, 1080 * 0.86
 ZEILENHOEHE = 1.18          # Zeilenabstand in Schriftgroessen
 MIN_SCHRIFT = 62            # darunter wird die Folie geteilt (px bei 1080p)
 MAX_ZEILEN = 12             # mehr Zeilen -> Folie teilen (sonst nur, wenn die Schrift zu klein wird; Nutzer 21.12.2026)
+GENUG_SCHRIFT = 100          # groesser bringt nichts mehr: keine weiteren Umbrueche nur fuer die Groesse
 ZIEL_SCHRIFT = 80           # so gross wird zu voller Text beim Verteilen gesetzt
 GEWICHT = 2.5               # px Schrift, die ein Strafpunkt "kostet"
 SCHRIFTEN = {"arial": "arialbd.ttf", "comic sans ms": "comicbd.ttf", "tahoma": "tahomabd.ttf"}
@@ -79,6 +80,20 @@ def _endung(wort: str) -> str:
     return m.group(0) if m and len(w) > 2 else ""
 
 
+def reim_endungen(zeilen: list[str]) -> set[str]:
+    """Endungen, die in der Folie mindestens zweimal vor Satzzeichen oder am Zeilenende stehen –
+    dort enden vermutlich Verszeilen ("schwinden, ... finden,")."""
+    zaehler: dict[str, int] = {}
+    for z in zeilen:
+        w = z.split()
+        for i, x in enumerate(w):
+            if i == len(w) - 1 or re.search(r"[,.;:!?]$", x):
+                e = _endung(x)
+                if len(e) >= 2:
+                    zaehler[e] = zaehler.get(e, 0) + 1
+    return {e for e, n in zaehler.items() if n >= 2}
+
+
 def strafe(woerter: list[str], i: int, reime: set[str]) -> float:
     """Strafpunkte fuer einen Umbruch nach woerter[i]."""
     w, n = woerter[i], woerter[i + 1]
@@ -118,8 +133,10 @@ def _zeile_teilen(zeile: str, grenze: float, schrift: str, reime: set[str]) -> t
             if best[i][0] >= 10**9:
                 continue
             p = best[i][1] + (strafe(woerter, i - 1, reime) if i > 0 else 0.0)
-            if j - i == 1 and n > 2:
-                p += 2.0  # einzelnes Wort allein in der Zeile
+            if j - i <= 2 and n > 3:
+                p += 3.0 if j - i == 1 else 2.0  # Rest aus ein, zwei Woertern allein in der Zeile
+            elif breite(stueck, schrift) < grenze * 0.35:
+                p += 1.5
             kand = (best[i][0] + 1, p)
             if kand[1] + 3 * kand[0] < best[j][1] + 3 * best[j][0]:
                 best[j], zurueck[j] = kand, i
@@ -138,8 +155,7 @@ def folie_setzen(zeilen: list[str], schrift: str = "arial") -> tuple[list[str], 
     zeilen = [z.strip() for z in zeilen if z.strip()]
     if not zeilen:
         return zeilen, 0.0
-    reime = {e for z in zeilen if (e := _endung(z.split()[-1]))}
-    reime = {e for e in reime if sum(_endung(z.split()[-1]) == e for z in zeilen) >= 1}
+    reime = reim_endungen(zeilen)
     jetzt = schriftgroesse(zeilen, schrift)
     bestes = (jetzt, zeilen, 0.0)
     max_w = max(breite(z, schrift) for z in zeilen)
@@ -154,8 +170,8 @@ def folie_setzen(zeilen: list[str], schrift: str = "arial") -> tuple[list[str], 
             p += r[1]
         else:
             s = schriftgroesse(neu, schrift)
-            wert = s - GEWICHT * p
-            if wert > bestes[0] - GEWICHT * bestes[2] + 1.0:
+            wert = min(s, GENUG_SCHRIFT) - GEWICHT * p
+            if wert > min(bestes[0], GENUG_SCHRIFT) - GEWICHT * bestes[2] + 1.0:
                 bestes = (s, neu, p)
     return bestes[1], bestes[0]
 
@@ -181,15 +197,24 @@ def _gruppieren(zeilen: list[str], schrift: str) -> list[tuple[list[str], float]
     return _gruppieren(zeilen[:k], schrift) + _gruppieren(zeilen[k:], schrift)
 
 
+CREDITS_RE = re.compile(r"(?i)(©|\(c\)|copyright|musik\s*(&|und)\s*text|^text\s*(&|und|:)|^melodie\s*:|ccli|"
+                        r"words\s*(&|and)\s*music|verlag|publishing|music\s*:)")
+
+
 def folie_mit_teilen(zeilen: list[str], schrift: str = "arial") -> list[tuple[list[str], float]]:
     """Folie setzen; ist sie dann noch zu voll: mit Zielschrift setzen und auf mehrere Folien
-    verteilen (bevorzugt an Satzenden)."""
+    verteilen (bevorzugt an Satzenden). Folien, die schon gross genug sind, und
+    Copyright-Folien bleiben, wie sie sind."""
+    roh = [z.strip() for z in zeilen if z.strip()]
+    jetzt = schriftgroesse(roh, schrift)
+    if (jetzt >= MIN_SCHRIFT and len(roh) <= MAX_ZEILEN) or any(CREDITS_RE.search(z) for z in roh):
+        return [(roh, jetzt)]
     neu, s = folie_setzen(zeilen, schrift)
     if s >= MIN_SCHRIFT and len(neu) <= MAX_ZEILEN:
         return [(neu, s)]
     roh = [z.strip() for z in zeilen if z.strip()]
     ziel = BREITE / ZIEL_SCHRIFT
-    reime = {e for z in roh if (e := _endung(z.split()[-1]))}
+    reime = reim_endungen(roh)
     gesetzt: list[str] = []
     for z in roh:
         r = _zeile_teilen(z, ziel, schrift, reime)
