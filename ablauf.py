@@ -133,7 +133,17 @@ def _erkenn_reihenfolge(stichworte: dict[str, list[str]]) -> list[str]:
 
 
 def kategorie_erkennen(text: str, stichworte: dict[str, list[str]] = STICHWORTE) -> str:
-    norm = normalisiere(text)
+    """Kategorie ueber Stichworte. Was in Klammern steht, zaehlt erst, wenn der Rest nichts
+    ergibt: "Abkuendigungen (Danke Orgel, Technik)" ist keine Instrumentalmusik."""
+    ohne = re.sub(r"\([^)]*\)?", " ", text)
+    if ohne.strip() and ohne != text:
+        kat = _kategorie(normalisiere(ohne), stichworte)
+        if kat:
+            return kat
+    return _kategorie(normalisiere(text), stichworte)
+
+
+def _kategorie(norm: str, stichworte: dict[str, list[str]]) -> str:
     for kat in _erkenn_reihenfolge(stichworte):
         for wort in stichworte.get(kat, []):
             if wort.startswith("="):
