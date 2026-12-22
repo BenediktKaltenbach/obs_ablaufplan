@@ -226,6 +226,18 @@ lied.write_text("#BackgroundImage=fehlt.jpg\n" + roh, encoding="utf-8")
 pruefe(t.schnappschuss()["bild"] and t._bild.name == "Standard.png", "fehlender Hintergrund -> Standard")
 lied.write_text(roh, encoding="utf-8")
 pruefe(not sbteil.SbTeil(sb, hintergrund_ordner=hg, standard="color://$000000").schnappschuss()["bild"], "Farbe statt Bild: kein Bild")
+# SongBeamer "immer Standardhintergrund" (Song.ForceDefaultBackground): Bild des Lieds zaehlt nicht
+import einstellungen as _e
+_t = sbteil.SbTeil(sb, hintergrund_ordner=hg, standard="Standard.png", nur_standard=True)
+_eigen = hg / "Wolken" / "Blau.jpg"
+pruefe(_t._finden("Wolken\\Blau.jpg", "x.sng") == hg / "Standard.png", "Standard erzwungen: Bild des Lieds zaehlt nicht")
+_t = sbteil.SbTeil(sb, hintergrund_ordner=hg, standard="Standard.png", nur_standard=False)
+pruefe(_t._finden("Wolken\\Blau.jpg", "x.sng") == _eigen, "nicht erzwungen: Bild des Lieds gilt")
+_k = hg / "SBConfig.test"
+for _roh, _soll in ((b"\x09", True), (b"\x08", False), (b"\x07", None)):
+    _k.write_bytes(b"xx\x1bSong.ForceDefaultBackground" + _roh + b"\x04Song")
+    pruefe(_e.songbeamer_schalter("Song.ForceDefaultBackground", _k) is _soll, f"SBConfig {_roh!r} -> {_soll}")
+pruefe(_e.songbeamer_schalter("Song.Fehlt", _k) is None, "Schalter fehlt: None")
 sb.z["datei"] = "x.jpg"
 pruefe(t.schnappschuss()["bild"] == "" and t.hintergrund_jpeg() is None, "kein Lied: kein Hintergrund")
 

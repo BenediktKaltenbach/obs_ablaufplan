@@ -55,6 +55,20 @@ def songbeamer_ini_wert(abschnitt: str, schluessel: str) -> str | None:
     return None
 
 
+def songbeamer_schalter(name: str, konfig: Path | None = None) -> bool | None:
+    """Ein Ja/Nein-Wert aus SongBeamers SBConfig.sfs4 (Delphi-Stream: nach dem Namen 0x09 = an,
+    0x08 = aus), None wenn nicht da. SongBeamer schreibt die Datei erst beim Beenden."""
+    konfig = konfig or Path(os.environ.get("APPDATA", "")) / "SongBeamer" / "SBConfig.sfs4"
+    try:
+        daten = konfig.read_bytes()
+    except OSError:
+        return None
+    n = name.encode("ascii")
+    i = daten.rfind(bytes([len(n)]) + n)
+    wert = daten[i + 1 + len(n):i + 2 + len(n)] if i >= 0 else b""
+    return {b"\x09": True, b"\x08": False}.get(wert)
+
+
 def songbeamer_ordner(schluessel: str) -> Path | None:
     """Ein Ordner aus [Directories] (z. B. HintergrundBaseDir), %My Documents% aufgeloest."""
     wert = songbeamer_ini_wert("directories", schluessel)

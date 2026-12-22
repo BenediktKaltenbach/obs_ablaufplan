@@ -35,18 +35,42 @@ def _standard_hintergrund() -> str:
         return ""
 
 
+def _nur_standard() -> bool:
+    """SongBeamer-Einstellung "immer den Standardhintergrund" (der im Lied hinterlegte zaehlt nicht)."""
+    try:
+        from einstellungen import songbeamer_schalter
+        return songbeamer_schalter("Song.ForceDefaultBackground") is True
+    except Exception:
+        return False
+
+
 class SbTeil:
-    def __init__(self, songbeamer=None, hintergrund_ordner: Path | None = None, standard: str | None = None):
+    def __init__(self, songbeamer=None, hintergrund_ordner: Path | None = None, standard: str | None = None,
+                 nur_standard: bool | None = None):
+        """standard/nur_standard: fuer Tests; sonst aus SongBeamers Einstellungen, bei jedem Liedwechsel neu."""
+        self._fest = (standard, nur_standard)
+        self.nur_standard = False
+        self._fuer: str | None = None
         self.songbeamer = songbeamer  # songbeamer.SongBeamer oder Ersatz fuer Tests
         self.hintergrund_ordner = hintergrund_ordner if hintergrund_ordner is not None else _hintergrund_ordner()
-        self.standard = standard if standard is not None else _standard_hintergrund()
+        self.standard = ""
+        self._einstellungen_lesen()
         self._bild: Path | None = None  # Hintergrund des laufenden Lieds
         self._cache: dict[tuple, bytes] = {}
         self._lock = threading.Lock()
 
+    def _einstellungen_lesen(self) -> None:
+        standard, nur = self._fest
+        self.standard = standard if standard is not None else _standard_hintergrund()
+        self.nur_standard = nur if nur is not None else (standard is None and _nur_standard())
+
     def _finden(self, name: str, lied: str) -> Path | None:
-        """Hintergrund wie SongBeamer: absolut, relativ zum Hintergrund-Ordner, zum Lied; sonst Standard."""
-        for n in (name, self.standard):
+        """Hintergrund wie SongBeamer: absolut, relativ zum Hintergrund-Ordner, zum Lied; sonst Standard.
+        Ist in SongBeamer der Standard erzwungen, zaehlt der im Lied hinterlegte nicht."""
+        if lied != self._fuer:  # neues Lied: Einstellungen koennen sich geaendert haben
+            self._fuer = lied
+            self._einstellungen_lesen()
+        for n in ((self.standard,) if self.nur_standard else (name, self.standard)):
             if not n or n.lower().startswith(("color:", "colour:")) or not n.lower().endswith(BILD_ENDUNGEN):
                 continue
             p = Path(n)
