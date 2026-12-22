@@ -40,7 +40,7 @@
   .punkt { background: var(--karte); border-left: 4px solid var(--rand); border-radius: 0 5px 5px 0;
            padding: 6px 8px; margin-bottom: 4px; }
   .punkt .oben { display: flex; gap: 8px; align-items: flex-start; }
-  .punkt[data-i] { cursor: pointer; position: relative; }
+  .punkt[data-i] { position: relative; }
   .punkt[data-i]:hover { filter: brightness(1.12); }
   .punkt .griff { cursor: grab; color: #9aa0ad; font-size: 17px; line-height: 16px; padding: 0 4px 0 0; user-select: none; }
   .punkt .griff:hover { color: #fff; }
@@ -964,13 +964,8 @@ document.addEventListener("change", ev => {
 });
 document.addEventListener("click", ev => {
   const el = ev.target.closest("button");
-  if (!el) {
-    // Klick auf den Hintergrund eines Punkts (nicht auf Auswahl, Eingabe, Griff, Bildauswahl): drannehmen
-    const pk = ev.target.closest(".punkt[data-i]");
-    if (pk && !ev.target.closest("select, input, textarea, label, a, summary, details, .griff, .auswahl, .medium"))
-      befehl({ aktion: "ablauf_jetzt", index: +pk.dataset.i });
-    return;
-  }
+  // Drannehmen nur noch über ▶ am Punkt, nicht per Klick auf die ganze Fläche (Nutzer 22.12.2026)
+  if (!el) return;
   if (el.dataset.reiter) {
     reiter = el.dataset.reiter;
     try { localStorage.setItem("ablauf-reiter", reiter); } catch {}
