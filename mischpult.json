@@ -1,0 +1,206 @@
+{
+ "automatisch": true,
+ "aus_verzoegerung_s": 2.0,
+ "szene_soll": 2,
+ "tasten": {
+  "zurueck": "sx:43103e0d04150d00",
+  "weiter": "sx:43103e0d030c0600"
+ },
+ "kanaele": [
+  {
+   "name": "Pult",
+   "kanal": "17",
+   "midi": "cc:1:80",
+   "fader": "cc:1:17",
+   "fader_normal": 103
+  },
+  {
+   "name": "Altar",
+   "kanal": "18",
+   "midi": "cc:1:81",
+   "fader": "cc:1:18",
+   "fader_normal": 102
+  },
+  {
+   "name": "Kanzel",
+   "kanal": "19",
+   "midi": "",
+   "fader": "cc:1:19",
+   "fader_normal": 102
+  },
+  {
+   "name": "Headset",
+   "kanal": "21",
+   "midi": "cc:1:84",
+   "fader": "cc:1:21",
+   "fader_normal": 102
+  },
+  {
+   "name": "Mikro3",
+   "kanal": "20",
+   "midi": "cc:1:83",
+   "fader": "cc:1:20",
+   "fader_normal": 105
+  },
+  {
+   "name": "Mikro4",
+   "kanal": "23",
+   "midi": "cc:1:86",
+   "fader": "cc:1:23",
+   "fader_normal": 101
+  },
+  {
+   "name": "FunkWeihn1",
+   "kanal": "1",
+   "midi": "cc:1:64",
+   "fader": "cc:1:1",
+   "fader_normal": 102
+  },
+  {
+   "name": "FunkWeihn2",
+   "kanal": "2",
+   "midi": "cc:1:65",
+   "fader": "cc:1:2",
+   "fader_normal": 96
+  },
+  {
+   "name": "Raum(alle)",
+   "kanal": "27-29",
+   "midi": "cc:2:66",
+   "fader": "cc:2:5",
+   "fader_normal": 52
+  },
+  {
+   "name": "PC",
+   "kanal": "25-26",
+   "midi": "cc:2:64",
+   "fader": "cc:2:1",
+   "fader_normal": 39
+  },
+  {
+   "name": "Kanal1",
+   "kanal": "1",
+   "midi": "",
+   "fader": "",
+   "fader_normal": 103
+  },
+  {
+   "name": "Kanal2",
+   "kanal": "2",
+   "midi": "",
+   "fader": "",
+   "fader_normal": null
+  },
+  {
+   "name": "Kanal3",
+   "kanal": "3",
+   "midi": "cc:1:66",
+   "fader": "",
+   "fader_normal": null
+  },
+  {
+   "name": "Kanal4",
+   "kanal": "4",
+   "midi": "cc:1:67",
+   "fader": "cc:1:4",
+   "fader_normal": 99
+  },
+  {
+   "name": "Kanal7",
+   "kanal": "7",
+   "midi": "cc:1:70",
+   "fader": "cc:1:7",
+   "fader_normal": 50
+  },
+  {
+   "name": "Kanal8",
+   "kanal": "8",
+   "midi": "cc:1:71",
+   "fader": "cc:1:8",
+   "fader_normal": 45
+  },
+  {
+   "name": "Kanal9",
+   "kanal": "9",
+   "midi": "cc:1:72",
+   "fader": "cc:1:9",
+   "fader_normal": 0
+  },
+  {
+   "name": "Kanal10",
+   "kanal": "10",
+   "midi": "cc:1:73",
+   "fader": "cc:1:10",
+   "fader_normal": 0
+  },
+  {
+   "name": "Kanal11",
+   "kanal": "11",
+   "midi": "cc:1:74",
+   "fader": "cc:1:11",
+   "fader_normal": 0
+  },
+  {
+   "name": "Kanal12",
+   "kanal": "12",
+   "midi": "cc:1:75",
+   "fader": "cc:1:12",
+   "fader_normal": 127
+  }
+ ],
+ "kategorien": {
+  "lied": {
+   "an": [
+    "Kanal1",
+    "Kanal2"
+   ],
+   "aus": []
+  },
+  "liturgie": {
+   "an": [
+    "Raum(alle)"
+   ],
+   "aus": []
+  },
+  "pult": {
+   "an": [
+    "Pult"
+   ],
+   "aus": []
+  },
+  "predigt": {
+   "an": [
+    "Headset"
+   ],
+   "aus": []
+  },
+  "abendmahl": {
+   "an": [
+    "Raum(alle)"
+   ],
+   "aus": []
+  },
+  "k_instrumental": {
+   "an": [
+    "Raum(alle)",
+    "Kanal1"
+   ],
+   "aus": []
+  },
+  "film": {
+   "an": [
+    "PC"
+   ],
+   "aus": [
+    "Pult",
+    "Raum(alle)"
+   ]
+  }
+ },
+ "gruppen": {
+  "Musik": [
+   "Kanal1",
+   "Kanal2"
+  ]
+ }
+}
