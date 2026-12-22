@@ -367,8 +367,9 @@ gerade dran ist, darunter die nächsten.
   kein Punkt, kein gespeicherter Ablauf, nicht live/Vorschau), steht sie im Reiter Kategorien unter
   „Nicht mehr benutzt“; „🧹 in OBS löschen“ (zweimal klicken) entfernt sie. Von Hand angelegte
   Szenen fasst das Plugin nie an.
-- **Handy-Ansicht** (über die Handy-Bedienung, oder am PC `…/ablauf?handy=1`): nur Ablauf und Laden,
-  große Zurück/Weiter-Knöpfe unten, je Punkt ▶, Szene und „+ Bild/PP/V“. Was zur Vorbereitung gehört
+- **Handy-Ansicht** (über die Handy-Bedienung, oder am PC `…/ablauf?handy=1`): Reiter Ablauf,
+  Kategorien (nur Name und Szene) und Laden; große Zurück/Weiter-Leiste unten, immer sichtbar; dazu
+  Zurück/Weiter in der Karte des laufenden Punkts; je Punkt ▶, Szene und „+ Bild/PP/V“. Was zur Vorbereitung gehört
   (Kategorien, Mikros einrichten, Strophen aufnehmen/ändern, Punkte verschieben/löschen, Fragen,
   Plan-Prüfung), gibt es nur am Rechner.
 - **Kameras tauschen** (Reiter Kategorien, unter den Kategorien): zwei Szenen wählen, „tauschen“ –

@@ -184,7 +184,9 @@ Der Nutzer startet `einrichten.cmd`, oder du führst die Schritte selbst aus. De
       Aufräumen (`nah_unbenutzt`, `ablauf_nah_aufraeumen`): löscht nur Szenen aus `nah_szenen` (selbst
       angelegt), die nirgends mehr stehen, auch nicht in gespeicherten Listen.
     - Handy-Ansicht (`HANDY` in `ablauf.html`: Port 8766 oder `?handy=1`): Klasse `nur-pc` blendet
-      Vorbereitungs-Knöpfe aus; Reiter nur Ablauf/Laden; Weiter unten fest. Nutzerwunsch 22.12.2026.
+      Vorbereitungs-Knöpfe aus; Reiter Ablauf/Kategorien (nur Szene)/Laden; Weiter-Leiste `#handy-leiste`
+      außerhalb von `#inhalt` (in der klebenden Karte verschwand sie beim Scrollen). Nutzerwunsch 22.12.2026.
+    - Nach dem Laden eines Ablaufs (`_aus_zeilen`): SongBeamer und Mikros automatisch an (Nutzer, 22.12.2026).
     - Fragen im Dock als Pop-up nur beim ersten Laden eines Ablaufs auf diesem Rechner (`schon_geladen`
       im Stand) und vor dem Gottesdienst. Kamera-Fragen (`ort: "kirche"`, nicht im Assistenten):
       Kameramann ja → Automatik aus; nein → Totale/Nah/Nah-Kategorien → `standard_kameras`

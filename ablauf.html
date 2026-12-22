@@ -54,12 +54,14 @@
   .handy button, .handy select { min-height: 38px; }
   .handy button.icon { min-width: 38px; }
   .handy .punkt .oben { align-items: center; }
-  .handy .jetzt { position: sticky; top: 0; z-index: 5; }
-  .handy .jetzt .knoepfe { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; margin: 0; padding: 8px 10px calc(8px + env(safe-area-inset-bottom));
-    background: rgba(20, 24, 30, .96); border-top: 1px solid #3a4350; display: flex; gap: 8px; }
-  .handy .jetzt .knoepfe button { min-height: 56px; font-size: 17px; }
-  .handy .jetzt .knoepfe button.weiter { flex: 2; }
-  .handy #inhalt { padding-bottom: 90px; }
+  #handy-leiste { display: none; }
+  .handy #handy-leiste { display: flex; position: fixed; left: 0; right: 0; bottom: 0; z-index: 50; gap: 8px;
+    padding: 8px 10px calc(8px + env(safe-area-inset-bottom)); background: rgba(20, 24, 30, .97); border-top: 1px solid #3a4350; }
+  .handy #handy-leiste:empty { display: none; }
+  .handy #handy-leiste button { min-height: 56px; font-size: 17px; flex: 1; }
+  .handy #handy-leiste button.weiter { flex: 2; font-weight: 600; border-color: var(--blau); background: var(--blau-bg); }
+  .handy .jetzt .knoepfe button { min-height: 38px; font-size: 14px; }
+  .handy #inhalt { padding-bottom: 96px; }
   .neu-punkt input { flex: 1; }
   .punkt .text { flex: 1; word-break: break-word; }
   .punkt .unten { display: flex; gap: 6px; align-items: center; margin-top: 5px; flex-wrap: wrap; }
@@ -181,6 +183,7 @@
 </head>
 <body>
 <div id="inhalt"><div class="leer">Ablauf lädt …</div></div>
+<div id="handy-leiste"></div>
 <div id="platz"></div>
 
 <script>
@@ -839,8 +842,11 @@ function zeichnen(s) {
       ${s.gemeinsam ? `<div class="leise" title="Pläne je Ablauf, Kategorien und Lied-Statistik liegen hier – auch für den Starter des Pfarrers">Gemeinsam: ${esc(s.gemeinsam)}</div>` : ""}</div>`;
 
   const mkWarn = s.mikros && s.mikros.warnungen.length ? " ⚠" : "";
+  const katHandy = `${s.kategorien.map(k => `<div class="kat k-${k.key}"><div class="kopf"><b>${esc(k.label)}</b>
+      <select data-aktion="standardkamera" data-kategorie="${k.key}">${kameraOptionen(s.standard_kameras[k.key] || "", "", false)}</select></div></div>`).join("")}
+    <div class="leise" style="margin-top:8px">Stichworte, Nahaufnahme und Mikros stellst du am Rechner ein.</div>`;
   const teile = {
-    kategorien: { titel: `Kategorien (Name, Stichworte, Szene${mitMikros ? ", Mikros" : ""})`, reiter: "Kategorien", inhalt: katInhalt + gelerntInhalt },
+    kategorien: HANDY ? { titel: "Kategorien", reiter: "Kategorien", inhalt: katHandy } : { titel: `Kategorien (Name, Stichworte, Szene${mitMikros ? ", Mikros" : ""})`, reiter: "Kategorien", inhalt: katInhalt + gelerntInhalt },
     mikros: s.mikros || (s.ton && s.ton.aktiv) ? { titel: (s.mikros ? "Mikrofone (Pult)" : "Ton") + mkWarn,
       reiter: (s.mikros ? "Mikros" : "Ton") + mkWarn, inhalt: mik } : null,
     laden: { titel: "Ablauf laden", reiter: "Laden", inhalt: ladenInhalt },
@@ -853,7 +859,7 @@ function zeichnen(s) {
   } else {
     if (reiter !== "ablauf" && !teile[reiter]) reiter = "ablauf";
     const knopf = (k, name) => `<button data-reiter="${k}" class="${reiter === k ? "an" : ""}">${name}</button>`;
-    const reiterHier = HANDY ? ["laden"] : ["kategorien", "mikros", "laden", "handy"];
+    const reiterHier = HANDY ? ["kategorien", "laden"] : ["kategorien", "mikros", "laden", "handy"];
     if (reiter !== "ablauf" && !reiterHier.includes(reiter)) reiter = "ablauf";
     h = h.replace("%%REITER%%", `<div class="reiter">${knopf("ablauf", "Ablauf")}${reiterHier
       .filter(k => teile[k]).map(k => knopf(k, teile[k].reiter)).join("")}</div>`);
@@ -862,6 +868,13 @@ function zeichnen(s) {
                              : `<div class="reiter-inhalt">${teile[reiter].inhalt}</div>`;
   }
   $("inhalt").innerHTML = h + popupHtml;
+  if (HANDY) {  // große Knöpfe unten, immer sichtbar (auch in den anderen Reitern)
+    const P = s.punkte || [];
+    $("handy-leiste").innerHTML = !P.length ? ""
+      : s.aktuell !== null ? `<button id="b-zurueck">◀</button><button id="b-cue" class="weiter">Weiter ▶</button>`
+      : P.every(p => p.erledigt) ? `<button id="b-zurueck">◀ Zurück</button>`
+      : `<button id="b-weiter" class="weiter">Ersten Punkt starten ▶</button>`;
+  }
 }
 
 // Ereignisse (einmal, per Delegation)

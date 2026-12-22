@@ -1096,6 +1096,10 @@ class Ablauf:
             self.datei = name
             self.ueberschrift = zeilen[0]
             self.optionen, self._optionen_weg, self.fragen_offen = {}, set(), True
+            # neuer Ablauf: SongBeamer und Mikros automatisch (Nutzerwunsch 22.12.2026)
+            self.automatik = True
+            if self.mikros is not None and not self.mikros.automatisch:
+                self.mikros.befehl({"aktion": "mikro_auto", "wert": True})
             # Pop-up mit den Fragen nur beim ersten Laden dieses Ablaufs auf diesem Rechner
             schl = Path(name).name.casefold()
             self.fragen_popup = schl not in self._schon_geladen
