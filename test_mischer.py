@@ -267,28 +267,22 @@ pruefe(mischer.Mischer(mk, tmp / "m4.json").obs_quellen == ["Focusrite"], "Auswa
 time.sleep(1.2)
 pruefe(ObsClient.offen == 0, "Verbindung nach Leerlauf zu")
 
-print("6b. Ton-Einstellungen merken und laden")
-m4.befehl({"aktion": "ton_setzen", "obs": "Focusrite", "param": "obs_vol", "wert": -80})
-m4.befehl({"aktion": "ton_setzen", "obs": "Focusrite", "param": "on", "wert": 1})
-time.sleep(0.3); m4.schnappschuss(); time.sleep(0.3)
-m4.befehl({"aktion": "ton_merken", "name": "Band"})
-st = m4.schnappschuss()
-pruefe([e["name"] for e in st["speicher"]] == ["Band"] and "obs:Focusrite" in st["speicher"][0]["kanaele"], f"gemerkt ({st['speicher']})")
-m4.befehl({"aktion": "ton_setzen", "obs": "Focusrite", "param": "obs_vol", "wert": -300})
-time.sleep(0.3); m4.schnappschuss(); time.sleep(0.3)
-ObsClient.gesendet.clear()
-m4.befehl({"aktion": "ton_laden", "name": "Band", "kanaele": ["obs:Focusrite"]})
-time.sleep(0.4)
-pruefe(("SetInputVolume", {"inputName": "Focusrite", "inputVolumeDb": -8.0}) in ObsClient.gesendet
-       and not any(t == "SetInputMute" for t, _ in ObsClient.gesendet), f"nur Geändertes gesetzt ({ObsClient.gesendet})")
-pruefe("Band" in mischer.Mischer(mk, tmp / "m4.json").speicher, "Speicher bleibt nach Neustart")
-m4.befehl({"aktion": "ton_speicher_loeschen", "name": "Band"})
-pruefe(m4.schnappschuss()["speicher"] == [], "gelöscht")
+print("6b. Ansichten (Layout) und EQ-Vorlagen – kein Szenenspeicher")
+m4.befehl({"aktion": "ton_ansicht_merken", "name": "Band", "daten": {"reihe": ["Kanzel", "Focusrite"], "aus": ["Altar"], "breite": "4"}})
+pruefe(m4.schnappschuss()["ansichten"]["Band"] == {"reihe": ["Kanzel", "Focusrite"], "aus": ["Altar"], "breite": "4"}, "Ansicht gemerkt")
+pruefe("Band" in mischer.Mischer(mk, tmp / "m4.json").ansichten, "Ansicht bleibt nach Neustart")
+m4.befehl({"aktion": "ton_ansicht_loeschen", "name": "Band"})
+pruefe(m4.schnappschuss()["ansichten"] == {}, "Ansicht gelöscht")
 mp = mischer.Mischer(mk, tmp / "m5.json")
 mp.werte[17] = {"fader": 700, "on": 1, "low_g": 30}
-mp.befehl({"aktion": "ton_merken", "name": "A"})
-mp.werte[17] = {"fader": 500, "on": 1, "low_g": 30}
-pruefe(mp.laden("A") == 1, "Pult: nur der Fader wird zurückgestellt")
+mp.befehl({"aktion": "ton_eq_merken", "name": "Sprache", "kanal": 17})
+pruefe(mp.eq_vorlagen == {}, "halb bekannter EQ wird nicht gemerkt")
+eq = {p: 10 for p in mischer.EQ_PARAMS}; eq["eq_on"] = 1
+mp.werte[17] = {"fader": 700, **eq}
+mp.befehl({"aktion": "ton_eq_merken", "name": "Sprache", "kanal": 17})
+pruefe(mp.eq_vorlagen.get("Sprache") == eq, "EQ-Vorlage gemerkt (ohne Fader)")
+mp.werte[18] = {"fader": 500, **eq, "low_g": -30}
+pruefe(mp.eq_anwenden("Sprache", 18) == 1 and mp.werte[18]["fader"] == 500, "auf anderen Kanal: nur der abweichende EQ-Wert, Fader bleibt")
 
 print("7. Abhoeren")
 import abhoeren

@@ -222,6 +222,12 @@ input[type=text], input[type=number] { font: inherit; background: #151a22; color
         <div class="zeile"><button id="eq-on">EQ an</button><button data-param="att">ATT</button><button data-param="pan">Pan</button><button data-param="fader">Fader</button></div>
         <div class="eq-gitter" id="eq-gitter"></div>
         <div class="gruppe">
+          <h4>EQ-Vorlagen</h4>
+          <div class="klein">Den EQ dieses Kanals merken (z. B. „Sprache“) oder eine Vorlage auf diesen Kanal legen.</div>
+          <div id="eq-vorlagen"></div>
+          <div class="zeile"><input type="text" id="eq-name" placeholder="Name, z. B. Sprache"><button id="eq-merken" style="flex:none">EQ merken</button></div>
+        </div>
+        <div class="gruppe">
           <h4>Wohin geht der Kanal?</h4>
           <div class="zeile wahl"><button id="raum-an">Raum + Stream</button><button id="raum-aus">nur Stream</button></div>
           <div class="klein" id="raum-info"></div>
@@ -234,16 +240,16 @@ input[type=text], input[type=number] { font: inherit; background: #151a22; color
     <div class="ueber" id="ton-menue">
       <div class="titel"><b>Kanäle in der App</b><button id="menue-zu">Fertig</button></div>
       <div class="inhalt">
-        <div class="klein">Haken = in der App zeigen. Pfeile = Reihenfolge. Gilt nur für dieses Gerät.</div>
+        <div class="klein">Haken = in der App zeigen. Pfeile = Reihenfolge. Gilt für dieses Gerät – unten als Ansicht merken, dann auch für andere.</div>
         <div id="menue-liste"></div>
         <div class="gruppe">
           <h4>Kanal hinzufügen (wie im Reiter Mikros)</h4>
           <div class="zeile"><input type="text" id="neu-name" placeholder="Name, z. B. Orgel"><input type="number" id="neu-kanal" placeholder="Pult-Kanal" min="1" max="32" style="max-width:110px"><button id="neu-knopf" style="flex:none">＋</button></div>
         </div>
         <div class="gruppe">
-          <h4>Ton-Einstellungen merken</h4>
-          <div class="klein">Merkt Fader, ON, Pan und EQ aller Kanäle (und OBS-Quellen), soweit bekannt. Laden setzt nur, was anders ist – nach Rückfrage.</div>
-          <div class="zeile"><input type="text" id="merk-name" placeholder="Name, z. B. Gottesdienst mit Band"><button id="merk-knopf" style="flex:none">Merken</button></div>
+          <h4>Ansicht merken</h4>
+          <div class="klein">Merkt Reihenfolge, ausgeblendete Kanäle und Breite – im Plugin, also für alle Geräte. Am Pult ändert das nichts.</div>
+          <div class="zeile"><input type="text" id="merk-name" placeholder="Name, z. B. Band"><button id="merk-knopf" style="flex:none">Merken</button></div>
           <div id="speicher-liste"></div>
         </div>
         <div class="gruppe">
@@ -665,6 +671,31 @@ $("ton-vor").onclick = () => { ab = ab + 2; tonZeichnen(); };
   }, { passive: true });
 })();
 
+// EQ-Vorlagen (Detailseite); kein Szenenspeicher fuers Pult
+function eqVorlagenZeichnen(k) {
+  const l = $("eq-vorlagen"), v = ton.eq_vorlagen || {}, stand = k.nr + JSON.stringify(v);
+  $("eq-merken").onclick = async () => {
+    const name = $("eq-name").value.trim();
+    if (!name) { toast("Bitte einen Namen eingeben", true); return; }
+    if (v[name] && !await frage(`EQ-Vorlage „${name}“ gibt es schon. Mit dem EQ von ${k.name} überschreiben?`, [{ text: "Überschreiben", wert: true }])) return;
+    if (await befehl({ aktion: "ton_eq_merken", name, kanal: k.nr })) $("eq-name").value = "";
+  };
+  if (l.dataset.stand === stand) return;
+  l.dataset.stand = stand; l.innerHTML = "";
+  for (const name of Object.keys(v).sort()) {
+    const z = document.createElement("div"); z.className = "menue-zeile";
+    const t = document.createElement("span"); t.textContent = name;
+    const an = document.createElement("button"); an.textContent = "Anwenden";
+    an.onclick = async () => {
+      if (await frage(`EQ von ${k.name} (K ${k.nr}) auf „${name}“ stellen? Ändert den EQ am Pult sofort.`, [{ text: "Anwenden", wert: true, farbe: "#5c3a10" }]))
+        befehl({ aktion: "ton_eq_anwenden", name, kanal: k.nr });
+    };
+    const weg = document.createElement("button"); weg.textContent = "×";
+    weg.onclick = async () => { if (await frage(`EQ-Vorlage „${name}“ löschen?`, [{ text: "Löschen", wert: true }])) befehl({ aktion: "ton_eq_loeschen", name }); };
+    z.append(t, an, weg); l.appendChild(z);
+  }
+}
+
 // Detailseite
 $("detail-zu").onclick = () => { $("detail").classList.remove("offen"); $("teil1").classList.remove("detail-offen"); };
 function detailZeichnen() {
@@ -682,6 +713,7 @@ function detailZeichnen() {
     b.onclick = () => waehle(k.name, b.dataset.param);
   });
   if (istObs(k)) return;
+  eqVorlagenZeichnen(k);
   const eqOn = wert(k, "eq_on");
   $("eq-on").textContent = eqOn == null ? "EQ ?" : eqOn ? "EQ an" : "EQ aus";
   $("eq-on").classList.toggle("gewaehlt", !!eqOn);
@@ -806,54 +838,32 @@ function menueZeichnen() {
     }
   }
 }
+// Ansichten: Layout (tonKanaele + tonBreite) unter einem Namen im Plugin
 function speicherZeichnen() {
-  const l = $("speicher-liste"), sp = ton.speicher || [];
+  const l = $("speicher-liste"), sp = ton.ansichten || {};
   const stand = JSON.stringify(sp);
   if (l.dataset.stand === stand) return;
   l.dataset.stand = stand; l.innerHTML = "";
-  for (const e of sp) {
+  for (const [name, a] of Object.entries(sp).sort()) {
     const z = document.createElement("div"); z.className = "menue-zeile";
-    const t = document.createElement("span"); t.innerHTML = `<b></b><br><span class="klein"></span>`;
-    t.querySelector("b").textContent = e.name;
-    t.querySelector(".klein").textContent = `${e.zeit} · ${e.kanaele.length} Kanäle`;
-    const laden = document.createElement("button"); laden.textContent = "Laden";
-    laden.onclick = () => speicherLaden(e);
+    const t = document.createElement("span"); t.textContent = name;
+    const nimm = document.createElement("button"); nimm.textContent = "Übernehmen";
+    nimm.onclick = () => {
+      einstSpeichern({ reihe: a.reihe || [], aus: a.aus || [] });
+      localStorage.setItem("tonBreite", a.breite || "auto");
+      ab = 0; menueZeichnen(); tonZeichnen(); toast(`Ansicht „${name}“ übernommen`);
+    };
     const weg = document.createElement("button"); weg.textContent = "×";
-    weg.onclick = async () => { if (await frage(`„${e.name}“ löschen?`, [{ text: "Löschen", wert: true }])) befehl({ aktion: "ton_speicher_loeschen", name: e.name }); };
-    z.append(t, laden, weg); l.appendChild(z);
+    weg.onclick = async () => { if (await frage(`Ansicht „${name}“ löschen?`, [{ text: "Löschen", wert: true }])) befehl({ aktion: "ton_ansicht_loeschen", name }); };
+    z.append(t, nimm, weg); l.appendChild(z);
   }
-}
-function kanalName(kid) {
-  const [art, wer] = [kid.slice(0, kid.indexOf(":")), kid.slice(kid.indexOf(":") + 1)];
-  if (art === "obs") return wer + " (OBS)";
-  const k = ton.kanaele.find((x) => x.art !== "obs" && String(x.nr) === wer);
-  return k ? `${k.name} (K ${wer})` : `Pult-Kanal ${wer}`;
-}
-// Laden: Kanaele waehlen (alle vorausgewaehlt), dann setzen. Faderspruenge moeglich -> deutlich fragen
-async function speicherLaden(e) {
-  const k = $("frage-knoepfe"), auswahl = new Set(e.kanaele);
-  $("frage-text").textContent = `„${e.name}“ laden? Diese Kanäle werden am Pult/in OBS auf die gemerkten Werte gestellt (Fader können springen):`;
-  k.innerHTML = "";
-  for (const kid of e.kanaele) {
-    const z = document.createElement("label"); z.className = "menue-zeile";
-    const cb = document.createElement("input"); cb.type = "checkbox"; cb.checked = true;
-    cb.onchange = () => cb.checked ? auswahl.add(kid) : auswahl.delete(kid);
-    const t = document.createElement("span"); t.textContent = kanalName(kid);
-    z.append(cb, t); k.appendChild(z);
-  }
-  const ja = document.createElement("button"); ja.textContent = "Jetzt laden"; ja.style.background = "#5c3a10";
-  const nein = document.createElement("button"); nein.textContent = "Abbrechen";
-  ja.onclick = () => { $("frage").classList.remove("offen"); if (auswahl.size) befehl({ aktion: "ton_laden", name: e.name, kanaele: [...auswahl] }); };
-  nein.onclick = () => $("frage").classList.remove("offen");
-  k.append(ja, nein);
-  $("frage").classList.add("offen");
 }
 $("merk-knopf").onclick = async () => {
   const name = $("merk-name").value.trim();
   if (!name) { toast("Bitte einen Namen eingeben", true); return; }
-  if ((ton.speicher || []).some((e) => e.name === name) &&
-      !await frage(`„${name}“ gibt es schon. Überschreiben?`, [{ text: "Überschreiben", wert: true }])) return;
-  if (await befehl({ aktion: "ton_merken", name })) $("merk-name").value = "";
+  if ((ton.ansichten || {})[name] && !await frage(`Ansicht „${name}“ gibt es schon. Überschreiben?`, [{ text: "Überschreiben", wert: true }])) return;
+  const e = einst();
+  if (await befehl({ aktion: "ton_ansicht_merken", name, daten: { reihe: e.reihe, aus: e.aus, breite: localStorage.getItem("tonBreite") || "auto" } })) $("merk-name").value = "";
 };
 $("neu-knopf").onclick = async () => {
   const name = $("neu-name").value.trim(), kanal = $("neu-kanal").value.trim();
