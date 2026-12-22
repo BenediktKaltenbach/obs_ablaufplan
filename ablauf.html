@@ -80,6 +80,10 @@
   #live-kachel { flex: 2; position: relative; min-width: 0; }
   #vor-kachel { flex: 1; position: relative; min-width: 0; }
   #vor-kachel[hidden] { display: none; }
+  #vor-leer { display: none; aspect-ratio: 16 / 9; max-height: 28vh; border-radius: 4px; background: #15181e; outline: 2px dashed #3a7a4a;
+    color: var(--leise); font-size: 11px; text-align: center; padding: 18px 6px 4px; }
+  #vor-kachel.leer #vor-img { display: none; }
+  #vor-kachel.leer #vor-leer { display: flex; align-items: center; justify-content: center; }
   #live-img, #vor-img { display: block; width: 100%; max-height: 28vh; object-fit: contain; background: #000; border-radius: 4px; }
   #live-img { outline: 2px solid var(--rot); }
   #vor-img { outline: 2px solid #3a7a4a; }
@@ -168,6 +172,10 @@
   .schalter[aria-checked="true"] { background: #1e6b3b; border-color: var(--gruen); color: #fff; }
   .schalter .zustandtext { font-size: 11px; font-weight: 400; opacity: .85; }
   .schalter .marke { margin-top: 2px; }
+  .sb-info { display: inline; }
+  .sb-info summary { display: inline; cursor: pointer; list-style: none; color: var(--leise); padding: 0 4px; }
+  .sb-info summary::-webkit-details-marker { display: none; }
+  .sb-info[open] .hinweis { display: block; }
   .handy-mehr button { min-height: 40px; min-width: 88px; font-size: 13px; font-weight: 600; border-radius: 6px; }
   .hinweis { margin-top: 8px; padding: 7px 10px; border-radius: 5px; background: var(--blau-bg);
              border: 1px solid var(--blau); color: #cfe2fb; }
@@ -227,7 +235,7 @@
 </head>
 <body>
 <div id="inhalt"><div class="leer">Ablauf lädt …</div></div>
-<div id="handy-leiste"><div id="live-box"><div id="vor-kachel" hidden><img id="vor-img" alt=""><span class="live-name" id="vor-name"></span></div>
+<div id="handy-leiste"><div id="live-box"><div id="vor-kachel" hidden><img id="vor-img" alt=""><span class="live-name" id="vor-name"></span><div id="vor-leer"></div></div>
   <div id="live-kachel"><img id="live-img" alt=""><span class="live-name" id="live-name"></span></div></div>
   <div id="handy-knoepfe"></div></div>
 <div id="platz"></div>
@@ -528,6 +536,9 @@ function zeile(p, i) {
     <div class="unten">${HANDY ? (stand.kameras_auto ? kameraAuswahl(p, i) : "") : `${katAuswahl(p, i)} ${kameraAuswahl(p, i)} ${punktMikros(p, i)}`}</div></div>`;
 }
 
+// ⓘ bei „meldet nichts“: bleibt offen, auch wenn der Kopf neu gezeichnet wird
+let sbInfoOffen = false;
+document.addEventListener("toggle", (e) => { if (e.target.classList && e.target.classList.contains("sb-info")) sbInfoOffen = e.target.open; }, true);
 function beginnText(s) {
   if (!s.startzeit) return `<span class="marke rot">Startzeit fehlt – Automatik wartet</span>`;
   // Anderer Tag: zeitgesteuerte Dinge (Anfangsszene, Stream-Start, Weiter bei erkanntem Lied) erst am Tag des
@@ -749,7 +760,12 @@ function zeichnen(s) {
     </div>
     ${s.songbeamer && s.songbeamer.verbunden ? `<div class="zeile leise">SongBeamer: ${s.songbeamer.hintergrund ? "nur Hintergrund (H)" : s.songbeamer.schwarz ? "Schwarz"
         : s.songbeamer.datei ? esc(s.songbeamer.datei) + (s.songbeamer.seite ? " · Folie " + s.songbeamer.seite : "") : "–"}
-        ${s.songbeamer.meldet ? "" : `<span class="marke gelb" title="SongBeamer schickt keine Rückmeldungen (Folie, Bild, geladenes Lied). Dann werden Bilder ausgeblendet. Abhilfe: in SongBeamer in der Werkzeugleiste „Allgemein“ ganz rechts den Knopf „Netzwerk“ eindrücken (bleibt gespeichert).">meldet nichts – in SongBeamer „Netzwerk“ einschalten</span>`}</div>` : ""}
+        ${s.songbeamer.meldet ? "" : HANDY ? `<span class="marke gelb">meldet nichts – SongBeamer neu starten</span>`
+          : `<span class="marke gelb">meldet nichts – „Netzwerk“ an? Sonst SongBeamer neu starten</span>
+             <details class="sb-info"${sbInfoOffen ? " open" : ""}><summary title="Mehr dazu">ⓘ</summary><div class="hinweis">SongBeamer schickt keine
+             Rückmeldungen (Folie, Bild, geladenes Lied), deshalb werden Bilder nicht von selbst ausgeblendet.<br>
+             1. In SongBeamer in der Werkzeugleiste „Allgemein“ ganz rechts den Knopf <b>„Netzwerk“</b> eindrücken
+             (bleibt gespeichert).<br>2. Ist er schon an: SongBeamer schließen und neu starten.</div></details>`}</div>` : ""}
     </div>%%REITER%%`;
 
   if (s.lange_getrennt) h += `<div class="hinweis rot"><b>OBS nicht verbunden.</b> Abhilfe in OBS:
@@ -1377,21 +1393,41 @@ async function bildSetzen(art, r, titel) {
   document.getElementById(art + "-name").textContent = szene ? `${titel}: ${szene}` : titel;
 }
 // Vorschau daneben: halbe Bildrate; gibt es keine (Kameras von Hand, kein Studiomodus), Kachel weg
-let vorUhr = null;
+// Eingeschaltet bleibt die Kachel immer sichtbar: mit Bild, „lädt …“ oder dem Grund, warum es keine gibt.
+let vorUhr = null, vorLauf = 0;
+function vorLeer(text) {
+  const kachel = document.getElementById("vor-kachel");
+  kachel.hidden = false; kachel.classList.add("leer");
+  document.getElementById("vor-leer").textContent = text;
+  document.getElementById("vor-name").textContent = "Als Nächstes";
+}
 async function vorLaden() {
   clearTimeout(vorUhr);
+  const lauf = ++vorLauf;  // nur die neueste Abfrage zaehlt (Doppeltipp, Aus waehrend des Ladens)
   const kachel = document.getElementById("vor-kachel");
   if (!HANDY || !liveAn || !vorAn || document.hidden || appVerdeckt) { if (!vorAn) kachel.hidden = true; return; }
+  if (kachel.hidden) vorLeer("Vorschau lädt …");
   const fps = Math.max(0.5, (liveFps === "auto" ? Math.max(1, Math.min(15, Math.round(1000 / liveDauer))) : +liveFps) / 2);
   const t0 = performance.now();
   try {
     const r = await fetch(`/ablauf/livebild?art=vorschau&fps=${fps * 2}&t=${Date.now()}`);
+    if (lauf !== vorLauf || !vorAn) return;
+    if (r.status === 204) {
+      vorLeer(stand && stand.kameras_auto === false ? "Keine Vorschau – Kameras von Hand (in OBS Studiomodus an, dann geht's)"
+                                                    : "Keine Vorschau – als Nächstes ist keine Szene dran");
+      vorUhr = setTimeout(vorLaden, 2000); return;
+    }
     if (r.status !== 200) throw new Error(r.status);
     await bildSetzen("vor", r, "Als Nächstes");
-    kachel.hidden = false;
+    if (lauf !== vorLauf || !vorAn) return;
+    kachel.hidden = false; kachel.classList.remove("leer");
     const gedrosselt = r.headers.get("X-Live-Gedrosselt") === "1";
     vorUhr = setTimeout(vorLaden, Math.max(0, 1000 / (gedrosselt ? 0.5 : fps) - (performance.now() - t0)));
-  } catch (_) { kachel.hidden = true; vorUhr = setTimeout(vorLaden, 3000); }
+  } catch (_) {
+    if (lauf !== vorLauf || !vorAn) return;
+    if (kachel.classList.contains("leer") || kachel.hidden) vorLeer("Vorschau lädt …");
+    vorUhr = setTimeout(vorLaden, 1000);
+  }
 }
 if (HANDY) {
   liveSchalter(); liveLaden(); vorLaden();
@@ -1411,7 +1447,7 @@ if (HANDY) {
     if (ev.target.id !== "live-schalter") return;
     liveAn = !liveAn; localStorage.setItem("liveBild", liveAn ? "1" : "0"); liveSchalter();
     if (liveAn) { liveLaden(); vorLaden(); }
-    else { clearTimeout(liveUhr); clearTimeout(vorUhr); document.getElementById("live-img").removeAttribute("src"); }
+    else { clearTimeout(liveUhr); clearTimeout(vorUhr); vorLauf++; document.getElementById("live-img").removeAttribute("src"); }
   });
 }
 let nahZieht = false;

@@ -742,6 +742,7 @@ def _lese_sng(pfad: Path) -> dict:
         "hat_nummern": any(t.get("heuristik") for t in teile),
         "strophen_ohne_marker": ohne_marker,
         "sprachen": int(kopf["langcount"]) if kopf.get("langcount", "").isdigit() else 1,
+        "hintergrund": kopf.get("backgroundimage", ""),  # wie in der Datei (meist relativ zum Hintergrund-Ordner)
     }
 
 

@@ -208,6 +208,27 @@ sb.z["datei"] = "x.jpg"
 pruefe(sbteil.SbTeil(sb).schnappschuss()["folien"] == [], "Bild: keine Folien")
 pruefe(sbteil.SbTeil(None).schnappschuss()["verbunden"] is False, "ohne SongBeamer")
 
+# Hintergrund des Lieds: relativ zum Hintergrund-Ordner, sonst Standard; verkleinert als JPEG
+from PIL import Image
+hg = lied.parent / "hg"; (hg / "Wolken").mkdir(parents=True, exist_ok=True)
+Image.new("RGB", (1920, 1080), (40, 90, 160)).save(hg / "Wolken" / "Blau.jpg")
+Image.new("RGB", (800, 450), (0, 0, 0)).save(hg / "Standard.png")
+sb.z["datei"] = "Lied.sng"
+roh = lied.read_text(encoding="utf-8")
+lied.write_text("#BackgroundImage=Wolken\\Blau.jpg\n" + roh, encoding="utf-8")
+t = sbteil.SbTeil(sb, hintergrund_ordner=hg, standard="Standard.png")
+s = t.schnappschuss()
+pruefe(bool(s["bild"]) and len(s["folien"]) == 5, "Hintergrund gefunden, Folien unverändert")
+j = t.hintergrund_jpeg()
+with Image.open(__import__("io").BytesIO(j)) as b:
+    pruefe(b.format == "JPEG" and b.width == sbteil.BILD_BREITE and abs(b.getpixel((10, 10))[2] - 160) < 20, "verkleinertes JPEG")
+lied.write_text("#BackgroundImage=fehlt.jpg\n" + roh, encoding="utf-8")
+pruefe(t.schnappschuss()["bild"] and t._bild.name == "Standard.png", "fehlender Hintergrund -> Standard")
+lied.write_text(roh, encoding="utf-8")
+pruefe(not sbteil.SbTeil(sb, hintergrund_ordner=hg, standard="color://$000000").schnappschuss()["bild"], "Farbe statt Bild: kein Bild")
+sb.z["datei"] = "x.jpg"
+pruefe(t.schnappschuss()["bild"] == "" and t.hintergrund_jpeg() is None, "kein Lied: kein Hintergrund")
+
 print("6. OBS-Audioquellen als Kanal")
 import obs_ton
 

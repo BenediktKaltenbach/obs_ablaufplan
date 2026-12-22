@@ -77,7 +77,7 @@ class Panel:
 
 COOKIE = "lf_handy"
 GESCHUETZT_JSON = ("/status", "/ablauf/status", "/ablauf/medien", "/ablauf/lieder", "/ablauf/kamerabild", "/ablauf/livebild",
-                   "/ton/status", "/sb/status", "/ton/abhoeren")  # ohne Anmeldung: 401 statt Login-Seite
+                   "/ton/status", "/sb/status", "/sb/hintergrund", "/ton/abhoeren")  # ohne Anmeldung: 401 statt Login-Seite
 
 
 def starte_panel(port: int, warten_s: float = 10, fern=None) -> Panel | None:
@@ -190,6 +190,12 @@ def starte_panel(port: int, warten_s: float = 10, fern=None) -> Panel | None:
                 self._antwort(200, APP_SEITE.read_bytes(), "text/html; charset=utf-8")
             elif pfad in APP_DATEIEN or pfad in ("/app.apk", "/app/apk-version"):
                 self._app_datei(pfad)
+            elif pfad == "/sb/hintergrund":  # Hintergrund des laufenden Lieds (verkleinert)
+                daten = panel.sbteil.hintergrund_jpeg() if panel.sbteil else None
+                if daten:
+                    self._antwort(200, daten, "image/jpeg")
+                else:
+                    self._antwort(404)
             elif pfad == "/ton/status":
                 stand = panel.mischer.schnappschuss() if panel.mischer else {"laedt": True}
                 self._antwort(200, json.dumps(stand, ensure_ascii=False).encode())
@@ -227,6 +233,8 @@ def starte_panel(port: int, warten_s: float = 10, fern=None) -> Panel | None:
                     self._antwort(200, bild, "image/jpeg",
                                   {"X-Live-Gedrosselt": "1" if lb.gedrosselt else "0",
                                    "X-Szene": quote(lb.szene_vorschau if vorschau else lb.szene_live)})
+                elif vorschau and lb and lb.keine_vorschau:
+                    self._antwort(204)  # es gibt gerade keine Vorschau (Handy sagt das an)
                 else:
                     self._antwort(404)
             elif pfad == "/ablauf/lieder":  # Liedsuche am Starter / im Assistenten

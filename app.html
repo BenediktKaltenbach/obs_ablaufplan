@@ -147,11 +147,16 @@ input[type=text], input[type=number] { font: inherit; background: #151a22; color
 #sb-kopf { padding: 8px 10px; display: flex; gap: 8px; align-items: center; border-bottom: 1px solid var(--linie); }
 #sb-titel { flex: 1; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #sb-folien { flex: 1; overflow: auto; padding: 8px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; align-content: start; }
-.folie { aspect-ratio: 16 / 9; background: #000; border: 3px solid #2a2f38; border-radius: 4px; position: relative; overflow: hidden;
-  display: flex; align-items: center; justify-content: center; text-align: center; padding: 6px; cursor: pointer; }
-.folie .zeilen { font-size: clamp(7px, 2.2vw, 12px); line-height: 1.25; color: #fff; }
-.folie .zeilen div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.folie .teilname { position: absolute; left: 4px; top: 2px; font-size: 10px; color: #9aa3b0; }
+.folie { background: #000 center / cover no-repeat; border: 3px solid #2a2f38; border-radius: 4px;
+  position: relative; overflow: hidden; cursor: pointer; }
+/* 16:9 ueber die Breite (aspect-ratio liess das Raster zu niedrige Zeilen planen -> Kacheln ueberlappten) */
+.folie::before { content: ""; display: block; padding-top: 56.25%; }
+/* Text wie auf der Leinwand: Zeilen bleiben ganz, die Schrift wird so gross, dass alles in die Kachel passt (folieEinpassen) */
+.folie .feld { position: absolute; left: 5%; right: 5%; top: 15px; bottom: 5%; display: flex; align-items: center; justify-content: center; }
+.folie .zeilen { font-size: 12px; line-height: 1.2; color: #fff; text-align: center; text-shadow: 0 0 3px #000, 0 1px 2px #000; }
+.folie .zeilen div { white-space: nowrap; }
+.folie .teilname { position: absolute; left: 0; top: 0; font-size: 10px; line-height: 13px; padding: 0 5px; color: #c9d1dc;
+  background: #000a; border-bottom-right-radius: 4px; z-index: 1; }
 .folie.aktuell { border-color: var(--orange); box-shadow: 0 0 0 2px var(--orange); }
 .folie.aktuell.dunkel { border-color: #7a5a24; box-shadow: none; }
 .folie.aktuell.dunkel .zeilen { opacity: .35; }
@@ -946,12 +951,32 @@ async function sbHolen() {
   try {
     const d = await holeJson("/sb/status");
     if (d) { sb = d; sbZeichnen(); }
-    $("sb-hinweis").innerHTML = d && !d.verbunden ? '<div class="hinweis rot">SongBeamer nicht verbunden (läuft SongBeamer? Knopf „Netzwerk“ an?)</div>' : "";
+    $("sb-hinweis").innerHTML = d && !d.verbunden ? '<div class="hinweis rot">SongBeamer nicht verbunden – läuft SongBeamer?</div>'
+      : d && d.meldet === false ? '<div class="hinweis">SongBeamer meldet nichts – SongBeamer neu starten</div>' : "";
   } catch (_) {
     $("sb-hinweis").innerHTML = '<div class="hinweis rot">Keine Verbindung zum Regie-Plugin – ich versuche es weiter …</div>';
   }
   sbUhr = setTimeout(sbHolen, 1000);
 }
+// Schrift je Kachel so gross wie moeglich, ohne dass etwas ueber den Rand geht (auch nach Groessenwechsel)
+// Eine Groesse fuers ganze Lied (die der vollsten Folie), wie auf der Leinwand
+function folieGroesse(d) {
+  const feld = d.querySelector(".feld"), z = d.querySelector(".zeilen");
+  if (!feld || !z || !feld.clientWidth || !z.textContent.trim()) return 28;
+  z.style.fontSize = "20px";
+  const f = Math.min(feld.clientWidth / Math.max(1, z.scrollWidth), feld.clientHeight / Math.max(1, z.scrollHeight));
+  return Math.max(4, Math.min(28, 20 * f * 0.98));
+}
+function folienEinpassen() {
+  const alle = [...document.querySelectorAll("#sb-folien .folie")];
+  const g = Math.min(28, ...alle.map(folieGroesse)).toFixed(1) + "px";
+  alle.forEach((d) => { const z = d.querySelector(".zeilen"); if (z) z.style.fontSize = g; });
+}
+let folienBreite = 0;
+new ResizeObserver(() => {
+  const b = $("sb-folien").clientWidth;
+  if (b && b !== folienBreite) { folienBreite = b; folienEinpassen(); }
+}).observe($("sb-folien"));
 function sbZeichnen() {
   if (sb.laedt) return;
   $("sb-titel").textContent = sb.titel || "Nichts geladen";
@@ -959,7 +984,7 @@ function sbZeichnen() {
   $("sb-h").classList.toggle("an", sb.hintergrund);
   $("sb-b").classList.toggle("an", sb.schwarz && !sb.hintergrund);
   const f = $("sb-folien");
-  const schluessel = JSON.stringify([sb.titel, sb.folien.length]);
+  const schluessel = JSON.stringify([sb.titel, sb.folien.length, sb.bild]);
   if (f.dataset.lied !== schluessel) {
     f.dataset.lied = schluessel; f.innerHTML = "";
     if (!sb.folien.length) {
@@ -969,14 +994,18 @@ function sbZeichnen() {
     }
     sb.folien.forEach((x, i) => {
       const d = document.createElement("div"); d.className = "folie"; d.dataset.seite = i + 1;
+      if (sb.bild) d.style.backgroundImage = `url("/sb/hintergrund?k=${sb.bild}")`;
       const t = document.createElement("div"); t.className = "teilname"; t.textContent = x.teil ? `${x.teil}${x.nr > 1 ? " (" + x.nr + ")" : ""}` : "";
+      const feld = document.createElement("div"); feld.className = "feld";
       const z = document.createElement("div"); z.className = "zeilen";
-      for (const zeile of x.zeilen.slice(0, 8)) { const e = document.createElement("div"); e.textContent = zeile; z.appendChild(e); }
-      d.append(t, z);
+      for (const zeile of x.zeilen) { const e = document.createElement("div"); e.textContent = zeile; z.appendChild(e); }
+      feld.appendChild(z);
+      d.append(t, feld);
       d.onclick = () => { befehl({ aktion: "sb_seite", seite: i + 1 }); sb.seite = i + 1; sb.schwarz = sb.hintergrund = false; sbZeichnen(); };
       f.appendChild(d);
     });
     sbAlteSeite = null;
+    requestAnimationFrame(folienEinpassen);
   }
   f.querySelectorAll(".folie").forEach((d) => {
     const ist = +d.dataset.seite === sb.seite;

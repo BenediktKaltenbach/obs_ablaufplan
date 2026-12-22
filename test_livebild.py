@@ -103,7 +103,21 @@ def main() -> int:
     naechste["szene"] = ""
     time.sleep(1.3)
     pruefe(lb.bild(vorschau=True, warten_s=0.3) is None, "keine naechste Szene: keine Vorschau")
+    pruefe(lb.keine_vorschau, "keine Vorschau wird gemeldet (Handy sagt den Grund)")
     lb.ende.set()
+
+    print("1e) Vorschau erst spaeter eingeschaltet, Live-Bild gedrosselt (1/s): kommt trotzdem schnell")
+    naechste["szene"] = "Kamera 3"
+    alt_leer, livebild.LEERLAUF_S = livebild.LEERLAUF_S, 5.0
+    lb = livebild.LiveBild(FakeVorschau, takt_s=1.0, naechste=lambda: naechste["szene"])
+    pruefe(lb.bild() == b"Kamera 1", "erst nur Live")
+    time.sleep(0.3)
+    t0 = time.monotonic()
+    pruefe(lb.bild(vorschau=True, warten_s=1.5) == b"Kamera 3", "Vorschau beim ersten Mal da")
+    pruefe(time.monotonic() - t0 < 1.3, f"innerhalb einer Runde ({time.monotonic() - t0:.2f} s)")
+    pruefe(not lb.keine_vorschau, "nicht als 'keine' gemeldet")
+    lb.ende.set()
+    livebild.LEERLAUF_S = alt_leer
 
     print("2) OBS nicht erreichbar: kein Bild, kein Absturz")
     def kaputt():

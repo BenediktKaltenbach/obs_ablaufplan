@@ -39,6 +39,7 @@ class LiveBild:
         self._vgefragt = 0.0
         self.szene_live = ""
         self.szene_vorschau = ""
+        self.keine_vorschau = False          # Vorschau gefragt, aber es gibt keine (Kameras von Hand, kein Studiomodus)
         self.breite, self.takt_s, self.qualitaet = breite, takt_s, qualitaet
         self.lock = threading.Lock()
         self._bild: bytes | None = None
@@ -76,7 +77,7 @@ class LiveBild:
 
     def _lauf(self) -> None:
         client, szene, szene_um, stream_um = None, "", 0.0, 0.0
-        vszene, runde = "", 0
+        vszene, runde, vorher_mit = "", 0, False
         try:
             while not self.ende.is_set():
                 with self.lock:
@@ -90,17 +91,23 @@ class LiveBild:
                         stream_um = t0
                         self._stream_pruefen(client)
                     mit_vorschau = t0 - self._vgefragt < LEERLAUF_S
-                    if t0 - szene_um > 1.0:
+                    # Vorschau gerade eingeschaltet: Szenen sofort lesen, nicht erst in bis zu 1 s
+                    if t0 - szene_um > 1.0 or (mit_vorschau and not vorher_mit):
                         a = client.send("GetCurrentProgramScene", raw=True) or {}
                         szene = a.get("currentProgramSceneName") or a.get("sceneName") or ""
                         vszene = self._vorschau_szene(client) if mit_vorschau else ""
                         szene_um = t0
                         self.szene_live, self.szene_vorschau = szene, vszene
+                        self.keine_vorschau = mit_vorschau and not vszene
+                    vorher_mit = mit_vorschau
                     daten = self._schuss(client, szene)
                     with self.lock:
                         self._bild, self._zeit = daten, time.monotonic()
                     runde += 1
-                    if mit_vorschau and vszene and runde % 2 == 0:  # Vorschau mit halber Rate
+                    # Vorschau mit halber Rate - aber sofort, wenn keine frische da ist (sonst wartet das Handy zu lange)
+                    with self.lock:
+                        v_alt = self._vbild is None or time.monotonic() - self._vzeit > FRISCH_S / 2
+                    if mit_vorschau and vszene and (runde % 2 == 0 or v_alt):
                         daten = self._schuss(client, vszene)
                         with self.lock:
                             self._vbild, self._vzeit = daten, time.monotonic()

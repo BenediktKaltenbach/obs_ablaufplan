@@ -37,6 +37,34 @@ def _dokumente_ordner() -> Path:
         return Path.home() / "Documents"
 
 
+def songbeamer_ini_wert(abschnitt: str, schluessel: str) -> str | None:
+    """Ein Eintrag aus %APPDATA%\\SongBeamer\\SongBeamer.ini (UTF-16), None wenn nicht da."""
+    ini = Path(os.environ.get("APPDATA", "")) / "SongBeamer" / "SongBeamer.ini"
+    try:
+        roh = ini.read_bytes()
+    except OSError:
+        return None
+    text = roh.decode("utf-16") if roh.startswith((b"\xff\xfe", b"\xfe\xff")) else roh.decode("utf-8-sig", errors="replace")
+    aktuell = ""
+    for zeile in text.splitlines():
+        z = zeile.strip()
+        if z.startswith("[") and z.endswith("]"):
+            aktuell = z[1:-1].strip().lower()
+        elif aktuell == abschnitt.lower() and z.lower().startswith(schluessel.lower() + "="):
+            return z.split("=", 1)[1].strip()
+    return None
+
+
+def songbeamer_ordner(schluessel: str) -> Path | None:
+    """Ein Ordner aus [Directories] (z. B. HintergrundBaseDir), %My Documents% aufgeloest."""
+    wert = songbeamer_ini_wert("directories", schluessel)
+    if not wert:
+        return None
+    wert = re.sub("%my documents%", lambda _: str(_dokumente_ordner()), wert, flags=re.I)
+    ordner = Path(os.path.expandvars(wert))
+    return ordner if ordner.is_absolute() else Path(os.environ.get("APPDATA", "")) / "SongBeamer" / ordner
+
+
 def songbeamer_liedordner() -> Path | None:
     """Liedordner aus SongBeamers Einstellungen ([Directories] FolienBaseDir in
     %APPDATA%\\SongBeamer\\SongBeamer.ini, UTF-16). None, wenn nicht eingestellt."""

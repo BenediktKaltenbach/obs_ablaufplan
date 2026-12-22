@@ -216,6 +216,11 @@ Der Nutzer startet `einrichten.cmd`, oder du führst die Schritte selbst aus. De
       Automatik-Schalter (Dock + Handy) als Rechteck-Tasten wie am Stream Deck (Name/Zustand, grün = an).
       Datums-Hinweis: vergangener Ablauf nur der rote Hinweis; künftiger „Start von selbst erst an dem Tag“
       (`begonnen()`, Anfangsszene, Stream-Start nur am Tag des Ablaufs).
+      SongBeamer-Folien mit Lied-Hintergrund (`#BackgroundImage` relativ zu `HintergrundBaseDir`, sonst
+      `[BackgroundImages] DefaultBackground`; `/sb/hintergrund`, 480 px JPEG, `einstellungen.songbeamer_ordner`).
+      Kacheln 16:9 per padding (aspect-ratio ließ das Raster überlappen), eine Schriftgröße je Lied (`folienEinpassen`).
+      Vorschau-Kachel: nach Einschalten sofort Szene lesen und Bild rechnen; 204 = es gibt keine (Grund am Handy);
+      `vorLauf` verhindert doppelte Abfragen. „meldet nichts“: am PC kurz + ⓘ, am Handy „SongBeamer neu starten“.
       Kein Szenenspeicher fürs Pult (Nutzer): nur Ansichten (Layout, `ton_ansicht_*`) und EQ-Vorlagen
       (`ton_eq_merken/_anwenden/_loeschen`, nur vollständig bekannter EQ), beides in mischer.json.
       Android-App `android/` (WebView-Hülle ohne AndroidX, `RegieApp`-Brücke: version/adresse/setzeAdresse/

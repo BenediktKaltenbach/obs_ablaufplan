@@ -6,17 +6,88 @@ ueber den Mailslot (songbeamer.py) wie beim Ablauf.
 
 from __future__ import annotations
 
+import io
 import logging
-from pathlib import PureWindowsPath
+import threading
+from pathlib import Path, PureWindowsPath
 
 import sbplan
+
+BILD_BREITE = 480  # fuer die Folien-Kacheln reicht das; spart WLAN
+BILD_ENDUNGEN = (".jpg", ".jpeg", ".png", ".bmp", ".gif", ".webp")
 
 log = logging.getLogger("liedfilter")
 
 
+def _hintergrund_ordner() -> Path | None:
+    try:
+        from einstellungen import songbeamer_ordner
+        return songbeamer_ordner("HintergrundBaseDir")
+    except Exception:
+        return None
+
+
+def _standard_hintergrund() -> str:
+    try:
+        from einstellungen import songbeamer_ini_wert
+        return songbeamer_ini_wert("BackgroundImages", "DefaultBackground") or ""
+    except Exception:
+        return ""
+
+
 class SbTeil:
-    def __init__(self, songbeamer=None):
+    def __init__(self, songbeamer=None, hintergrund_ordner: Path | None = None, standard: str | None = None):
         self.songbeamer = songbeamer  # songbeamer.SongBeamer oder Ersatz fuer Tests
+        self.hintergrund_ordner = hintergrund_ordner if hintergrund_ordner is not None else _hintergrund_ordner()
+        self.standard = standard if standard is not None else _standard_hintergrund()
+        self._bild: Path | None = None  # Hintergrund des laufenden Lieds
+        self._cache: dict[tuple, bytes] = {}
+        self._lock = threading.Lock()
+
+    def _finden(self, name: str, lied: str) -> Path | None:
+        """Hintergrund wie SongBeamer: absolut, relativ zum Hintergrund-Ordner, zum Lied; sonst Standard."""
+        for n in (name, self.standard):
+            if not n or n.lower().startswith(("color:", "colour:")) or not n.lower().endswith(BILD_ENDUNGEN):
+                continue
+            p = Path(n)
+            for kandidat in ([p] if p.is_absolute() else
+                             [x / p for x in (self.hintergrund_ordner, Path(lied).parent) if x is not None]):
+                try:
+                    if kandidat.is_file():
+                        return kandidat
+                except OSError:
+                    pass
+        return None
+
+    def hintergrund_jpeg(self) -> bytes | None:
+        """Hintergrund des laufenden Lieds, verkleinert (JPEG), oder None."""
+        p = self._bild
+        if p is None:
+            return None
+        try:
+            st = p.stat()
+        except OSError:
+            return None
+        schluessel = (str(p), st.st_mtime_ns, st.st_size)
+        with self._lock:
+            if schluessel in self._cache:
+                return self._cache[schluessel]
+        try:
+            from PIL import Image
+            with Image.open(p) as b:
+                b = b.convert("RGB")
+                if b.width > BILD_BREITE:
+                    b = b.resize((BILD_BREITE, max(1, round(b.height * BILD_BREITE / b.width))))
+                aus = io.BytesIO()
+                b.save(aus, "JPEG", quality=70)
+        except Exception as fehler:
+            log.warning("SongBeamer-Teil: Hintergrund %s nicht lesbar: %s", p.name, fehler)
+            return None
+        with self._lock:
+            if len(self._cache) > 20:
+                self._cache.clear()
+            self._cache[schluessel] = aus.getvalue()
+        return aus.getvalue()
 
     def _plan(self) -> list[dict]:
         try:
@@ -35,6 +106,7 @@ class SbTeil:
         if datei:
             aktuell = next((e["nr"] for e in plan if PureWindowsPath(e["datei"] or e["datei_roh"]).name.lower() == datei), None)
         folien: list[dict] = []
+        bild = None
         titel = z.get("datei", "")
         e = next((x for x in plan if x["nr"] == aktuell), None)
         if e is not None:
@@ -42,10 +114,19 @@ class SbTeil:
             if e["typ"] == "lied" and e["existiert"]:
                 try:
                     folien = sbplan.folien_mit_text(e["datei"], e["vers_order"], e["vers_stop"])
+                    bild = self._finden(sbplan.sng_info(e["datei"]).get("hintergrund", ""), e["datei"])
                 except (OSError, ValueError) as fehler:
                     log.warning("SongBeamer-Teil: %s nicht gelesen: %s", e["datei"], fehler)
+        self._bild = bild
+        kennung = ""
+        if bild is not None:
+            try:
+                kennung = f"{abs(hash((str(bild), bild.stat().st_mtime_ns))) % 10**9}"
+            except OSError:
+                pass
         return {
             "verbunden": bool(z.get("verbunden")), "meldet": bool(z.get("meldet", True)),
+            "bild": kennung,  # leer = kein Hintergrund; sonst /sb/hintergrund?k=<kennung>
             "seite": z.get("seite"), "schwarz": bool(z.get("schwarz")), "hintergrund": bool(z.get("hintergrund")),
             "titel": titel, "aktuell": aktuell, "folien": folien,
             "plan": [{"nr": x["nr"], "titel": x["caption_anzeige"], "typ": x["typ"], "ok": x["existiert"]} for x in plan],
