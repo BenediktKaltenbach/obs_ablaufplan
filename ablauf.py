@@ -1767,6 +1767,18 @@ class Ablauf:
             zuordnung.append(zu)
             warnungen.append(w)
         uebrig = [e for e in lieder if id(e) not in benutzt]
+        gesucht = sum(1 for w, zu in zip(warnungen, zuordnung) if zu or w)
+        if lieder and gesucht >= 2 and not any(zuordnung):
+            # Kein einziges Lied passt: SongBeamer hat den Plan eines anderen Gottesdienstes offen
+            with self.lock:
+                passend = self.col_pfad()
+                if passend is not None and self.datei:  # gleichnamige .col (auch von Hand angelegt) zuerst
+                    gleich = passend.with_name(Path(self.datei).stem + ".col")
+                    passend = gleich if gleich.is_file() else passend
+            hinweis = "SongBeamer hat einen anderen Ablaufplan offen"
+            if passend is not None and passend.is_file():
+                hinweis += f" – öffne in SongBeamer „{passend.name}“ (im Ordner {passend.parent.name})"
+            allgemein.insert(0, hinweis + ". Die Hinweise an den Liedern beziehen sich auf den offenen Plan.")
         if uebrig and col is not None:
             namen = ", ".join(sbplan.anzeige(Path(e["datei"]).stem) if e.get("datei") else e.get("caption_anzeige", "")
                               for e in uebrig[:4])
