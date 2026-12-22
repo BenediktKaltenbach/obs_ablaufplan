@@ -3019,15 +3019,31 @@ class Ablauf:
         return "\r\n".join(z) + "\r\n"
 
     def col_pfad(self) -> Path | None:
-        """Wohin die .col kommt: neben die Ablauf-Datei, gleicher Name (der Pfarrer oeffnet sie
-        per Doppelklick in SongBeamer)."""
+        """Wohin die .col kommt: in den SongBeamer-Ordner (Liedordner, dort liegen alle Plaene;
+        Nutzer 22.12.2026), gleicher Name wie die Ablauf-Datei. Gibt es dort schon eine .col mit dem
+        Namen, die nicht von hier stammt, wird sie nicht ueberschrieben (" (Regie-Plugin)" angehaengt).
+        Ohne SongBeamer-Ordner: neben die Ablauf-Datei."""
         if not self.datei:
             return None
         d = Path(self.datei)
         q = d if d.is_absolute() else self.ordner / d
-        if not q.parent.is_dir():
+        songs = self._songs()
+        ordner = songs if songs and songs.is_dir() else q.parent
+        if not ordner.is_dir():
             return None
-        return q.with_name(q.stem + ".col")
+        ziel = ordner / (q.stem + ".col")
+        if ziel.exists() and ziel.name not in self._col_eigene():
+            ziel = ordner / (q.stem + " (Regie-Plugin).col")
+        return ziel
+
+    def _col_liste_pfad(self) -> Path:
+        return self._index_pfad().parent / "col_geschrieben.json"
+
+    def _col_eigene(self) -> set[str]:
+        try:
+            return set(json.loads(self._col_liste_pfad().read_text(encoding="utf-8")))
+        except (OSError, ValueError, TypeError):
+            return set()
 
     def col_schreiben(self) -> Path | None:
         """Den Plan als SongBeamer-Ablaufplan speichern (unter Sperre)."""
@@ -3044,7 +3060,12 @@ class Ablauf:
             self._melden(f"Ablaufplan nicht gespeichert: {fehler}", fehler=True)
             return None
         self.col_datei = str(ziel)
-        log.info("ABLAUF: SongBeamer-Ablaufplan geschrieben: %s", ziel.name)
+        try:
+            eigene = sorted(self._col_eigene() | {ziel.name})
+            self._col_liste_pfad().write_text(json.dumps(eigene, ensure_ascii=False, indent=0), encoding="utf-8")
+        except OSError:
+            pass
+        log.info("ABLAUF: SongBeamer-Ablaufplan geschrieben: %s", ziel)
         self._melden(f"SongBeamer-Ablaufplan gespeichert: {ziel.name}")
         return ziel
 

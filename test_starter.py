@@ -94,8 +94,16 @@ def main() -> int:
 
         print("3) SongBeamer-Ablaufplan (.col)")
         a.befehl({"aktion": "ablauf_col_schreiben", "nr": a.nr})
-        col = ordner / "Gottesdienst 2026-12-28.col"
-        pruefe(col.is_file() and a.schnappschuss()["col"]["name"] == col.name, "neben der Ablauf-Datei, im Status")
+        col = a.lied_ordner / "Gottesdienst 2026-12-28.col"
+        pruefe(col.is_file() and a.schnappschuss()["col"]["name"] == col.name, "im SongBeamer-Ordner, im Status")
+        a.befehl({"aktion": "ablauf_col_schreiben", "nr": a.nr})
+        pruefe(not (a.lied_ordner / "Gottesdienst 2026-12-28 (Regie-Plugin).col").exists(), "eigene .col wird erneuert")
+        fremd = a.lied_ordner / "Fremd.col"
+        fremd.write_text("von Hand", encoding="utf-8")
+        alt_datei = a.datei
+        a.datei = str(ordner / "Fremd.docx")
+        pruefe(a.col_pfad().name == "Fremd (Regie-Plugin).col", "fremde .col gleichen Namens bleibt")
+        a.datei = alt_datei
         roh = col.read_bytes()
         pruefe(roh.isascii() and b"\r\n" in roh, "reines ASCII, Windows-Zeilenenden")
         obj = sbplan.parse_dfm(roh.decode("cp1252"))

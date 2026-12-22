@@ -174,7 +174,9 @@ function zeichnen() {
   }
   $("b-ueber").style.display = schritt === "frage" ? "" : "none";
   const w = $("b-weiter");
-  w.style.display = schritt === "fertig" && (!STARTER || beendet) ? "none" : "";
+  // Weiter nur, wo ein Klick nicht reicht (Strophen: mehrere wählen; Übersicht; Ende)
+  const einKlick = schritt === "start" || schritt === "warten" || (schritt === "frage" && f && f.art !== "strophen");
+  w.style.display = einKlick || (schritt === "fertig" && (!STARTER || beendet)) ? "none" : "";
   w.textContent = schritt === "ende" ? "Ablaufplan erstellen ▶" : schritt === "fertig" ? "Beenden" : "Weiter ▶";
   w.disabled = schritt === "warten" || (schritt === "start" ? !datei
     : schritt === "frage" ? (wahl === null || (Array.isArray(wahl) && !wahl.length)) : false);
@@ -246,8 +248,8 @@ document.addEventListener("click", ev => {
   const k = ev.target.closest(".karte");
   if (k) {
     // Einfachauswahl: ein Klick genügt, es geht gleich weiter (Nutzer 22.12.2026)
-    if (k.dataset.datei !== undefined) { datei = k.dataset.datei; zeichnen(); $("b-weiter").click(); return; }
-    else if (k.dataset.j !== undefined) { wahl = +k.dataset.j; zeichnen(); $("b-weiter").click(); return; }
+    if (k.dataset.datei !== undefined) { datei = k.dataset.datei; zeichnen(); weiter(); return; }
+    else if (k.dataset.j !== undefined) { wahl = +k.dataset.j; zeichnen(); weiter(); return; }
     else if (k.dataset.alle) wahl = wahl === "alle" ? null : "alle";
     else if (k.dataset.strophe !== undefined) {
       const s = new Set(Array.isArray(wahl) ? wahl : []), n = +k.dataset.strophe;
@@ -260,7 +262,24 @@ document.addEventListener("click", ev => {
   const b = ev.target.closest("button");
   if (!b || b.disabled) return;
   const f = frage();
-  if (b.id === "b-weiter") {
+  if (b.id === "b-weiter") weiter();
+  else if (b.id === "b-ueber" && f) {
+    verlauf.push({ id: f.id, text: f.text ?? null }); merken();
+    wahl = null;
+    befehl({ aktion: "ablauf_frage", id: f.id, text: f.text ?? null, weg: true });
+  } else if (b.id === "b-zurueck") {
+    wahl = null;
+    if (schritt === "fertig") { schritt = "ende"; zeichnen(); return; }
+    if (!verlauf.length) { schritt = "start"; zeichnen(); return; }
+    const v = verlauf.pop(); merken();
+    schritt = "frage";
+    befehl({ aktion: "ablauf_frage", id: v.id, text: v.text, zurueck: true });
+  }
+});
+
+function weiter() {
+  const f = frage();
+  {
     if (schritt === "ende") {
       suchI = null; schritt = "fertig";
       befehl({ aktion: "ablauf_col_schreiben" });
@@ -280,19 +299,8 @@ document.addEventListener("click", ev => {
       wahl = null;
       befehl(daten);
     }
-  } else if (b.id === "b-ueber" && f) {
-    verlauf.push({ id: f.id, text: f.text ?? null }); merken();
-    wahl = null;
-    befehl({ aktion: "ablauf_frage", id: f.id, text: f.text ?? null, weg: true });
-  } else if (b.id === "b-zurueck") {
-    wahl = null;
-    if (schritt === "fertig") { schritt = "ende"; zeichnen(); return; }
-    if (!verlauf.length) { schritt = "start"; zeichnen(); return; }
-    const v = verlauf.pop(); merken();
-    schritt = "frage";
-    befehl({ aktion: "ablauf_frage", id: v.id, text: v.text, zurueck: true });
   }
-});
+}
 
 holen();
 setInterval(holen, 1500);
