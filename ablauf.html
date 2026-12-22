@@ -48,6 +48,18 @@
   .punkt.ziel-oben { box-shadow: 0 -3px 0 0 #6aa9ff; }
   .punkt.ziel-unten { box-shadow: 0 3px 0 0 #6aa9ff; }
   .neu-punkt { display: flex; gap: 6px; margin-top: 8px; }
+  /* Handy-Ansicht */
+  .handy .nur-pc, .handy .griff, .handy .neu-punkt, .handy .entfernen { display: none !important; }
+  .handy body { font-size: 15px; }
+  .handy button, .handy select { min-height: 38px; }
+  .handy button.icon { min-width: 38px; }
+  .handy .punkt .oben { align-items: center; }
+  .handy .jetzt { position: sticky; top: 0; z-index: 5; }
+  .handy .jetzt .knoepfe { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; margin: 0; padding: 8px 10px calc(8px + env(safe-area-inset-bottom));
+    background: rgba(20, 24, 30, .96); border-top: 1px solid #3a4350; display: flex; gap: 8px; }
+  .handy .jetzt .knoepfe button { min-height: 56px; font-size: 17px; }
+  .handy .jetzt .knoepfe button.weiter { flex: 2; }
+  .handy #inhalt { padding-bottom: 90px; }
   .neu-punkt input { flex: 1; }
   .punkt .text { flex: 1; word-break: break-word; }
   .punkt .unten { display: flex; gap: 6px; align-items: center; margin-top: 5px; flex-wrap: wrap; }
@@ -128,6 +140,21 @@
   .fragen .option .vs { font-size: 11px; color: #aeb4bd; white-space: pre-wrap; margin-top: 4px;
     border-top: 1px solid var(--rand); padding-top: 3px; font-weight: 400; }
   .fragen .unten { display: flex; gap: 6px; margin-top: 8px; align-items: center; }
+  #nah-fenster { position: fixed; inset: 0; z-index: 60; background: rgba(0, 0, 0, .8); overflow: auto; padding: 16px 8px; }
+  #nah-fenster[hidden] { display: none; }
+  .nah-pop { max-width: 900px; margin: 0 auto; background: #1f2630; border: 1px solid #3a6ea5; border-radius: 6px; padding: 10px; }
+  .nah-bild { position: relative; margin: 8px 0; user-select: none; touch-action: none; cursor: move; background: #000; overflow: hidden; }
+  .nah-bild img { display: block; width: 100%; }
+  .nah-rahmen { position: absolute; border: 2px solid #ffd23f; box-shadow: 0 0 0 9999px rgba(0, 0, 0, .5); pointer-events: none; }
+  .nah-rahmen::after { content: ""; position: absolute; left: 0; right: 0; top: 33.3%; border-top: 1px dashed rgba(255, 210, 63, .7); }
+  .fragen-popup { position: fixed; inset: 0; z-index: 50; background: rgba(0, 0, 0, .75); display: flex;
+    align-items: flex-start; justify-content: center; padding: 28px 10px; overflow: auto; }
+  .fragen-popup .pop { width: 100%; max-width: 560px; }
+  .fragen-popup .fragen { margin: 0; background: #1f2630; box-shadow: 0 6px 24px rgba(0, 0, 0, .5); padding: 12px; }
+  .fragen-popup .frage { font-size: 15px; }
+  .fragen-popup .wahl { flex-direction: column; }
+  .fragen-popup .wahl .klein { font-size: 14px; padding: 9px 12px; text-align: left; }
+  .fragen-popup .wahl label.klein { padding: 6px 4px; }
   .hinweis.gelb { background: var(--gelb-bg); border-color: var(--gelb); color: #f3cf7a; }
   details { margin-top: 10px; }
   details.notiz { margin-top: 3px; font-size: 12px; }
@@ -164,6 +191,11 @@ let stand = null, gezeichnet = "", bestaetigen = {}, offenDetails = new Set(), w
 // Zwei Ansichten derselben Seite: das Ablauf-Dock (mit Reitern) und das freiwillige Dock
 // „Ablauf-Einstellungen“ (?ansicht=einstellungen), das alle Einstellungen untereinander zeigt.
 const ANSICHT = new URLSearchParams(location.search).get("ansicht") === "einstellungen" ? "einstellungen" : "ablauf";
+// Handy (über die Handy-Bedienung, Port 8766, oder ?handy=1): nur, was im Gottesdienst gebraucht wird,
+// größere Knöpfe, Weiter unten am Daumen. Vorbereitung (Kategorien, Mikros einrichten, Strophen
+// aufnehmen, Punkte verschieben/löschen, Fragen) bleibt am Rechner.
+const HANDY = location.port === "8766" || new URLSearchParams(location.search).has("handy");
+if (HANDY) document.documentElement.classList.add("handy");
 let reiter = "ablauf", gerueckt = null;
 try { reiter = localStorage.getItem("ablauf-reiter") || "ablauf"; } catch {}
 if (ANSICHT === "einstellungen") ["laden", "kategorien", "mikros"].forEach(k => offenDetails.add(k));  // Handy bleibt zu
@@ -360,9 +392,9 @@ function folgeTeil(p, i) {
   const fehlt = new Set(f.nicht_da || []);
   const kaesten = f.teile.map((t, j) => `<span class="t${j === f.jetzt ? " an" : ""}${fehlt.has(f.namen[j]) ? " weg" : ""}" title="${esc(f.namen[j])}${fehlt.has(f.namen[j]) ? " – steht in SongBeamer nicht in der Strophenfolge, wird übersprungen" : ""}">${esc(t)}</span>`).join("");
   return ` · <span class="folge" title="Strophenfolge: ${QUELLE[f.quelle] || ""}${f.abweichend ? ` – SongBeamer hätte ${esc(f.songbeamer)}, Weiter springt passend` : ""}">${kaesten}</span>${f.quelle !== "songbeamer" ? ` <span class="leise">(${QUELLE[f.quelle]})</span>` : ""}
-    <button class="icon" data-aktion="folge_edit" data-i="${i}" title="Strophenfolge ändern">✎</button>${i === stand.aktuell
-      ? `<button class="icon" data-aktion="folge_aufnehmen" data-i="${i}" title="Folge aufnehmen: klicken, dann das Lied in SongBeamer durchklicken, dann „fertig“">⏺</button>` : ""}${f.quelle === "eigen"
-      ? `<button class="icon" data-aktion="folge_auto" data-i="${i}" title="Eigene Folge löschen (wieder automatisch)">↺</button>` : ""}`;
+    <button class="icon nur-pc" data-aktion="folge_edit" data-i="${i}" title="Strophenfolge ändern">✎</button>${i === stand.aktuell
+      ? `<button class="icon nur-pc" data-aktion="folge_aufnehmen" data-i="${i}" title="Folge aufnehmen: klicken, dann das Lied in SongBeamer durchklicken, dann „fertig“">⏺</button>` : ""}${f.quelle === "eigen"
+      ? `<button class="icon nur-pc" data-aktion="folge_auto" data-i="${i}" title="Eigene Folge löschen (wieder automatisch)">↺</button>` : ""}`;
 }
 
 function notizZeilen(p, i) {
@@ -376,9 +408,10 @@ function notizZeilen(p, i) {
 
 // Fragen nach dem Laden (Multiple Choice): eine nach der anderen, jederzeit wegklickbar
 let strophenWahl = {};
+let popupHtml = "";  // Fragen-Pop-up (vor dem Gottesdienst), liegt über allem
 function fragenKasten(s) {
   const F = s.fragen || [];
-  if (!F.length || !s.fragen_offen) return "";
+  if (!F.length || !s.fragen_offen || HANDY) return "";
   const f = F[0];
   let wahl = "";
   if (f.art === "lied")
@@ -386,28 +419,32 @@ function fragenKasten(s) {
         title="Diese Datei nehmen"><div>${esc(o.text)} <span class="leise">(${esc(o.ordner)}${o.anzahl ? ", " + o.anzahl + "× benutzt" : ""}${o.passend ? ", so gemeint" : ""}${o.wechsel ? ", Wechsel Pfarrer/Gemeinde" : ""})</span></div>
         ${(o.vorschau || []).map(v => `<div class="vs">${esc(v)}</div>`).join("")}</button>`).join("")
       + (f.mehr ? `<div class="leise">… und ${f.mehr} weitere</div>` : "");
-  else if (f.art === "strophen") {
+  else if (f.art === "strophen" || f.art === "mehrfach") {
+    if (!(f.id in strophenWahl) && f.vorauswahl) strophenWahl[f.id] = [...f.vorauswahl];
     const gew = strophenWahl[f.id] || [];
-    wahl = f.optionen.map(o => `<label class="klein" style="margin-right:6px"><input type="checkbox" data-aktion="strophe" data-id="${esc(f.id)}" value="${o.wert}"${gew.includes(o.wert) ? " checked" : ""}> ${esc(o.text)}</label>`).join("")
-      + ` <button class="klein" data-aktion="strophen_ok" data-id="${esc(f.id)}"${gew.length ? "" : " disabled"}>Übernehmen</button>`;
+    wahl = f.optionen.map(o => `<label class="klein" style="margin-right:6px${f.art === "mehrfach" ? ";display:block;padding:3px 0" : ""}"><input type="checkbox" data-aktion="strophe" data-id="${esc(f.id)}"${f.art === "strophen" ? ' data-zahl="1"' : ""} value="${esc(o.wert)}"${gew.includes(o.wert) ? " checked" : ""}> ${esc(o.text)}</label>`).join("")
+      + ` <button class="klein" data-aktion="strophen_ok" data-id="${esc(f.id)}"${gew.length || f.art === "mehrfach" ? "" : " disabled"}>Übernehmen</button>`;
   } else
     wahl = f.optionen.map(o => `<button class="klein" data-aktion="frage" data-id="${esc(f.id)}" data-wert='${esc(JSON.stringify(o.wert))}' data-json="1">${esc(o.text)}</button>`).join("");
-  return `<div class="hinweis fragen"><div class="kopfzeile"><b>Fragen zum Ablauf</b><span class="leise">${F.length === 1 ? "1 offen" : "1 von " + F.length}</span>
+  const box = `<div class="hinweis fragen"><div class="kopfzeile"><b>Fragen zum Ablauf</b><span class="leise">${F.length === 1 ? "1 offen" : "1 von " + F.length}</span>
       <button class="icon" data-aktion="fragen_zu" title="Später – oben unter „❓“ wieder öffnen">✕</button></div>
     ${f.text ? `<div class="leise" style="margin-top:4px">${esc(f.text)}</div>` : ""}
     <div class="frage"><b>${esc(f.frage)}</b></div><div class="wahl">${wahl}</div>
     <div class="unten"><button class="klein" data-aktion="frage_weg" data-id="${esc(f.id)}"
       title="${f.art === "strophen" ? "Alle Strophen, wie in SongBeamer" : "Nicht mehr fragen – bleibt, wie es ist"}">${f.art === "strophen" ? "Alle Strophen" : "Überspringen"}</button></div></div>`;
+  // Pop-up über dem ganzen Dock nur nach dem ersten Laden dieses Ablaufs hier (und vor dem Gottesdienst);
+  // sonst als Kasten im Ablauf
+  return s.fragen_popup && s.aktuell == null ? { popup: `<div class="fragen-popup"><div class="pop">${box}</div></div>`, inline: "" } : { popup: "", inline: box };
 }
 
 function sbZeilen(p, i) {
   let h = "";
   if (p.gewaehlt) h += `<div class="sbinfo" title="Im Fragen-Kasten gewählte Lieddatei (wird geöffnet)">Datei: ${esc(p.gewaehlt)}
-      <button class="icon" data-aktion="lied_neu" data-i="${i}" title="Andere Datei wählen">↺</button></div>`;
+      <button class="icon nur-pc" data-aktion="lied_neu" data-i="${i}" title="Andere Datei wählen">↺</button></div>`;
   if (p.sb || p.folge) h += `<div class="sbinfo" title="${p.sb ? "Datei aus dem SongBeamer-Ablaufplan (wird genau so geöffnet)" : "Lied aus der Bibliothek"}">${p.sb
       ? "SongBeamer: " + esc(p.sb.name) + (p.sb.stop ? " (STOP)" : "") : "Lied"}${folgeTeil(p, i)}</div>`;
   for (const w of p.warnungen || []) h += `<div class="warnung">⚠ ${esc(w)}
-    <button class="klein ok" data-aktion="warnung_weg" data-i="${i}" data-w="${esc(w)}"
+    <button class="klein ok nur-pc" data-aktion="warnung_weg" data-i="${i}" data-w="${esc(w)}"
       title="Warnung ausblenden – z. B. Instrumentalstück, das bewusst nicht in SongBeamer steht. Wird für diesen Ablauf gemerkt.">OK, ausblenden</button></div>`;
   return h;
 }
@@ -426,7 +463,7 @@ function zeile(p, i) {
       <button class="weg entfernen${bestaetigen["loeschen-" + i] ? " scharf" : ""}" data-aktion="loeschen" data-i="${i}" data-key="loeschen-${i}"
         title="Punkt aus dieser Liste entfernen (zweimal klicken). Die Ablauf-Datei bleibt unverändert.">${bestaetigen["loeschen-" + i] ? "Entfernen?" : "×"}</button></div>
     ${sbZeilen(p, i)}${notizZeilen(p, i)}${medienZeilen(p, i)}${auswahlKasten(i)}
-    <div class="unten">${katAuswahl(p, i)} ${kameraAuswahl(p, i)} ${punktMikros(p, i)}</div></div>`;
+    <div class="unten">${HANDY ? kameraAuswahl(p, i) : `${katAuswahl(p, i)} ${kameraAuswahl(p, i)} ${punktMikros(p, i)}`}</div></div>`;
 }
 
 function beginnText(s) {
@@ -614,7 +651,7 @@ function zeichnen(s) {
   h += `<div class="karte kopf">
     <div class="titel">${esc(s.ueberschrift || "Kein Ablauf geladen")}</div>
     <div class="zeile"><span class="leise">Beginn</span>
-      <input type="time" id="startzeit" value="${esc(s.startzeit || "")}" title="Startzeit – wird auch in die Szene „Anfang“ eingetragen">
+      ${HANDY ? `<b>${esc(s.startzeit || "–")}</b>` : `<input type="time" id="startzeit" value="${esc(s.startzeit || "")}" title="Startzeit – wird auch in die Szene „Anfang“ eingetragen">`}
       ${beginnText(s)}</div>
     <div class="zeile">
       <button id="b-automatik" class="schalter" role="switch" aria-checked="${s.automatik}"
@@ -630,10 +667,10 @@ function zeichnen(s) {
         <span class="bahn"><span class="knopf"></span></span>Mikros
         <span class="zustandtext">${s.mikros.automatisch ? "automatisch" : "von Hand"}</span>${s.mikros.verbunden ? "" : " <span class='marke rot'>Pult?</span>"}</button>` : ""}
       ${s.aktuell !== null || s.punkte.some(p => p.erledigt)
-        ? `<button id="b-anfang" class="klein" data-key="anfang"
+        ? `<button id="b-anfang" class="klein nur-pc" data-key="anfang"
              title="Alles wieder offen, kein Punkt dran – z. B. nach dem Ausprobieren. Schaltet keine Kamera.">⟲ Auf Anfang</button>` : ""}
-      ${(s.fragen || []).length && !s.fragen_offen ? `<button class="klein" data-aktion="fragen_auf" title="Offene Fragen zum Ablauf (Lied-Dateien, Strophen, Headset …)">❓ ${s.fragen.length}</button>` : ""}
-      ${P_LEN(s) ? `<button id="b-speichern" class="klein" title="Bearbeitete Liste (gelöschte Punkte, Kameras, Bilder) für diese Ablauf-Datei merken. Geschieht bei jeder Änderung auch von selbst; gilt beim nächsten Laden derselben Datei wieder.">💾 Liste speichern</button>` : ""}
+      ${(s.fragen || []).length && !s.fragen_offen ? `<button class="klein nur-pc" data-aktion="fragen_auf" title="Offene Fragen zum Ablauf (Lied-Dateien, Strophen, Headset …)">❓ ${s.fragen.length}</button>` : ""}
+      ${P_LEN(s) ? `<button id="b-speichern" class="klein nur-pc" title="Bearbeitete Liste (gelöschte Punkte, Kameras, Bilder) für diese Ablauf-Datei merken. Geschieht bei jeder Änderung auch von selbst; gilt beim nächsten Laden derselben Datei wieder.">💾 Liste speichern</button>` : ""}
       <span class="leise">${s.verbunden ? "Live: <b>" + esc(s.live || "–") + "</b>" : "<span class='marke rot'>OBS nicht verbunden</span>"}</span>
     </div>
     ${s.songbeamer && s.songbeamer.verbunden ? `<div class="zeile leise">SongBeamer: ${s.songbeamer.hintergrund ? "nur Hintergrund (H)" : s.songbeamer.schwarz ? "Schwarz"
@@ -657,7 +694,8 @@ function zeichnen(s) {
   const mitWarnung = (s.punkte || []).filter(p => (p.warnungen || []).length).length;
   const weggeklickt = (pr.global_quittiert || 0) + (s.punkte || []).reduce((n, p) => n + (p.warnungen_quittiert || 0), 0);
   const wiederZeigen = weggeklickt ? `<button class="klein" id="b-hinweise-zeigen" title="Weggeklickte Warnungen wieder anzeigen">${weggeklickt} ausgeblendete wieder zeigen</button>` : "";
-  if ((pr.global || []).length || mitWarnung)
+  if (HANDY) {}  // Vorbereitung - am Rechner
+  else if ((pr.global || []).length || mitWarnung)
     abl += `<details class="hinweis gelb" data-k="pruefung"${offenDetails.has("pruefung") ? " open" : ""}>
       <summary>SongBeamer-Plan geprüft${pr.zeit ? " (" + esc(pr.zeit) + ")" : ""}: ${mitWarnung ? mitWarnung + " Punkt(e) mit Warnung" : "Hinweise"}</summary>
       ${(pr.global || []).map(g => `<div>⚠ ${esc(g)} <button class="klein ok" data-aktion="hinweis_weg" data-w="${esc(g)}" title="Hinweis ausblenden (wird für diesen Ablauf gemerkt)">OK, ausblenden</button></div>`).join("")}
@@ -686,7 +724,9 @@ function zeichnen(s) {
   }
 
   const P = s.punkte;
-  abl += fragenKasten(s);
+  const fk = fragenKasten(s);
+  abl += fk ? fk.inline : "";
+  popupHtml = fk ? fk.popup : "";
   if (veraltet || !P.length) abl += "%%LADEN%%";
   if (!P.length) {
     abl += `<div class="leer">Noch kein Ablauf – oben eine Datei wählen.</div>`;
@@ -698,7 +738,8 @@ function zeichnen(s) {
         <div class="leise">Jetzt · ${esc(katName(p.kategorie) || "ohne Kategorie")}${p.kamera_wirkt && s.kameras_auto ?" · Szene " + esc(p.kamera_wirkt) : ""}</div>
         <div class="text">${esc(p.text)}</div>
         ${sbZeilen(p, s.aktuell)}${mikroJetzt(s.mikros)}${medienZeilen(p, s.aktuell)}${auswahlKasten(s.aktuell)}
-        <div class="unten" style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap;align-items:center">${katAuswahl(p, s.aktuell)} ${kameraAuswahl(p, s.aktuell)} ${punktMikros(p, s.aktuell)}
+        <div class="unten" style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap;align-items:center">${HANDY ? kameraAuswahl(p, s.aktuell)
+          : `${katAuswahl(p, s.aktuell)} ${kameraAuswahl(p, s.aktuell)} ${punktMikros(p, s.aktuell)}`}
           <button class="klein" data-aktion="auswahl" data-i="${s.aktuell}" title="Bild, PowerPoint oder Video anhängen">+ Bild/PP/V</button></div>
         <div class="knoepfe"><button id="b-zurueck" title="Einen Punkt zurück">◀ Zurück</button>
           <button id="b-cue" class="weiter" title="Ein Knopf für alles (auch OBS-Hotkey „Ablauf: Weiter“): Läuft in SongBeamer das Lied dieses Punkts, kommt die nächste Folie – nach der letzten Folie Schwarz und der nächste Punkt. Sonst: der nächste Punkt.">Weiter ▶<small style="display:block;font-weight:400;font-size:11px;color:#cfe2fb">${esc(s.cue)}</small></button></div>
@@ -738,6 +779,9 @@ function zeichnen(s) {
         ${k.fest ? "" : `<button class="weg entfernen${bestaetigen["kat-" + k.key] ? " scharf" : ""}" data-aktion="kat_loeschen" data-key="kat-${k.key}" data-kat="${k.key}"
           title="Kategorie löschen (zweimal klicken). Ihre Punkte werden neu eingeordnet.">${bestaetigen["kat-" + k.key] ? "Löschen?" : "×"}</button>`}</div>
       <div style="display:flex;gap:4px;flex-wrap:wrap;align-items:center;margin-top:4px"><select data-aktion="standardkamera" data-kategorie="${k.key}">${kameraOptionen(s.standard_kameras[k.key] || "", "", false)}</select>
+      ${s.kameras.length ? `<button class="klein" data-aktion="nah_auf" data-kat="${k.key}" title="Nahaufnahme einstellen: Ausschnitt einer Kamera näher heranholen (eigene Szene „Nah …“)">🔍</button>` : ""}
+      ${s.nah && s.nah[k.key] && s.standard_kameras[k.key] === s.nah[k.key].szene
+        ? `<button class="klein" data-aktion="nah_aus" data-kat="${k.key}" title="Wieder die ganze Kamera „${esc(s.nah[k.key].basis)}“ (die Szene „${esc(s.nah[k.key].szene)}“ bleibt in OBS)">Nah aus</button>` : ""}
       ${mitMikros ? mikroChips(s.mikros.kategorien[k.key] || { an: [], aus: [] }, { kategorie: k.key }, false) : ""}</div>
       ${k.key === "sonstiges" ? `<div class="leise" style="margin-top:4px">nur von Hand wählbar</div>`
         : `<input type="text" class="worte" value="${esc((k.stichworte || []).join(", "))}" data-aktion="kat_worte" data-key="${k.key}"
@@ -750,7 +794,10 @@ function zeichnen(s) {
       title="Zwei Szenen überall tauschen: in allen Kategorien, bei Stichwort-Szenen und an den Punkten des geladenen Ablaufs (z. B. wenn die Kameras anders stehen). Nochmal tauschen stellt es wieder her.">
       <b>Kameras tauschen:</b> <select id="tausch-a">${s.kameras.map(n => `<option${n === (tauschA || s.kameras[0]) ? " selected" : ""}>${esc(n)}</option>`).join("")}</select> ⇄
       <select id="tausch-b">${s.kameras.map(n => `<option${n === (tauschB || s.kameras[1]) ? " selected" : ""}>${esc(n)}</option>`).join("")}</select>
-      <button class="klein" id="b-tauschen">tauschen</button></div>` : ""}
+      <button class="klein" id="b-tauschen">tauschen</button>
+      <button class="klein" data-aktion="kameras_aufteilen" title="Fragt nochmal: Steht jemand an der Kamera? Welche ist die Totale, welche die Nah-Kamera, und wofür ist die Nah-Kamera da?">Totale/Nah neu aufteilen …</button></div>` : ""}
+    ${(s.nah_unbenutzt || []).length ? `<div class="zeile leise" style="margin:4px 0">Nicht mehr benutzt: ${s.nah_unbenutzt.map(esc).join(", ")}
+      <button class="klein" id="b-nah-aufraeumen" data-key="nah-aufraeumen" title="Diese vom Regie-Plugin angelegten Nah-Szenen in OBS löschen (zweimal klicken). Szenen, die noch in einem gespeicherten Ablauf stehen, bleiben.">🧹 in OBS löschen</button></div>` : ""}
     <div class="neu-punkt"><input type="text" id="neu-kat" placeholder="Neue Kategorie, z. B. „Taufe“" value="${esc(neuKat)}">
       <button class="klein" id="b-neu-kat" title="Neue Kategorie anlegen. Danach Stichworte, Szene und Mikros eintragen.">+ Kategorie</button></div>${mitMikros ? `<div class="leise" style="margin-top:6px">🎤 an = für den Punkt einschalten, danach wieder aus · 🔇 aus = für den Punkt ausschalten (z. B. Raum-/Musikmikros bei der Predigt), danach wieder an. Am einzelnen Punkt mit × / + abweichend einstellen.</div>` : ""}`;
   // Lernmodus: nur hier sichtbar, nicht im Ablauf selbst
@@ -806,13 +853,15 @@ function zeichnen(s) {
   } else {
     if (reiter !== "ablauf" && !teile[reiter]) reiter = "ablauf";
     const knopf = (k, name) => `<button data-reiter="${k}" class="${reiter === k ? "an" : ""}">${name}</button>`;
-    h = h.replace("%%REITER%%", `<div class="reiter">${knopf("ablauf", "Ablauf")}${["kategorien", "mikros", "laden", "handy"]
+    const reiterHier = HANDY ? ["laden"] : ["kategorien", "mikros", "laden", "handy"];
+    if (reiter !== "ablauf" && !reiterHier.includes(reiter)) reiter = "ablauf";
+    h = h.replace("%%REITER%%", `<div class="reiter">${knopf("ablauf", "Ablauf")}${reiterHier
       .filter(k => teile[k]).map(k => knopf(k, teile[k].reiter)).join("")}</div>`);
     // kein Ablauf oder einer von gestern: Laden gleich im Reiter „Ablauf“ offen
     h += reiter === "ablauf" ? abl.replace("%%LADEN%%", abschnitt("laden", "Ablauf laden", ladenInhalt, true))
                              : `<div class="reiter-inhalt">${teile[reiter].inhalt}</div>`;
   }
-  $("inhalt").innerHTML = h;
+  $("inhalt").innerHTML = h + popupHtml;
 }
 
 // Ereignisse (einmal, per Delegation)
@@ -821,7 +870,7 @@ document.addEventListener("change", ev => {
   if (el.id === "startzeit") { if (el.value) befehl({ aktion: "ablauf_startzeit", wert: el.value }); return; }
   if (el.id === "scan-datei") { if (el.files && el.files[0]) scannen(el.files[0]); el.value = ""; return; }
   if (el.dataset.aktion === "strophe") {
-    const id = el.dataset.id, w = +el.value, gew = new Set(strophenWahl[id] || []);
+    const id = el.dataset.id, w = el.dataset.zahl ? +el.value : el.value, gew = new Set(strophenWahl[id] || []);
     el.checked ? gew.add(w) : gew.delete(w);
     strophenWahl[id] = [...gew].sort((a, b) => a - b);
     el.blur();
@@ -976,6 +1025,8 @@ document.addEventListener("click", ev => {
   }
   else if (el.dataset.aktion === "fragen_zu") befehl({ aktion: "ablauf_fragen_offen", wert: false });
   else if (el.dataset.aktion === "fragen_auf") befehl({ aktion: "ablauf_fragen_offen", wert: true });
+  else if (el.dataset.aktion === "kameras_aufteilen") befehl({ aktion: "ablauf_kameras_aufteilen" });
+  else if (el.id === "b-nah-aufraeumen") zweifach(el, "Wirklich löschen?", () => befehl({ aktion: "ablauf_nah_aufraeumen" }));
   else if (el.dataset.aktion === "index_neu") befehl({ aktion: "ablauf_index_neu" });
   else if (el.dataset.aktion === "lied_neu") befehl({ aktion: "ablauf_lied_neu_waehlen", index: +el.dataset.i });
   else if (["medium_waehlen", "medium_ok", "medium_weg"].includes(el.dataset.aktion))
@@ -1065,6 +1116,98 @@ async function holen() {
 }
 holen();
 setInterval(holen, 800);
+</script>
+<div id="nah-fenster" hidden></div>
+<script>
+// --- Nahaufnahme einstellen (Reiter Kategorien, 🔍): eigenes Fenster, wird nicht bei jeder Abfrage neu gezeichnet
+const NAH_ZOOM = [1.2, 1.4, 1.6, 1.8, 2];
+let nah = null;  // {kat, basis, zoom, mx, my, t}
+const nahBasen = () => (stand.kameras || []).filter(k => !k.startsWith("Nah "));
+function nahOeffnen(kat) {
+  const n = (stand.nah || {})[kat] || {}, aktuell = stand.standard_kameras[kat] || "", B = nahBasen();
+  nah = { kat, basis: n.basis || (B.includes(aktuell) ? aktuell : B[0]), zoom: n.zoom || 1.4,
+          mx: n.mx ?? 0.5, my: n.my ?? 0.4, t: Date.now() };
+  nahZeichnen();
+}
+function nahZeichnen() {
+  const f = document.getElementById("nah-fenster");
+  if (!nah) { f.hidden = true; f.innerHTML = ""; return; }
+  const label = (stand.kategorien.find(k => k.key === nah.kat) || {}).label || nah.kat;
+  f.hidden = false;
+  f.innerHTML = `<div class="nah-pop"><div class="kopfzeile" style="display:flex;gap:6px;align-items:center"><b style="flex:1">Nahaufnahme für „${esc(label)}“</b>
+      <button class="icon" id="nah-zu" title="Schließen">✕</button></div>
+    <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:8px">Kamera:
+      <select id="nah-basis">${nahBasen().map(k => `<option${k === nah.basis ? " selected" : ""}>${esc(k)}</option>`).join("")}</select>
+      <span style="margin-left:8px">Zoom:</span>${NAH_ZOOM.map(z => `<button class="klein${z === nah.zoom ? " an" : ""}" data-nahzoom="${z}"
+        style="${z === nah.zoom ? "outline:2px solid #ffd23f" : ""}">${String(z).replace(".", ",")}×</button>`).join("")}
+      <span id="nah-zustand" class="leise"></span></div>
+    <div class="nah-bild" id="nah-bild"><img id="nah-img" src="/ablauf/kamerabild?szene=${encodeURIComponent(nah.basis)}&t=${nah.t}" draggable="false"
+        onerror="this.replaceWith(Object.assign(document.createElement('div'), {className: 'leer', textContent: 'Kein Bild – ist OBS verbunden?'}))">
+      <div class="nah-rahmen" id="nah-rahmen"></div></div>
+    <div class="leise">Rahmen mit der Maus an die Stelle ziehen, die bei „${esc(label)}“ zu sehen sein soll – Augen etwa auf der
+      gestrichelten Linie, über dem Kopf etwas Luft. Daraus wird die Szene „Nah ${esc(label)}“; die normalen Kamera-Szenen bleiben, Liedtexte werden nicht mitgezoomt.</div>
+    <div style="display:flex;gap:6px;margin-top:8px"><button class="klein" id="nah-ok">Übernehmen</button><button class="klein" id="nah-abbr">Abbrechen</button></div></div>`;
+  nahRahmen();
+  nahUhr = setTimeout(nahLive, 700);
+}
+function nahRahmen() {
+  const r = document.getElementById("nah-rahmen");
+  if (!r) return;
+  const w = 100 / nah.zoom;
+  const x = Math.min(Math.max(nah.mx * 100 - w / 2, 0), 100 - w), y = Math.min(Math.max(nah.my * 100 - w / 2, 0), 100 - w);
+  nah.mx = (x + w / 2) / 100; nah.my = (y + w / 2) / 100;
+  Object.assign(r.style, { left: x + "%", top: y + "%", width: w + "%", height: w + "%" });
+}
+// Bild laufend erneuern, solange das Fenster offen ist (neues Bild erst, wenn das alte da ist)
+let nahUhr = null;
+function nahLive() {
+  clearTimeout(nahUhr);
+  if (!nah) return;
+  const img = document.getElementById("nah-img");
+  if (img) {
+    const neu = new Image();
+    neu.onload = () => { if (nah && img.isConnected) img.src = neu.src; nahZustand(); nahUhr = setTimeout(nahLive, 700); };
+    neu.onerror = () => { nahUhr = setTimeout(nahLive, 2000); };
+    neu.src = `/ablauf/kamerabild?szene=${encodeURIComponent(nah.basis)}&t=${Date.now()}`;
+  } else nahUhr = setTimeout(nahLive, 1500);
+}
+function nahZustand() {
+  const z = document.getElementById("nah-zustand"), n = stand.nah_zustand || {};
+  if (!z) return;
+  z.textContent = n.szene !== nah.basis ? "" : n.zustand === "vorschau" ? "● live (für dieses Fenster in der OBS-Vorschau)"
+    : n.zustand === "aus" ? "⚠ Kamera gerade nicht aktiv – Bild evtl. veraltet (Studiomodus an oder in OBS „Deaktivieren, wenn nicht angezeigt“ aus)"
+    : "● live";
+  z.style.color = n.zustand === "aus" ? "#f0a35e" : "#7fd18b";
+}
+let nahZieht = false;
+function nahZiehen(ev) {
+  const b = document.getElementById("nah-bild").getBoundingClientRect();
+  nah.mx = (ev.clientX - b.left) / b.width; nah.my = (ev.clientY - b.top) / b.height;
+  nahRahmen();
+}
+document.addEventListener("pointerdown", ev => {
+  if (!nah || !ev.target.closest("#nah-bild")) return;
+  nahZieht = true; ev.target.closest("#nah-bild").setPointerCapture(ev.pointerId); nahZiehen(ev); ev.preventDefault();
+});
+document.addEventListener("pointermove", ev => { if (nahZieht && nah) nahZiehen(ev); });
+document.addEventListener("pointerup", () => { nahZieht = false; });
+document.addEventListener("change", ev => {
+  if (ev.target.id === "nah-basis" && nah) { nah.basis = ev.target.value; nah.t = Date.now(); nahZeichnen(); }
+});
+document.addEventListener("click", ev => {
+  const el = ev.target.closest("[data-aktion], button");
+  if (!el) return;
+  if (el.dataset.aktion === "nah_auf") { nahOeffnen(el.dataset.kat); return; }
+  if (el.dataset.aktion === "nah_aus") { befehl({ aktion: "ablauf_nah_aus", kategorie: el.dataset.kat }); return; }
+  if (!nah) return;
+  if (el.dataset.nahzoom) { nah.zoom = +el.dataset.nahzoom; nahZeichnen(); }
+  else if (el.id === "nah-zu" || el.id === "nah-abbr") { nah = null; nahZeichnen(); befehl({ aktion: "ablauf_nah_zu" }); }
+  else if (el.id === "nah-ok") {
+    befehl({ aktion: "ablauf_nah_setzen", kategorie: nah.kat, basis: nah.basis, zoom: nah.zoom,
+             mx: +nah.mx.toFixed(4), my: +nah.my.toFixed(4) });
+    nah = null; nahZeichnen(); befehl({ aktion: "ablauf_nah_zu" });
+  }
+});
 </script>
 </body>
 </html>

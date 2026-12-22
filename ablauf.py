@@ -284,6 +284,20 @@ class Ablauf:
         # SongBeamer-Ablaufplan (.col) aus dem Plan: je Punkt eine Ueberschrift-Zeile (ohne Datei)?
         self.col_ueberschriften = bool(e.get("col_ueberschriften", True))
         self.col_datei = ""                 # zuletzt geschriebene .col
+        # Kameras ohne Kameramann: welche Szene ist die Totale, welche die Nah-Kamera und fuer welche
+        # Kategorien ist die Nah-Kamera da (Fragen nach dem Laden; "fertig" = nicht mehr fragen)
+        self.kamera_aufteilung: dict = {}
+        # Nahaufnahme je Kategorie (nahaufnahme.py): {kat: {basis, zoom, mx, my, szene}}
+        self.nah: dict = {}
+        self._obs_auftraege: list = []  # (Funktion(obs), Ereignis, Ergebnis-Liste) fuer den Hauptfaden
+        # Fenster "Nahaufnahme einstellen" offen: Kamera dafuer in die Vorschau (Studiomodus), damit
+        # sie wirklich laeuft; danach die alte Vorschau zurueck
+        self._nah_ansicht_bis = 0.0
+        self._nah_vorschau_alt: str | None = None
+        self.nah_zustand: dict = {}  # {"szene", "zustand": aktiv|vorschau|aus}
+        self.nah_szenen: list[str] = []  # vom Plugin angelegte Szenen (nur die raeumt es auf)
+        self._schon_geladen: list[str] = []  # Ablauf-Dateien, die hier schon geladen waren (neueste zuerst)
+        self.fragen_popup = False            # Fragen als Pop-up ueber dem Dock (erstes Laden)
         self._fragen_cache: tuple | None = None
         self._kand_cache: dict = {}
         self._titel_dateien: dict[str, list[str]] = {}  # normalisierter Titel -> alle .sng
@@ -564,6 +578,8 @@ class Ablauf:
         import liederindex
         schl = (self.nr, self._abgleich is not None, self._index_stand, json.dumps(self.optionen, sort_keys=True),
                 tuple(sorted(self._optionen_weg)), tuple(k["key"] for k in self.kategorien),
+                tuple(self.kameras), json.dumps(self.kamera_aufteilung, sort_keys=True),
+                json.dumps(self.standard_kameras, sort_keys=True),
                 json.dumps(self.pruefung.get("plan")),
                 tuple((p["text"], p["kategorie"], p.get("lied"), tuple(p["titel"]), bool(p["erledigt"]),
                        (p.get("sb") or {}).get("datei"), bool((p.get("sb") or {}).get("vers_order")),
@@ -576,6 +592,7 @@ class Ablauf:
             fr.append({"id": "headset", "art": "headset", "frage": "Ist der Gottesdienst mit Headset?",
                        "optionen": [{"wert": True, "text": "Ja, mit Headset"},
                                     {"wert": False, "text": f"Nein – {self.ersatz_wort.capitalize()}-Mikro statt Headset"}]})
+        fr += self._kamera_fragen()
         for i, p in enumerate(self.punkte):
             if p.get("anfang") or p["erledigt"]:
                 continue
@@ -601,6 +618,74 @@ class Ablauf:
                 fr.append({**basis, **f, "id": f"strophen:{i}"})
         self._fragen_cache = (schl, fr)
         return fr
+
+    def _kamera_szenen(self) -> list[str]:
+        """Szenen, die als Kamera in Frage kommen (ohne Anfang/Schluss/Film)."""
+        aus = {self.anfang_szene, self.schluss_szene, self.film_szene, self.startzeit_szene} - {""}
+        return [k for k in self.kameras if k not in aus]
+
+    def _kamera_fragen(self) -> list[dict]:
+        """Fuer die Kirche (ort "kirche", nicht im Assistenten des Pfarrers): Steht jemand an der
+        Kamera? Wenn nein (einmal): Totale, Nah-Kamera, Kategorien der Nah-Kamera."""
+        szenen = self._kamera_szenen()
+        if len(szenen) < 2 or "kameramann" in self._optionen_weg or not self.punkte:
+            return []
+        basis = {"ort": "kirche"}
+        if "kameramann" not in self.optionen:
+            return [{**basis, "id": "kameramann", "art": "kameramann", "frage": "Steht heute jemand an der Kamera?",
+                     "optionen": [{"wert": True, "text": "Ja – die Kameras schaltet jemand von Hand (Automatik aus)"},
+                                  {"wert": False, "text": "Nein – die Kameras schalten automatisch"}]}]
+        a = self.kamera_aufteilung
+        if self.optionen["kameramann"] or a.get("fertig"):
+            return []
+        if a.get("totale") not in szenen:
+            return [{**basis, "id": "totale", "art": "kamera", "frage": "Welche Kamera ist die Totale? Sie zeigt das meiste.",
+                     "optionen": [{"wert": k, "text": k} for k in szenen]}]
+        if a.get("nah") not in szenen or a.get("nah") == a["totale"]:
+            return [{**basis, "id": "nah", "art": "kamera", "frage": "Welche Kamera macht die Nahaufnahmen?",
+                     "optionen": [{"wert": k, "text": k} for k in szenen if k != a["totale"]]}]
+        vor = [k["key"] for k in self.kategorien if self.standard_kameras.get(k["key"]) == a["nah"]]
+        return [{**basis, "id": "nah_kategorien", "art": "mehrfach",
+                 "frage": f"Wofür ist die Nah-Kamera „{a['nah']}“ da? Alles andere zeigt die Totale „{a['totale']}“.",
+                 "optionen": [{"wert": k["key"], "text": k["label"]} for k in self.kategorien], "vorauswahl": vor}]
+
+    def _kamera_antwort(self, fid: str, b: dict) -> None:
+        """Antwort auf eine Kamera-Frage (unter Sperre)."""
+        a = self.kamera_aufteilung
+        if fid == "kameramann":
+            if b.get("zurueck"):
+                self.optionen.pop("kameramann", None)
+                self._optionen_weg.discard("kameramann")
+            elif b.get("weg"):
+                self._optionen_weg.add("kameramann")
+            else:
+                self.optionen["kameramann"] = bool(b.get("wert"))
+                self.kameras_auto = not self.optionen["kameramann"]
+                log.info("ABLAUF: %s an der Kamera - Kameras %s", "jemand" if self.optionen["kameramann"] else "niemand",
+                         "von Hand" if self.optionen["kameramann"] else "automatisch")
+        elif b.get("zurueck"):
+            for k in {"totale": ("totale", "nah", "fertig"), "nah": ("nah", "fertig"),
+                      "nah_kategorien": ("fertig",)}[fid]:
+                a.pop(k, None)
+        elif b.get("weg"):
+            a["fertig"] = True  # Aufteilung bleibt, wie sie ist
+        elif fid in ("totale", "nah"):
+            w = str(b.get("wert", ""))
+            if w not in self._kamera_szenen():
+                return
+            a[fid] = w
+            andere = [k for k in self._kamera_szenen() if k != a.get("totale")]
+            if fid == "totale" and len(andere) == 1:
+                a["nah"] = andere[0]  # nur zwei Kameras: die andere ist die Nah-Kamera
+        else:  # nah_kategorien
+            nah = {str(x) for x in (b.get("wert") or [])}
+            for k in self.kategorien:
+                self.standard_kameras[k["key"]] = a["nah"] if k["key"] in nah else a["totale"]
+            a["fertig"] = True
+            log.info("ABLAUF: Kameras aufgeteilt: Totale %s, Nah %s fuer %s", a["totale"], a["nah"], sorted(nah))
+            self._melden(f"Kameras eingetragen: „{a['nah']}“ für {len(nah)} Kategorie(n), sonst „{a['totale']}“")
+            self._kategorien_speichern()
+        self._liste_speichern()
 
     def _strophen_frage(self, p: dict, weg: set) -> dict | None:
         """Lied mit vielen Strophen, der Ablauf nennt keine: welche singen wir?"""
@@ -629,6 +714,9 @@ class Ablauf:
         import strophen as st
         fid = str(b.get("id", ""))
         zurueck = bool(b.get("zurueck"))  # Assistent "Zurueck": Antwort aufheben, Frage kommt wieder
+        if fid in ("kameramann", "totale", "nah", "nah_kategorien"):
+            self._kamera_antwort(fid, b)
+            return
         if fid == "headset":
             if zurueck:
                 self.optionen.pop("headset", None)
@@ -1008,6 +1096,11 @@ class Ablauf:
             self.datei = name
             self.ueberschrift = zeilen[0]
             self.optionen, self._optionen_weg, self.fragen_offen = {}, set(), True
+            # Pop-up mit den Fragen nur beim ersten Laden dieses Ablaufs auf diesem Rechner
+            schl = Path(name).name.casefold()
+            self.fragen_popup = schl not in self._schon_geladen
+            if self.fragen_popup:
+                self._schon_geladen = [schl] + self._schon_geladen[:299]
             self.startzeit = startzeit or startzeit_finden(zeilen[:1]) or startzeit_finden(zeilen)
             self.datum = datum or datum_finden(zeilen[:1]) or datum_finden(zeilen)
             self._startzeit_von_hand = bool(startzeit)
@@ -2220,6 +2313,8 @@ class Ablauf:
                 self._melden("Lied-Statistik wird neu aufgebaut …")
             elif aktion == "ablauf_fragen_offen":
                 self.fragen_offen = bool(b.get("wert"))
+                if not self.fragen_offen:
+                    self.fragen_popup = False  # weggeklickt: spaeter nur noch als Kasten ("❓")
             elif aktion == "ablauf_col_schreiben":  # SongBeamer-Ablaufplan aus dem Plan (Starter)
                 self.col_schreiben()
             elif aktion == "ablauf_col_ordner":  # Explorer mit der .col (nur am Rechner selbst)
@@ -2228,6 +2323,24 @@ class Ablauf:
                 i = b.get("index")
                 if isinstance(i, int) and 0 <= i < len(self.punkte):
                     self._einfuegen(i, str(b.get("pfad", "")))
+            elif aktion == "ablauf_kameras_aufteilen":  # Kamera-Fragen nochmal stellen
+                self.kamera_aufteilung = {}
+                if self.optionen.get("kameramann") is not False:
+                    self.optionen.pop("kameramann", None)
+                self._optionen_weg.discard("kameramann")
+                self.fragen_offen = True
+                self._liste_speichern()
+            elif aktion == "ablauf_nah_setzen":  # Nahaufnahme fuer eine Kategorie (Szene "Nah ...")
+                self._nah_setzen(b)
+            elif aktion == "ablauf_nah_zu":  # Fenster geschlossen: Vorschau gleich zurueck
+                self._nah_ansicht_bis = 0.0
+            elif aktion == "ablauf_nah_aus":  # Kategorie wieder auf die Ausgangs-Kamera
+                n = self.nah.get(str(b.get("kategorie", "")))
+                if n:
+                    self.standard_kameras[str(b["kategorie"])] = n["basis"]
+                    self._liste_speichern()
+            elif aktion == "ablauf_nah_aufraeumen":
+                self._nah_aufraeumen()
             elif aktion == "ablauf_szenen_tauschen":
                 self._szenen_tauschen(str(b.get("a", "")), str(b.get("b", "")))
             elif aktion == "ablauf_standardkamera":
@@ -2450,9 +2563,173 @@ class Ablauf:
             self._geaendert()
 
     # --- OBS (nur Hauptfaden) ---------------------------------------------------
+    # --- Auftraege an OBS aus dem HTTP-Faden (nur der Hauptfaden spricht mit OBS) -----------
+    def obs_auftrag(self, fn, warten_s: float = 0.0):
+        """fn(obs) im Hauptfaden ausfuehren lassen. warten_s > 0: auf das Ergebnis warten
+        (None bei Zeitueberschreitung/Fehler/ohne OBS)."""
+        if not self.verbunden:
+            return None
+        fertig, erg = threading.Event(), []
+        with self.lock:
+            self._obs_auftraege.append((fn, fertig, erg))
+        if warten_s and fertig.wait(warten_s):
+            return erg[0] if erg else None
+        return None
+
+    def _auftraege_abarbeiten(self, obs) -> None:
+        with self.lock:
+            auftraege, self._obs_auftraege = self._obs_auftraege, []
+        for fn, fertig, erg in auftraege:
+            try:
+                erg.append(fn(obs))
+            except Exception as fehler:
+                log.warning("OBS-Auftrag fehlgeschlagen: %s", fehler)
+            finally:
+                fertig.set()
+
+    def kamerabild(self, szene: str, breite: int = 960) -> bytes | None:
+        """Standbild einer Szene (JPEG) fuer das Fenster "Nahaufnahme einstellen" (HTTP-Faden)."""
+        import base64
+        if szene not in self.kameras:
+            return None
+        self._nah_ansicht_bis = time.monotonic() + 8
+
+        def holen(obs):
+            zustand = "aktiv"
+            try:
+                if not obs._anfrage("GetSourceActive", {"sourceName": szene}).get("videoShowing"):
+                    # Szene ist weder live noch in der Vorschau: Kamera evtl. abgeschaltet
+                    # ("Deaktivieren, wenn nicht angezeigt") -> im Studiomodus in die Vorschau legen
+                    zustand = "aus"
+                    if obs._anfrage("GetStudioModeEnabled").get("studioModeEnabled"):
+                        if self._nah_vorschau_alt is None:
+                            self._nah_vorschau_alt = obs._anfrage("GetCurrentPreviewScene").get("currentPreviewSceneName", "")
+                        obs._anfrage("SetCurrentPreviewScene", {"sceneName": szene})
+                        zustand = "vorschau"
+                elif self._nah_vorschau_alt is not None:
+                    zustand = "vorschau"
+            except Exception as fehler:
+                log.debug("Nahaufnahme: Zustand der Szene nicht abgefragt: %s", fehler)
+            a = obs._anfrage("GetSourceScreenshot", {"sourceName": szene, "imageFormat": "jpg",
+                                                     "imageWidth": int(breite), "imageCompressionQuality": 75})
+            with self.lock:
+                self.nah_zustand = {"szene": szene, "zustand": zustand}
+            return base64.b64decode(a["imageData"].split(",", 1)[1])
+        return self.obs_auftrag(holen, warten_s=6.0)
+
+    def _nah_vorschau_zurueck(self, obs) -> None:
+        """Fenster zu (oder seit 8 s kein Bild mehr geholt): die alte Vorschau wiederherstellen."""
+        alt, self._nah_vorschau_alt = self._nah_vorschau_alt, None
+        self.nah_zustand = {}
+        if alt:
+            try:
+                obs._anfrage("SetCurrentPreviewScene", {"sceneName": alt})
+            except Exception as fehler:
+                log.debug("Nahaufnahme: alte Vorschau nicht zurueck: %s", fehler)
+
+    def _nah_setzen(self, b: dict) -> None:
+        """Nahaufnahme fuer eine Kategorie bauen (unter Sperre; OBS-Teil im Hauptfaden)."""
+        import nahaufnahme
+        kat = str(b.get("kategorie", ""))
+        namen = self.kategorie_namen()
+        basis = str(b.get("basis", ""))
+        if kat not in namen or basis not in self.kameras or basis.startswith(nahaufnahme.SZENEN_PRAEFIX):
+            self._melden("Kategorie oder Kamera unbekannt", fehler=True)
+            return
+        try:
+            zoom = min(2.0, max(1.0, float(b.get("zoom", 1.4))))  # bis 2-fach (Schärfe)
+            mx, my = (min(1.0, max(0.0, float(b.get(k, 0.5)))) for k in ("mx", "my"))
+        except (TypeError, ValueError):
+            return
+        ziel = nahaufnahme.SZENEN_PRAEFIX + re.sub(r"[^\w äöüÄÖÜß/&+-]", "", namen[kat]).strip()
+        if not self.verbunden:
+            self._melden("OBS ist nicht verbunden", fehler=True)
+            return
+
+        def bauen(obs):
+            try:
+                erg = nahaufnahme.szene_bauen(obs._anfrage, basis, ziel, zoom, mx, my)
+            except ValueError as fehler:
+                with self.lock:
+                    self._melden(f"Nahaufnahme nicht angelegt: {fehler}", fehler=True)
+                return None
+            # Liedtexte in der neuen Szene muss der Liedfilter mitschalten
+            e = getattr(obs, "e", None)
+            if e is not None and getattr(e, "szenen", None) and basis in e.szenen and ziel not in e.szenen:
+                e.szenen.append(ziel)
+            if hasattr(obs, "_finde_szenenelemente"):
+                obs.ziele, obs._eltern, _ = obs._finde_szenenelemente()
+            with self.lock:
+                if ziel not in self.nah_szenen:
+                    self.nah_szenen.append(ziel)
+                self.nah[kat] = {"basis": basis, "zoom": zoom, "mx": mx, "my": my, "szene": ziel}
+                self.standard_kameras[kat] = ziel
+                self._szenen_geholt = 0.0
+                scharf = erg["hochskalierung"]
+                self._melden(f"Szene „{ziel}“ angelegt ({erg['kamera']}, {zoom:g}-fach)"
+                             + (f" – Achtung: {scharf:.1f}-fach hochgerechnet, wirkt unscharf" if scharf >= nahaufnahme.UNSCHARF_AB else ""),
+                             fehler=scharf >= nahaufnahme.UNSCHARF_AB)
+                log.info("ABLAUF: Nahaufnahme %s aus %s (%.2f-fach, Mitte %.2f/%.2f, hochgerechnet %.2f)",
+                         ziel, basis, zoom, mx, my, scharf)
+                self._geaendert()
+            return erg
+        self._obs_auftraege.append((bauen, threading.Event(), []))
+
+    def nah_unbenutzt(self, mit_listen: bool = False) -> list[str]:
+        """Vom Plugin angelegte Nah-Szenen, die es in OBS noch gibt und die nirgends mehr gebraucht
+        werden: keine Kategorie, kein Stichwort, kein Punkt, nicht live/Vorschau. Mit `mit_listen`
+        auch nicht in einer gespeicherten Liste eines anderen Ablaufs."""
+        benutzt = set(self.standard_kameras.values()) | set(self.stichwort_kameras.values())
+        benutzt |= {p.get("kamera") for p in self.punkte} | {self.live, self.vorschau}
+        frei = [s for s in self.nah_szenen if s in self.kameras and s not in benutzt]
+        if mit_listen and frei:
+            try:
+                texte = [f.read_text(encoding="utf-8", errors="replace")
+                         for f in Path(self.listen_ordner).glob("*.json")]
+            except OSError:
+                texte = []
+            frei = [s for s in frei if not any(json.dumps(s, ensure_ascii=False) in x or json.dumps(s) in x for x in texte)]
+        return frei
+
+    def _nah_aufraeumen(self) -> None:
+        """Unbenutzte Nah-Szenen in OBS loeschen (unter Sperre; OBS-Teil im Hauptfaden)."""
+        weg = self.nah_unbenutzt(mit_listen=True)
+        rest = [s for s in self.nah_unbenutzt() if s not in weg]
+        if not weg:
+            self._melden("Nichts aufzuräumen" + (f" – {', '.join(rest)} steht noch in einem gespeicherten Ablauf" if rest else ""))
+            return
+
+        def loeschen(obs):
+            geloescht = []
+            for s in weg:
+                try:
+                    obs._anfrage("RemoveScene", {"sceneName": s})
+                    geloescht.append(s)
+                except Exception as fehler:
+                    log.warning("ABLAUF: Szene %s nicht geloescht: %s", s, fehler)
+            e = getattr(obs, "e", None)
+            if e is not None and getattr(e, "szenen", None):
+                e.szenen[:] = [s for s in e.szenen if s not in geloescht]
+            if hasattr(obs, "_finde_szenenelemente"):
+                obs.ziele, obs._eltern, _ = obs._finde_szenenelemente()
+            with self.lock:
+                self.nah_szenen = [s for s in self.nah_szenen if s not in geloescht]
+                self.kameras = [s for s in self.kameras if s not in geloescht]
+                self._szenen_geholt = 0.0
+                log.info("ABLAUF: Nah-Szenen geloescht: %s", geloescht)
+                self._melden(f"In OBS gelöscht: {', '.join(geloescht) or 'nichts'}"
+                             + (f" – {', '.join(rest)} bleibt (steht in einem gespeicherten Ablauf)" if rest else ""),
+                             fehler=len(geloescht) < len(weg))
+                self._geaendert()
+        self._obs_auftraege.append((loeschen, threading.Event(), []))
+
     def obs_ausfuehren(self, obs) -> None:
         """Nach jedem Durchlauf des Liedfilters: anstehende Umschaltungen ausfuehren."""
+        if self._obs_auftraege:
+            self._auftraege_abarbeiten(obs)
         jetzt = time.monotonic()
+        if self._nah_vorschau_alt is not None and jetzt > self._nah_ansicht_bis:
+            self._nah_vorschau_zurueck(obs)
         with self.lock:
             if not self.verbunden:  # frisch verbunden: Startzeit sicherheitshalber neu setzen
                 self.verbunden = True
@@ -2572,7 +2849,8 @@ class Ablauf:
         """Kamera des naechsten Punkts in die Vorschau - nur wenn sie sich geaendert hat, damit
         eine von Hand gewaehlte Vorschau nicht staendig ueberschrieben wird."""
         with self.lock:
-            if not self.vorschau_an or not self.kameras_schalten() or jetzt < self._vorschau_ab:
+            if (not self.vorschau_an or not self.kameras_schalten() or jetzt < self._vorschau_ab
+                    or jetzt < self._nah_ansicht_bis):  # Fenster "Nahaufnahme" nutzt die Vorschau
                 return
             # erst, wenn der Ablauf laeuft - sonst aendert schon der Start von OBS die Vorschau
             j = self.naechster_index() if self.aktuell is not None else None
@@ -2854,6 +3132,8 @@ class Ablauf:
                                     fest=k["key"] in KATEGORIEN_FEST) for k in self.kategorien],
                 "gelernt": self.lernen.schnappschuss(),
                 "fragen": self._fragen() if self.punkte else [], "fragen_offen": self.fragen_offen,
+                "fragen_popup": self.fragen_popup and self.fragen_offen,
+                "nah": self.nah, "nah_zustand": self.nah_zustand, "nah_unbenutzt": self.nah_unbenutzt(),
                 "optionen": dict(self.optionen),
                 "gemeinsam": str(self.gemeinsam() or ""),
                 "col": {"datei": self.col_datei, "name": Path(self.col_datei).name} if self.col_datei else None,
@@ -2892,6 +3172,9 @@ class Ablauf:
                  "datum": self.datum, "automatik": self.automatik, "aktuell": self.aktuell,
                  "kameras_auto": self.kameras_auto,
                  "standard_kameras": self.standard_kameras,
+                 "kamera_aufteilung": self.kamera_aufteilung,
+                 "schon_geladen": self._schon_geladen,
+                 "nah": self.nah, "nah_szenen": self.nah_szenen,
                  "stream_start_fuer": self._stream_start_fuer, "stream_start_aus_fuer": self._stream_start_aus_fuer,
                  "ordner": str(self.ordner) if self.ordner_aus_dock else "",
                  "optionen": self.optionen, "optionen_weg": sorted(self._optionen_weg),
@@ -3042,6 +3325,14 @@ class Ablauf:
         self.datum = d.get("datum")
         self.automatik = d.get("automatik", True)
         self.kameras_auto = d.get("kameras_auto", self.kameras_auto)
+        if isinstance(d.get("nah"), dict):
+            self.nah = {str(k): dict(v) for k, v in d["nah"].items() if isinstance(v, dict) and v.get("basis")}
+        if isinstance(d.get("nah_szenen"), list):
+            self.nah_szenen = [str(x) for x in d["nah_szenen"]]
+        if isinstance(d.get("schon_geladen"), list):
+            self._schon_geladen = [str(x) for x in d["schon_geladen"]][:300]
+        if isinstance(d.get("kamera_aufteilung"), dict):
+            self.kamera_aufteilung = dict(d["kamera_aufteilung"])
         # nach einem Neustart den Stream nicht nochmal starten, wenn er heute schon gestartet wurde
         self._stream_start_fuer = d.get("stream_start_fuer", "")
         self._stream_start_aus_fuer = d.get("stream_start_aus_fuer", "")

@@ -268,6 +268,28 @@ Kirchenrechner 21.12.2026: Pull, Pakete (segno) und Plugin 1.1 erledigt, alle Te
   mir melden – dann gibt es stattdessen eine .cmd-Variante.
 - Auf dem Rechner des Pfarrers muss SongBeamer installiert sein (Liedordner aus SongBeamer.ini).
 
+## 6f. Psalmen vollständig im Wechsel-Format (Stand 21.12.2026)
+- Ziel: zu **jeder EG-Nummer 7xx der badischen Ausgabe** genau eine .sng im Wechsel-Format
+  (`##2` Pfarrer / `##1` Gemeinde) – nicht „150 Psalmen“ (das EG hat eine Auswahl, oft nur Verse).
+- Laptop: 54 Psalmen im Wechsel-Format, 29 EG-7xx-Nummern im Dateinamen; die 221 Dateien in
+  `Ev.Gesangsbuch\` sind vollständige Psalmen als Fließtext (kein EG-Textteil).
+- **Pfarrer fragen:** Zugang zum digitalen Gesangbuch (gesangbuch.de / Landeskirche Baden)? Lassen sich
+  Psalmen als Text/Word/PowerPoint exportieren? Dürfen sie im Stream gezeigt werden?
+  - Ja → Export an Claude geben: Umwandler nach .sng (Einrückung → `##2`/`##1`) und Abgleich mit der
+    Nummernliste.
+  - Nein → Inhaltsverzeichnis und Psalmseiten des gedruckten EG fotografieren (Scan erkennt die Einrückung).
+- Keine Psalmtexte aus dem Internet holen. Alte Dateien löschen nur nach Liste, Sicherung und Ja.
+
+## 6g. Nahaufnahme je Kategorie (gebaut 22.12.2026 auf dem Laptop, `test_nahaufnahme.py`, mit echtem OBS ungetestet)
+- Reiter Kategorien → „🔍“ bei z. B. Liturgie: Kommt das Standbild der Kamera? Rahmen auf den Altar,
+  „Übernehmen“ → gibt es in OBS die Szene „Nah Liturgie“, und sieht sie richtig aus (Ausschnitt,
+  Liedtexte/Einblendungen an der normalen Stelle und nicht gezoomt)?
+- Welche Quelle hat das Plugin als Kamera genommen (Meldung im Dock)? Falls die falsche: mir die
+  Quellen der Kamera-Szene nennen (Art: Videoaufnahmegerät, NDI, …).
+- **Liedtexte in der Nah-Szene:** Schaltet der Liedfilter sie dort mit (Lied, das nicht erlaubt ist →
+  bleibt aus)? Das Plugin liest die Szenen nach dem Anlegen neu ein; bitte einmal prüfen.
+- Bildschärfe bei 1,5× / 1,8× im Stream ansehen; ab 2× warnt das Dock.
+
 ## 7. Kategorien verfeinern (Wunsch vom 21.12.2026)
 - **Austeilung → Szene „Abendmahl“, immer.** Nicht das ganze Abendmahl (Einsetzungsworte usw.),
   nur die Austeilung. Heute schon so: Steht „Austeilung“ im Punkt, geht er auf die Szene

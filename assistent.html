@@ -84,7 +84,9 @@ async function holen() {
   zeichnen();
 }
 
-const frage = () => (stand && stand.fragen || [])[0] || null;
+// Fragen fuer die Kirche (Kameras) stellt das Dock, nicht der Assistent des Pfarrers
+const fragen = () => (stand && stand.fragen || []).filter(f => f.ort !== "kirche");
+const frage = () => fragen()[0] || null;
 
 function zeichnen() {
   if (!stand || stand.laedt) return;
@@ -112,7 +114,7 @@ function zeichnen() {
     unter = "Ablauf wird gelesen";
     h = `<div class="frage">Einen Moment …</div><div class="leise">Die Lieder werden in der SongBeamer-Bibliothek gesucht.</div>`;
   } else if (schritt === "frage") {
-    const gesamt = verlauf.length + stand.fragen.length;
+    const gesamt = verlauf.length + fragen().length;
     unter = `${esc(stand.ueberschrift)} · Frage ${verlauf.length + 1} von ${gesamt}`;
     anteil = verlauf.length / Math.max(1, gesamt);
     h = fehler + (f.text ? `<div class="punkt">${esc(f.text)}</div>` : "") + `<div class="frage">${esc(f.frage)}</div>`;
@@ -132,7 +134,7 @@ function zeichnen() {
   } else if (schritt === "ende") {
     unter = `${esc(stand.ueberschrift)} · Übersicht`;
     anteil = 0.95;
-    h = `${fehler}<div class="frage">Möchten Sie noch etwas hinzufügen?</div>
+    h = `${fehler}<div class="frage">Möchtest du noch etwas hinzufügen?</div>
       <div class="leise" style="margin-bottom:10px">Bei einem Punkt auf „＋“ klicken: Lied, Bild oder Video suchen. Sonst einfach „Weiter“.</div>
       <ul class="liste">${stand.punkte.map((p, i) => {
         if (p.anfang) return "";
@@ -149,10 +151,10 @@ function zeichnen() {
     unter = `${esc(stand.ueberschrift)} · fertig`;
     anteil = 1;
     const c = stand.col;
-    h = fehler + (beendet ? `<div class="frage">Danke – Sie können dieses Fenster jetzt schließen.</div>`
+    h = fehler + (beendet ? `<div class="frage">Danke – du kannst dieses Fenster jetzt schließen.</div>`
       : c ? `<div class="frage">Fertig – der Ablaufplan für SongBeamer ist gespeichert.</div>
         <p>Datei: <b>${esc(c.name)}</b><br><span class="leise">${esc(c.datei)}</span></p>
-        <p>Öffnen Sie SongBeamer und dann diese Datei – zum Beispiel per Doppelklick im Ordner.</p>
+        <p>Öffne SongBeamer und dann diese Datei – zum Beispiel per Doppelklick im Ordner.</p>
         <p><button class="k haupt" id="b-ordner">Ordner öffnen</button></p>
         <div class="leise">Alle Antworten sind auch im gemeinsamen Ordner gespeichert und gelten am Kirchenrechner.</div>`
       : `<div class="frage">Der Ablaufplan wird gespeichert …</div>`);

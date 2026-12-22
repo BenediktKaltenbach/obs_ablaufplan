@@ -347,6 +347,30 @@ gerade dran ist, darunter die nächsten.
   Texterkennung → Text prüfen und korrigieren → **Als Ablauf laden**. Erste Zeile = Überschrift mit
   Datum und Uhrzeit. Tabellen (Uhrzeit – Punkt – Person) bleiben je Zeile zusammen. Handschrift
   wird kaum erkannt. Der Scan steht danach unter „Gespeicherte Listen“.
+- **Fragen als Pop-up:** Wird ein Ablauf auf diesem Rechner zum ersten Mal geladen, kommen die
+  offenen Fragen als Fenster über dem ganzen Dock (nicht mehr, sobald der Gottesdienst läuft). ✕ =
+  später, dann nur noch über „❓“ oben als Kasten. Was der Pfarrer im Assistenten schon beantwortet
+  hat, wird nicht mehr gefragt.
+- **Kamera-Fragen** (nur im Dock): „Steht heute jemand an der Kamera?“ Ja → Kamera-Automatik aus.
+  Nein → Automatik an, und einmalig: Welche Kamera ist die Totale? Welche die Nah-Kamera? Wofür ist die
+  Nah-Kamera da (z. B. Liturgie, Pult)? Der Rest kommt auf die Totale – eingetragen als Standard je
+  Kategorie. Nochmal fragen: Reiter Kategorien → „Totale/Nah neu aufteilen …“.
+- **Nahaufnahme je Kategorie** (Reiter Kategorien, „🔍“ neben der Szene): Fenster mit dem Standbild
+  der Kamera, Zoom 1,2× bis 2×, gelben Rahmen an die richtige Stelle ziehen (Augen etwa auf der
+  gestrichelten Linie, Luft über dem Kopf) → „Übernehmen“. Das Plugin legt in OBS die Szene
+  „Nah <Kategorie>“ an: die Kamera zugeschnitten und auf die volle Größe gebracht, Liedtexte und
+  Einblendungen darüber unverändert. Die Kategorie zeigt dann auf diese Szene; „Nah aus“ stellt
+  zurück (die Szene bleibt in OBS). Ab etwa 2-facher Hochrechnung warnt das Dock (unscharf).
+  Das Bild im Fenster läuft live mit. Ist die Kamera-Szene weder live noch in der Vorschau, legt das
+  Plugin sie für die Dauer des Fensters in die Vorschau (nur im Studiomodus) und danach zurück.
+  **Aufräumen:** Wird eine vom Plugin angelegte Nah-Szene nirgends mehr gebraucht (keine Kategorie,
+  kein Punkt, kein gespeicherter Ablauf, nicht live/Vorschau), steht sie im Reiter Kategorien unter
+  „Nicht mehr benutzt“; „🧹 in OBS löschen“ (zweimal klicken) entfernt sie. Von Hand angelegte
+  Szenen fasst das Plugin nie an.
+- **Handy-Ansicht** (über die Handy-Bedienung, oder am PC `…/ablauf?handy=1`): nur Ablauf und Laden,
+  große Zurück/Weiter-Knöpfe unten, je Punkt ▶, Szene und „+ Bild/PP/V“. Was zur Vorbereitung gehört
+  (Kategorien, Mikros einrichten, Strophen aufnehmen/ändern, Punkte verschieben/löschen, Fragen,
+  Plan-Prüfung), gibt es nur am Rechner.
 - **Kameras tauschen** (Reiter Kategorien, unter den Kategorien): zwei Szenen wählen, „tauschen“ –
   sie werden überall getauscht (Standard je Kategorie, Stichwort-Szenen, Punkte des geladenen
   Ablaufs). Nochmal tauschen stellt es wieder her.

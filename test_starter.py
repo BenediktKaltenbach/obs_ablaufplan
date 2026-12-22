@@ -115,6 +115,48 @@ def main() -> int:
         pruefe(len(ohne) < len(items) and any(it.get("Caption") == "Predigt" for it in ohne),
                "ohne Überschriften: Punkte ohne Datei bleiben als Zeile")
 
+        print("3b) Kamera-Fragen (für die Kirche, nicht im Assistenten des Pfarrers)")
+        kf = lambda: [f for f in a.schnappschuss()["fragen"] if f.get("ort") == "kirche"]
+        pruefe(kf() == [], "ohne OBS-Szenen keine Kamera-Fragen (Starter)")
+        a.kameras = ["Anfang", "Kamera 1", "Kamera 2", "Schluss"]
+        f = kf()
+        pruefe([x["id"] for x in f] == ["kameramann"], "zuerst: steht jemand an der Kamera?")
+        a.befehl({"aktion": "ablauf_frage", "id": "kameramann", "wert": True, "nr": a.nr})
+        pruefe(a.kameras_auto is False and kf() == [], "ja: Automatik aus, keine weiteren Fragen")
+        a.befehl({"aktion": "ablauf_frage", "id": "kameramann", "zurueck": True, "nr": a.nr})
+        a.befehl({"aktion": "ablauf_frage", "id": "kameramann", "wert": False, "nr": a.nr})
+        f = kf()
+        pruefe(a.kameras_auto is True and f[0]["id"] == "totale"
+               and [o["wert"] for o in f[0]["optionen"]] == ["Kamera 1", "Kamera 2"], "nein: Automatik an, welche ist die Totale (ohne Anfang/Schluss)")
+        a.befehl({"aktion": "ablauf_frage", "id": "totale", "wert": "Kamera 1", "nr": a.nr})
+        f = kf()
+        pruefe(f[0]["id"] == "nah_kategorien" and f[0]["art"] == "mehrfach" and "Kamera 2" in f[0]["frage"],
+               "zwei Kameras: die andere ist die Nah-Kamera, Frage nach ihren Kategorien")
+        a.befehl({"aktion": "ablauf_frage", "id": "nah_kategorien", "wert": ["liturgie", "pult"], "nr": a.nr})
+        sk = a.standard_kameras
+        pruefe(sk["liturgie"] == sk["pult"] == "Kamera 2" and sk["predigt"] == sk["lied"] == "Kamera 1" and kf() == [],
+               "Liturgie/Pult auf die Nah-Kamera, der Rest auf die Totale")
+        a.befehl({"aktion": "ablauf_kameras_aufteilen", "nr": a.nr})
+        f = kf()
+        pruefe(f[0]["id"] == "totale", "„neu aufteilen“ fragt wieder")
+        a.befehl({"aktion": "ablauf_frage", "id": "totale", "wert": "Kamera 1", "nr": a.nr})
+        pruefe(sorted(kf()[0]["vorauswahl"]) == ["liturgie", "pult"], "Vorauswahl = bisherige Nah-Kategorien")
+        b = ab.Ablauf(ordner, tmp / "stand.json", {"anfang_szene": ""})
+        pruefe(b.kamera_aufteilung.get("totale") == "Kamera 1", "Aufteilung bleibt nach Neustart")
+
+        print("3c) Pop-up nur beim ersten Laden eines Ablaufs auf diesem Rechner")
+        pruefe(a.schnappschuss()["fragen_popup"], "erstes Laden: Pop-up")
+        a.befehl({"aktion": "ablauf_fragen_offen", "wert": False, "nr": a.nr})
+        a.befehl({"aktion": "ablauf_fragen_offen", "wert": True, "nr": a.nr})
+        pruefe(not a.schnappschuss()["fragen_popup"], "weggeklickt und über ❓ geöffnet: Kasten, kein Pop-up")
+        a.laden("Gottesdienst 2026-12-28.txt")
+        pruefe(not a.schnappschuss()["fragen_popup"], "nochmal geladen: kein Pop-up")
+        b.laden("Gottesdienst 2026-12-28.txt")
+        pruefe(not b.schnappschuss()["fragen_popup"], "auch nicht nach Neustart (gemerkt)")
+        (ordner / "Gottesdienst 2027-01-03.txt").write_text("Gottesdienst am 3.1.2027\nPredigt\nSegen\n", encoding="utf-8")
+        a.laden("Gottesdienst 2027-01-03.txt")
+        pruefe(a.schnappschuss()["fragen_popup"], "neuer Ablauf: wieder Pop-up")
+
         print("4) Starter: Ablauf-Ordner finden")
         g = ordner / "Regie-Plugin" / "Starter"
         g.mkdir(parents=True)

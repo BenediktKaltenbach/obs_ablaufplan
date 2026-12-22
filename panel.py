@@ -57,7 +57,7 @@ class Panel:
 
 
 COOKIE = "lf_handy"
-GESCHUETZT_JSON = ("/status", "/ablauf/status", "/ablauf/medien", "/ablauf/lieder")  # ohne Anmeldung: 401 statt Login-Seite
+GESCHUETZT_JSON = ("/status", "/ablauf/status", "/ablauf/medien", "/ablauf/lieder", "/ablauf/kamerabild")  # ohne Anmeldung: 401 statt Login-Seite
 
 
 def starte_panel(port: int, warten_s: float = 10, fern=None) -> Panel | None:
@@ -133,6 +133,14 @@ def starte_panel(port: int, warten_s: float = 10, fern=None) -> Panel | None:
                 q = parse_qs(urlsplit(self.path).query).get("q", [""])[0][:100]
                 liste = panel.ablauf.medien_auswahl(q) if panel.ablauf else {"eintraege": [], "gesamt": 0}
                 self._antwort(200, json.dumps(liste, ensure_ascii=False).encode())
+            elif pfad == "/ablauf/kamerabild":  # Standbild fuer "Nahaufnahme einstellen"
+                from urllib.parse import parse_qs, urlsplit
+                szene = parse_qs(urlsplit(self.path).query).get("szene", [""])[0][:200]
+                bild = panel.ablauf.kamerabild(szene) if panel.ablauf else None
+                if bild:
+                    self._antwort(200, bild, "image/jpeg")
+                else:
+                    self._antwort(404)
             elif pfad == "/ablauf/lieder":  # Liedsuche am Starter / im Assistenten
                 from urllib.parse import parse_qs, urlsplit
                 q = parse_qs(urlsplit(self.path).query).get("q", [""])[0][:100]

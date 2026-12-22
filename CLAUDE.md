@@ -176,6 +176,19 @@ Der Nutzer startet `einrichten.cmd`, oder du führst die Schritte selbst aus. De
       (`ablauf_frage` mit `zurueck`). Nutzer: die meisten Fragen (v. a. Lieder) beantwortet der Pfarrer
       dort Stück für Stück, ohne Dock drumherum; im Dock nur noch, was offen bleibt.
     - Kameras tauschen (Reiter Kategorien, `ablauf_szenen_tauschen`): zwei Szenen überall tauschen.
+    - Nahaufnahme je Kategorie (`nahaufnahme.py`, `test_nahaufnahme.py`): Dock-Fenster (🔍) mit Standbild
+      (`/ablauf/kamerabild`), Zoom und verschiebbarem Rahmen → Szene „Nah <Kategorie>“ (Kamera-Quelle mit
+      Crop + Bounds Stretch, übrige Elemente unverändert darüber). OBS nur im Hauptfaden
+      (`obs_auftrag`/`_auftraege_abarbeiten`). Nutzerwunsch 22.12.2026: Vorschläge/selbst wählen, keine
+      Bilderkennung, die selbst schaltet. Mit echtem OBS ungetestet (`KIRCHENRECHNER_TODO.md` 6g).
+      Aufräumen (`nah_unbenutzt`, `ablauf_nah_aufraeumen`): löscht nur Szenen aus `nah_szenen` (selbst
+      angelegt), die nirgends mehr stehen, auch nicht in gespeicherten Listen.
+    - Handy-Ansicht (`HANDY` in `ablauf.html`: Port 8766 oder `?handy=1`): Klasse `nur-pc` blendet
+      Vorbereitungs-Knöpfe aus; Reiter nur Ablauf/Laden; Weiter unten fest. Nutzerwunsch 22.12.2026.
+    - Fragen im Dock als Pop-up nur beim ersten Laden eines Ablaufs auf diesem Rechner (`schon_geladen`
+      im Stand) und vor dem Gottesdienst. Kamera-Fragen (`ort: "kirche"`, nicht im Assistenten):
+      Kameramann ja → Automatik aus; nein → Totale/Nah/Nah-Kategorien → `standard_kameras`
+      (`kamera_aufteilung`). Programmtexte duzen (Nutzer, 22.12.2026).
     - Starter für den Pfarrer (`starter.py`, `starter_bauen.py` → `dist\Starter.exe`, `test_starter.py`):
       eigene Ablauf-Instanz ohne OBS (Port 8770+), findet den Ablauf-Ordner über `Regie-Plugin` im
       eigenen Pfad, öffnet `/assistent?starter=1`. Am Ende Übersicht mit „＋“ (Liedsuche `/ablauf/lieder`,
