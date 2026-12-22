@@ -53,7 +53,20 @@ PAAR_NOETIG = 2          # so oft dieselbe Zuordnung gesehen -> gilt
 EQ_PARAMS = ("eq_on", *[f"{b}_{x}" for b in BAENDER for x in ("g", "f", "q")])
 ABFRAGE_ALLE_S = 20  # nur Sicherheitsnetz: Bewegungen am Pult kommen sofort. Mehr waere zu viel MIDI
 #                     (alle Kanaele x alle Werte ~ 1-2 s Leitung; das Pult soll fuer Mikro-Schalten frei bleiben)
-BEKANNT = {"fader": "43103e7f011c00", "on": "43103e7f011a00"}  # kryops/01v96-remote; Versatz 0 - AM PULT PRUEFEN
+# Feste Adressen: Parameter -> (Kopf, Versatz), Wert = Rohwert + Versatz. Am 01V96 der Kirche abgefragt und
+# geprueft (22.12.2026): Werks-EQ liefert Rohwerte F 36/72/96/112 = 125 Hz/1/4/10 kHz (Index 31/67/91/107),
+# Q 23 = 0,7, 41 = Low-Shelf, 42 = High-Shelf, Gain/ATT in 0,1 dB. Niemand muss dafuer etwas drehen oder suchen.
+_EQ_KOPF = "43103e7f0120"
+BEKANNT = {"fader": ("43103e7f011c00", 0), "on": ("43103e7f011a00", 0), "pan": ("43103e7f011b00", 63), "att": ("43103e7f011d00", 0),
+           "eq_on": (_EQ_KOPF + "0f", 0),
+           **{f"{b}_{x}": (_EQ_KOPF + nr, v) for b, nummern in
+              {"low": ("01", "02", "03"), "lomid": ("05", "06", "07"), "himid": ("08", "09", "0a"), "high": ("0b", "0c", "0d")}.items()
+              for x, nr, v in zip(("q", "f", "g"), nummern, (0, -5, 0))}}
+# Diese Werte laufen nur ueber Parameter Change: Ihre Control Changes sind am Pult anders skaliert (die CC-Tabelle
+# streckt den ganzen Bereich auf 0-127 bzw. 14 bit), daher kamen falsche EQ-Werte an. Ein CC loest nur Nachfragen aus.
+NUR_PC = {"pan", "att", *(f"{b}_{x}" for b in BAENDER for x in "gfq"), "eq_on"}
+Q_ERLAUBT = {"low": [*range(41), 41, 44], "lomid": [*range(41)], "himid": [*range(41)], "high": [*range(41), 42, 43]}  # 41/42 Shelf, 44 HPF, 43 LPF
+NACHFRAGE_S = 0.25
 SUCH_ELEMENTE = range(0x00, 0x80)   # Parameter Request ueber alle Elemente ...
 SUCH_PARAMETER = range(0x00, 0x10)  # ... und Parameter-Bytes eines Kanals (2048 Anfragen, ~5 s, nur einmal)
 SUCH_ZIELE = {"pan": (20, 100), "att": (-60, -120), "eq_on": (1, 0),
@@ -64,6 +77,7 @@ SUCH_ANTWORT_S = 0.4   # so lange auf Antworten warten (Tabelle: 1 s)
 SUCH_STELLEN_S = 0.15  # nach dem Verstellen kurz warten
 SUCH_ZURUECK_VERSUCHE = 4
 SELBST_SUCHEN = True   # Tests schalten das ab
+ABFRAGE_WARTE_S = 1.0  # so lange auf die letzten Antworten warten
 SZENE_WARTE_S = 1.0  # nach Szenenaufruf am Pult so bald neu abfragen      # Ton-Teil offen: hoechstens so oft alles abfragen
 
 
@@ -127,9 +141,12 @@ class Mischer:
         self.suche = ""            # "" | "laeuft" | Ergebnis-Text
         self._gesucht = False      # einmal je Start von selbst
         self._laden()
-        for param, kopf in BEKANNT.items():
-            if param not in self.vorlagen:
-                self.vorlagen[param] = {"kopf": kopf, "versatz": 0}
+        for param, (kopf, versatz) in BEKANNT.items():  # geht vor frueher Gelerntem (dessen Versatz war falsch)
+            self.vorlagen[param] = {"kopf": kopf, "versatz": versatz}
+        self._nachfragen_laeuft: set[tuple[int, str]] = set()
+        self._offen: set[tuple[str, int]] | None = None  # laufende Abfrage: noch ohne Antwort
+        self._abgleich_lock = threading.Lock()
+        self.abfrage: dict | None = None  # Ergebnis der letzten Abfrage (fuers Menue)
         self._kopf_param = {v["kopf"]: k for k, v in self.vorlagen.items()}
         self._angemeldet = None
 
@@ -172,13 +189,38 @@ class Mischer:
             _, ch, cc = schluessel.split(":")
             ziel = self._rueck.get((int(ch), int(cc)))
             if ziel:
-                self._setze_roh(ziel[0], ziel[1], wert)
+                teil = next((p for p, hl in PAARE.items() if ziel[1] in hl), ziel[1])
+                if self._nur_pc(teil):
+                    self._nachfragen(ziel[0], teil)
+                else:
+                    self._setze_roh(ziel[0], ziel[1], wert)
         elif schluessel.startswith("sx:"):
             self._sysex_meldung(schluessel[3:], wert)
         elif schluessel.startswith("pc:"):
             # Szene am Pult aufgerufen: alle Werte springen, ohne einzelne Meldungen -> gleich neu abfragen
             # (kurz warten, bis das Pult die Szene geladen hat)
             self._abgefragt = time.monotonic() - ABFRAGE_ALLE_S + SZENE_WARTE_S
+
+    @staticmethod
+    def _nur_pc(param: str) -> bool:
+        return param in NUR_PC and param in BEKANNT
+
+    def _nachfragen(self, kanal: int, param: str) -> None:
+        """Den echten Wert gleich beim Pult erfragen (kurz gesammelt, damit Drehen nicht flutet)."""
+        with self.lock:
+            if (kanal, param) in self._nachfragen_laeuft:
+                return
+            self._nachfragen_laeuft.add((kanal, param))
+
+        def los() -> None:
+            with self.lock:
+                self._nachfragen_laeuft.discard((kanal, param))
+            p = self.pult
+            if p is not None and getattr(p, "aus", None):
+                self._anfrage(self.vorlagen[param]["kopf"], kanal - 1)
+        t = threading.Timer(NACHFRAGE_S, los)
+        t.daemon = True
+        t.start()
 
     def _setze_roh(self, kanal: int, teil: str, wert: int) -> None:
         with self.lock:
@@ -210,7 +252,20 @@ class Mischer:
             return False
         lo, hi = GRENZEN[param]
         wert = max(lo, min(hi, int(wert)))
-        if param in PAARE:
+        if self._nur_pc(param):
+            if param.endswith("_q"):  # nur Stufen, die es am Pult gibt
+                wert = min(Q_ERLAUBT[param[:-2]], key=lambda q: abs(q - wert))
+            elif param.endswith("_f"):
+                wert = min(119, wert)
+            elif param == "att":
+                wert = max(-960, min(120, wert))
+            elif param == "pan":
+                wert = min(126, wert)
+            p, v = self.pult, self.vorlagen[param]
+            ok = p is not None and bool(getattr(p, "aus", None)) and self._aendern(v["kopf"], kanal - 1, wert - v["versatz"])
+            if ok:
+                self._nachfragen(kanal, param)  # zeigen, was das Pult wirklich genommen hat
+        elif param in PAARE:
             h, l = _wert_zu_14(param, wert)
             ok = self._senden_cc(*adr[PAARE[param][0]], h) and self._senden_cc(*adr[PAARE[param][1]], l)
             if ok:
@@ -277,6 +332,10 @@ class Mischer:
         if len(b) < 5:
             return
         nk = _norm(b[:-1].hex())
+        if self._offen is not None:
+            with self.lock:
+                if self._offen is not None:
+                    self._offen.discard((nk, b[-1]))
         if self._fang is not None:
             with self.lock:
                 if self._fang is not None:
@@ -389,16 +448,28 @@ class Mischer:
         p = self.pult
         if p is None or not getattr(p, "aus", None):
             return 0
-        with self.lock:
-            koepfe = [v["kopf"] for v in self.vorlagen.values()] + [r["kopf"] for r in self.raum]
-            self._abgefragt = time.monotonic()
-        n = 0
-        for k in kanaele:
-            for h in koepfe:
-                kopf = bytearray(bytes.fromhex(h) + bytes([k - 1]))
-                kopf[1] = 0x30 | (kopf[1] & 0x0F)
-                n += bool(p._sysex(b"\xF0" + bytes(kopf) + b"\xF7"))
-                time.sleep(0.002)  # USB-MIDI nicht ueberfahren
+        kanaele = list(dict.fromkeys(kanaele))  # zwei Namen fuer denselben Kanal: nur einmal fragen
+        with self._abgleich_lock:
+            with self.lock:
+                koepfe = [v["kopf"] for v in self.vorlagen.values()] + [r["kopf"] for r in self.raum]
+                self._abgefragt = time.monotonic()
+                self._offen = {(_norm(h), k - 1) for k in kanaele for h in koepfe}
+                gesamt = len(self._offen)
+            n = 0
+            for k in kanaele:
+                for h in koepfe:
+                    kopf = bytearray(bytes.fromhex(h) + bytes([k - 1]))
+                    kopf[1] = 0x30 | (kopf[1] & 0x0F)
+                    n += bool(p._sysex(b"\xF0" + bytes(kopf) + b"\xF7"))
+                    time.sleep(0.002)  # USB-MIDI nicht ueberfahren
+            bis = time.monotonic() + ABFRAGE_WARTE_S
+            while self._offen and time.monotonic() < bis:
+                time.sleep(0.02)
+            with self.lock:
+                offen, self._offen = self._offen or set(), None
+                self.abfrage = {"zeit": time.strftime("%H:%M:%S"), "kanaele": len(kanaele), "gefragt": gesamt,
+                                "antworten": gesamt - len(offen), "ohne": sorted({kb + 1 for _, kb in offen})}
+                self.version += 1
         return n
 
     def _suchen_dann_abfragen(self) -> None:
@@ -743,6 +814,7 @@ class Mischer:
                     "ansichten": self.ansichten, "eq_vorlagen": self.eq_vorlagen,
                     "raum_gelernt": len(self.raum), "abfragbar": sorted(self.vorlagen), "lernen": max(0, round(self.lernen_bis - time.monotonic())),
                     "lernen_erkannt": self._lern_stand()[0] if self.lernen_bis else 0, "lern_ergebnis": self.lern_ergebnis,
-                    "fehlt": self.fehlende_adressen(), "suche": self.suche,
+                    "fehlt": self.fehlende_adressen(), "suche": self.suche, "abfrage": self.abfrage,
+                    "abfrage_laeuft": self._offen is not None,
                     "version": self.version,
                     "meldung": self.meldung if self.meldung and time.time() - self.meldung["zeit"] < 8 else None}

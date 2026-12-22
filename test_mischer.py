@@ -1,6 +1,7 @@
 """Test Ton- und SongBeamer-Teil der Handy-App (pult_tabelle.py, mischer.py, sbteil.py) ohne Pult."""
 from __future__ import annotations
 
+import json
 import sys
 import tempfile
 import time
@@ -43,6 +44,9 @@ class Pult:
 
 
 mischer.ABFRAGE_ALLE_S = 1e9  # keine Abfrage im Hintergrund waehrend der Zaehlungen
+VOLL = dict(mischer.BEKANNT)  # Lernen/Suchen (Abschnitte 2-4c) nur mit Fader und ON pruefen, die festen EQ-Adressen in 4d
+mischer.BEKANNT = {p: VOLL[p] for p in ("fader", "on")}
+mischer.ABFRAGE_WARTE_S = 0.05
 mischer.SELBST_SUCHEN = False  # Adresssuche eigener Abschnitt (4c)
 print("1. CC-Tabelle (Handbuch S. 157-172, Kirche 20.12.2026)")
 pruefe(adressen(3)["fader_h"] == (1, 3) and adressen(3)["fader_l"] == (1, 35), "Fader Kanal 3 = CC 3/35 auf MIDI-Kanal 1")
@@ -322,6 +326,61 @@ sim6 = WirdGebraucht(); vor = {x: w for x, w in sim6.tab.items() if x[0] != 0x1A
 m9 = mischer.Mischer(_mk(sim6), tmp / "m9.json"); m9._anmelden(); m9.adressen_suchen()
 pruefe(len(sim6.kurz) == 1 and "nicht mehr sicher aus" in m9.suche and {x: w for x, w in sim6.tab.items() if x[0] != 0x1A} == vor,
        f"Kanal wird eingeschaltet: sofort Schluss, alles zurueck ({len(sim6.kurz)})")
+
+print("4d. Feste EQ-Adressen (Rohwerte vom Pult der Kirche, 22.12.2026)")
+mischer.BEKANNT, mischer.NACHFRAGE_S = VOLL, 0.03
+
+
+class KirchenPult(Pult):
+    """Werks-EQ wie Kanal 7-16 am echten Pult; Kanal 17 wie abgefragt (Element 20h, Parameter 01-0F)."""
+    def __init__(self):
+        super().__init__()
+        werk = [41, 36, 0, 1, 23, 72, 0, 23, 96, 0, 42, 112, 0, 1, 1]
+        k17 = [44, 32, 0, 1, 0, 39, -18, 7, 96, 23, 7, 106, -17, 1, 1]
+        self.tab = {(0x20, i + 1, kb): w for kb in range(32) for i, w in enumerate(k17 if kb == 16 else werk)}
+        for kb in range(32):
+            self.tab.update({(0x1A, 0, kb): 0, (0x1C, 0, kb): 823, (0x1B, 0, kb): 0, (0x1D, 0, kb): -150 if kb == 16 else 0})
+        self.stumm = False
+
+    def _sysex(self, d):
+        self.lang.append(d)
+        x = (d[6], d[7], d[8])
+        if self.stumm or x not in self.tab:
+            return True
+        if d[2] & 0xF0 == 0x30:
+            self.melden("sx:" + bytes([0x43, 0x10, 0x3E, 0x0D, 0x01, *x]).hex(), self.tab[x] & ((1 << 28) - 1))
+        else:
+            w = (d[9] << 21) | (d[10] << 14) | (d[11] << 7) | d[12]
+            self.tab[x] = w - (1 << 28) if w >= 1 << 27 else w
+        return True
+
+
+kp = KirchenPult()
+(tmp / "alt.json").write_text(json.dumps({"vorlagen": {"low_g": {"kopf": "43103e7f012003", "versatz": 240}}}), encoding="utf-8")
+m10 = mischer.Mischer(_mk(kp, [{"name": "Pult", "kanal": "17"}, {"name": "K7", "kanal": "7"}, {"name": "K7b", "kanal": "7"}]), tmp / "alt.json")
+m10._anmelden()
+pruefe(m10.fehlende_adressen() == [], "nichts zu suchen, nichts zu drehen")
+m10.abgleich(m10._alle_kanaele())
+w17, w7 = (m10.schnappschuss()["kanaele"][i]["werte"] for i in (0, 1))
+pruefe([w7[f"{b}_f"] for b in ("low", "lomid", "himid", "high")] == [31, 67, 91, 107], "Werks-EQ: 125 Hz, 1k, 4k, 10k")
+pruefe([round(21.2 * 2 ** (i / 12)) for i in (31, 67, 91, 107)] == [127, 1016, 4066, 10245], "Index passt zur Frequenz (auf die Stufe genau)")
+pruefe([w7[f"{b}_g"] for b in ("low", "lomid", "himid", "high")] == [0] * 4 and w7["att"] == 0 and w7["pan"] == 63, "Werks-EQ: 0 dB (alter falscher Versatz zaehlt nicht)")
+pruefe([w7[f"{b}_q"] for b in ("low", "lomid", "himid", "high")] == [41, 23, 23, 42], "Q: Shelf, 0,7, 0,7, Shelf")
+pruefe(w17["low_q"] == 44 and w17["lomid_g"] == -18 and w17["high_g"] == -17 and w17["att"] == -150, "Kanal 17: HPF, -1,8 dB, -1,7 dB, ATT -15 dB")
+st = m10.schnappschuss()["abfrage"]
+pruefe(st["gefragt"] == 34 and st["antworten"] == 34 and st["kanaele"] == 2 and not st["ohne"], f"Ergebnis der Abfrage ({st})")
+kp.kurz.clear()
+m10.setzen(7, "low_g", -35); m10.setzen(7, "high_f", 100); m10.setzen(7, "low_q", 43); m10.setzen(7, "att", -60); m10.setzen(7, "eq_on", 0)
+pruefe([kp.tab[(0x20, q, 6)] for q in (3, 0x0C, 1, 0x0F)] == [-35, 105, 44, 0] and kp.tab[(0x1D, 0, 6)] == -60 and not kp.kurz,
+       "Setzen: genaue Rohwerte per Parameter Change, kein Control Change")
+kp.tab[(0x20, 3, 6)] = 25  # am Pult gedreht: der CC-Wert ist anders skaliert, zaehlt nur als Anlass
+kp.melden("cc:3:7", 72); kp.melden("cc:3:39", 5)
+time.sleep(0.15)
+pruefe(m10.schnappschuss()["kanaele"][1]["werte"]["low_g"] == 25, "am Pult gedreht: echter Wert wird nachgefragt")
+kp.stumm = True
+m10.abgleich([7])
+st = m10.schnappschuss()["abfrage"]
+pruefe(st["antworten"] == 0 and st["ohne"] == [7], "Pult antwortet nicht: steht im Ergebnis")
 
 print("5. SongBeamer-Teil")
 songs = tmp / "Songs"

@@ -276,10 +276,9 @@ input[type=text], input[type=number] { font: inherit; background: #151a22; color
         </div>
         <div class="gruppe">
           <h4>Stand abfragen</h4>
-          <div class="klein">Das Plugin fragt alle Kanäle beim Öffnen und alle 20 s ab. Fader und ON kennt es von Anfang an.
-            Die übrigen Adressen (EQ, Pan) sucht es einmal selbst: Auf einem freien Kanal, der aus ist, verstellt es kurz
-            jeden Wert und stellt ihn sofort zurück (nicht zu hören). Danach gilt das für alle Kanäle und bleibt gespeichert.
-            <span id="abfrage-info"></span></div>
+          <div class="klein">Fader, ON, Pan und EQ aller Kanäle holt das Plugin von selbst vom Pult: beim Öffnen und alle 20 s.
+            Du musst am Pult nichts drehen.</div>
+          <div class="hinweis" id="abfrage-info" style="border-radius:8px;margin:8px 0"></div>
           <div class="zeile"><button id="abgleich">Jetzt abfragen</button>
             <button id="adressen-suchen">Adressen suchen</button></div>
         </div>
@@ -455,7 +454,7 @@ function hzText(i) { if (i == null) return "?"; const f = hz(i); return f >= 100
 function qText(i, band) {
   if (i == null) return "?";
   if (i <= 40) return "" + Q_WERTE[i];
-  return band === "low" ? "Shelf/HPF" : band === "high" ? "Shelf/LPF" : "" + i;
+  return { 41: "Shelf", 42: "Shelf", 43: "LPF", 44: "HPF" }[i] || "?";
 }
 const PARAM = {  // Anzeige, Schritt fein/grob, Grenzen
   fader: { name: "Fader", text: (v) => "≈ " + dbText(faderDb(v)), fein: 1, grob: 8, min: 0, max: 1023 },
@@ -463,7 +462,7 @@ const PARAM = {  // Anzeige, Schritt fein/grob, Grenzen
   att: { name: "ATT", text: (v) => v == null ? "?" : "≈ " + (v / 10).toFixed(1) + " dB", fein: 1, grob: 5, min: -960, max: 120 },
 };
 for (const [b, n] of BAENDER) {
-  PARAM[b + "_q"] = { name: n + " Q", text: (v) => qText(v, b), fein: 1, grob: 2, min: 0, max: 42 };
+  PARAM[b + "_q"] = { name: n + " Q", text: (v) => qText(v, b), fein: 1, grob: 2, min: 0, max: 40, extra: { low: [41, 44], high: [42, 43] }[b] };
   PARAM[b + "_f"] = { name: n + " F", text: (v) => v == null ? "?" : "≈ " + hzText(v) + "Hz", fein: 1, grob: 3, min: 0, max: 119 };
   PARAM[b + "_g"] = { name: n + " G", text: (v) => v == null ? "?" : "≈ " + (v > 0 ? "+" : "") + (v / 10).toFixed(1) + " dB", fein: 1, grob: 5, min: -180, max: 180 };
 }
@@ -646,8 +645,12 @@ function jogZeichnen() {
 function schritt(n) {
   const k = gewaehlt(); if (!k || !auswahl) return;
   const p = PARAM[auswahl.param], v = wert(k, auswahl.param);
-  if (v == null) { toast("Stand unbekannt – den Regler am Pult einmal kurz bewegen, dann kennt ihn die App."); return; }
-  const neu = Math.max(p.min, Math.min(p.max, v + n * (grob ? p.grob : p.fein)));
+  if (v == null) { toast("Stand unbekannt – ☰ → Jetzt abfragen."); return; }
+  let neu;
+  if (p.extra) {  // Q: nach der schmalsten Glocke kommen Shelf und Filter (nicht jede Nummer gibt es am Pult)
+    const stufen = [...Array(p.max + 1).keys(), ...p.extra], i = Math.max(0, stufen.indexOf(v));
+    neu = stufen[Math.max(0, Math.min(stufen.length - 1, i + n * (grob ? p.grob : p.fein)))];
+  } else neu = Math.max(p.min, Math.min(p.max, v + n * (grob ? p.grob : p.fein)));
   if (neu !== v) setze(k, auswahl.param, neu);
 }
 $("jog-hoch").onclick = () => schritt(1);
@@ -755,7 +758,7 @@ function detailZeichnen() {
   $("raum-an").classList.toggle("an", k.raum === true);
   $("raum-aus").classList.toggle("an", k.raum === false);
   $("raum-info").textContent = !ton.raum_gelernt ? "Noch nicht gelernt: ☰ → Raum-Busse lernen." :
-    k.raum == null ? "Stand unbekannt (☰ → Raum-Stand abfragen)." : "";
+    k.raum == null ? "Stand unbekannt (☰ → Jetzt abfragen)." : "";
   $("raum-an").onclick = () => raumSetzen(k, true);
   $("raum-aus").onclick = () => raumSetzen(k, false);
   kurve(k);
@@ -774,12 +777,23 @@ function kurve(k) {
   g.strokeStyle = "#2a3240"; g.lineWidth = 1; g.font = "16px system-ui"; g.fillStyle = "#5d6878";
   for (const f of [100, 1000, 10000]) { g.beginPath(); g.moveTo(fx(f), 0); g.lineTo(fx(f), H); g.stroke(); g.fillText(f >= 1000 ? f / 1000 + "k" : f, fx(f) + 3, H - 4); }
   for (const db of [-12, 0, 12]) { g.beginPath(); g.moveTo(0, gy(db)); g.lineTo(W, gy(db)); g.stroke(); }
-  // Glockenfilter je Band (RBJ), nur fuer bekannte Werte; Q-Index > 40 (Shelf/Filter) nicht gezeichnet
+  // Filter je Band (RBJ): Glocke, Shelf (41/42), HPF (44), LPF (43); nur fuer bekannte Werte
   const fs = 48000, filter = [];
   for (const [b] of BAENDER) {
     const G = wert(k, b + "_g"), F = wert(k, b + "_f"), Qi = wert(k, b + "_q");
-    if (G == null || F == null || Qi == null || Qi > 40) continue;
-    const A = Math.pow(10, G / 10 / 40), w0 = 2 * Math.PI * hz(F) / fs, al = Math.sin(w0) / (2 * Q_WERTE[Qi]);
+    if (G == null || F == null || Qi == null) continue;
+    const A = Math.pow(10, G / 10 / 40), w0 = 2 * Math.PI * hz(F) / fs, al = Math.sin(w0) / (2 * (Q_WERTE[Qi] || Math.SQRT1_2));
+    if (Qi > 40) {
+      const c = Math.cos(w0), n = (...x) => { const a = x[3]; filter.push([x[0] / a, x[1] / a, x[2] / a, x[4] / a, x[5] / a]); };
+      if (Qi === 44) n((1 + c) / 2, -(1 + c), (1 + c) / 2, 1 + al, -2 * c, 1 - al);
+      else if (Qi === 43) n((1 - c) / 2, 1 - c, (1 - c) / 2, 1 + al, -2 * c, 1 - al);
+      else {
+        const s = Qi === 41 ? 1 : -1, w = 2 * Math.sqrt(A) * al;  // Low- bzw. High-Shelf
+        n(A * ((A + 1) - s * (A - 1) * c + w), s * 2 * A * ((A - 1) - s * (A + 1) * c), A * ((A + 1) - s * (A - 1) * c - w),
+          (A + 1) + s * (A - 1) * c + w, -s * 2 * ((A - 1) + s * (A + 1) * c), (A + 1) + s * (A - 1) * c - w);
+      }
+      continue;
+    }
     const a0 = 1 + al / A;
     filter.push([(1 + al * A) / a0, -2 * Math.cos(w0) / a0, (1 - al * A) / a0, -2 * Math.cos(w0) / a0, (1 - al / A) / a0]);
   }
@@ -796,7 +810,7 @@ function kurve(k) {
     x === 0 ? g.moveTo(x, gy(db)) : g.lineTo(x, gy(db));
   }
   g.stroke();
-  if (!filter.length) { g.fillStyle = "#8c97a8"; g.fillText("EQ-Stand noch unbekannt – am Pult kurz am EQ drehen", 12, 24); }
+  if (!filter.length) { g.fillStyle = "#8c97a8"; g.fillText("EQ-Stand noch unbekannt – ☰ → Jetzt abfragen", 12, 24); }
 }
 
 // Menue: Auswahl, Reihenfolge, neuer Kanal, Breite, Raum lernen
@@ -840,8 +854,11 @@ function menueZeichnen() {
   $("raum-vergessen").style.display = ton.raum_gelernt && !ton.lernen ? "" : "none";
   const ab = ton.abfragbar || [];
   const fehlt = ton.fehlt || [];
-  $("abfrage-info").textContent = ton.suche === "laeuft" ? "Suche läuft (bis zu 30 s) …"
-    : (fehlt.length ? `Noch unbekannt: ${fehlt.length} Werte.` : "Alle Adressen bekannt.") + (ton.suche ? " " + ton.suche : "");
+  const af = ton.abfrage, ai = $("abfrage-info");
+  ai.textContent = ton.suche === "laeuft" ? "Suche läuft (bis zu 30 s) …" : ton.abfrage_laeuft ? "Frage das Pult ab …"
+    : !af ? "Noch nicht abgefragt." : !af.antworten ? `⚠ ${af.zeit}: Das Pult hat nicht geantwortet. Am Pult prüfen: MIDI → SETUP, Parameter Change Rx und Tx an?`
+    : (af.ohne.length ? "⚠ " : "✓ ") + `${af.zeit}: ${af.antworten} von ${af.gefragt} Werten von ${af.kanaele} Kanälen erhalten.` + (af.ohne.length ? ` Unvollständig: Kanal ${af.ohne.join(", ")}.` : "");
+  ai.className = "hinweis" + (af && !af.antworten && !ton.abfrage_laeuft ? " rot" : "");
   $("adressen-suchen").hidden = !fehlt.length;
   $("adressen-suchen").disabled = ton.suche === "laeuft";
   const ol = $("obs-liste"), gewaehlteObs = ton.kanaele.filter(istObs).map((k) => k.name);
@@ -897,7 +914,7 @@ $("raum-vergessen").onclick = async () => {
   if (await frage("Gelernte Raum-Busse vergessen?", [{ text: "Vergessen", wert: true }])) befehl({ aktion: "ton_raum_vergessen" });
 };
 $("adressen-suchen").onclick = () => { befehl({ aktion: "ton_adressen_suchen" }); toast("Suche gestartet – dauert bis zu 30 s."); };
-$("abgleich").onclick = () => { befehl({ aktion: "ton_abgleich" }); toast("Abgefragt – Antworten kommen gleich."); };
+$("abgleich").onclick = async () => { await befehl({ aktion: "ton_abgleich" }); tonHolen(); };
 
 // ======================= Abhoeren (Stream-Ton live) =======================
 // Roh-PCM (16 bit) per fetch-Strom, abgespielt mit kleinem Puffer (~150 ms). Geht auch ohne HTTPS.
