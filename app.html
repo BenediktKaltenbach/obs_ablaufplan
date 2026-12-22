@@ -840,7 +840,7 @@ function menueZeichnen() {
   $("raum-vergessen").style.display = ton.raum_gelernt && !ton.lernen ? "" : "none";
   const ab = ton.abfragbar || [];
   const fehlt = ton.fehlt || [];
-  $("abfrage-info").textContent = ton.suche === "laeuft" ? "Suche läuft (ca. 10 s) …"
+  $("abfrage-info").textContent = ton.suche === "laeuft" ? "Suche läuft (bis zu 30 s) …"
     : (fehlt.length ? `Noch unbekannt: ${fehlt.length} Werte.` : "Alle Adressen bekannt.") + (ton.suche ? " " + ton.suche : "");
   $("adressen-suchen").hidden = !fehlt.length;
   $("adressen-suchen").disabled = ton.suche === "laeuft";
@@ -896,7 +896,7 @@ $("raum-lernen").onclick = async () => { await befehl({ aktion: "ton_raum_lernen
 $("raum-vergessen").onclick = async () => {
   if (await frage("Gelernte Raum-Busse vergessen?", [{ text: "Vergessen", wert: true }])) befehl({ aktion: "ton_raum_vergessen" });
 };
-$("adressen-suchen").onclick = () => { befehl({ aktion: "ton_adressen_suchen" }); toast("Suche gestartet – dauert ca. 10 s."); };
+$("adressen-suchen").onclick = () => { befehl({ aktion: "ton_adressen_suchen" }); toast("Suche gestartet – dauert bis zu 30 s."); };
 $("abgleich").onclick = () => { befehl({ aktion: "ton_abgleich" }); toast("Abgefragt – Antworten kommen gleich."); };
 
 // ======================= Abhoeren (Stream-Ton live) =======================

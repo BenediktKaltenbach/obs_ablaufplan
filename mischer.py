@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import threading
 import time
 from pathlib import Path
@@ -61,6 +62,7 @@ SUCH_ZIELE = {"pan": (20, 100), "att": (-60, -120), "eq_on": (1, 0),
 SUCH_PAUSE_S = 0.002
 SUCH_ANTWORT_S = 0.4   # so lange auf Antworten warten (Tabelle: 1 s)
 SUCH_STELLEN_S = 0.15  # nach dem Verstellen kurz warten
+SUCH_ZURUECK_VERSUCHE = 4
 SELBST_SUCHEN = True   # Tests schalten das ab
 SZENE_WARTE_S = 1.0  # nach Szenenaufruf am Pult so bald neu abfragen      # Ton-Teil offen: hoechstens so oft alles abfragen
 
@@ -406,6 +408,20 @@ class Mischer:
     def _alle_kanaele(self) -> list[int]:
         return [k for k in (self._nr(x) for x in self._kanal_liste()) if k]
 
+    def _belegte_kanaele(self) -> set[int]:
+        """Alle benutzten Pult-Kanaele fuer die Adresssuche: auch Bereiche ("27-29", "25/26") und
+        Kanaele, die nur ueber eine gelernte Taste/einen gelernten Fader bekannt sind."""
+        belegt, cc = set(), rueckwaerts()
+        for k in self._kanal_liste():
+            for a, b in re.findall(r"(\d+)(?:\s*(?:-|–|bis)\s*(\d+))?", str(k.get("kanal", ""))):
+                von, bis = sorted((int(a), int(b or a)))
+                belegt.update(range(max(1, von), min(32, bis) + 1))
+            for s in ("midi", "fader"):
+                m = re.fullmatch(r"cc:(\d+):(\d+)", str(k.get(s) or ""))
+                if m and (int(m[1]), int(m[2])) in cc:
+                    belegt.add(cc[(int(m[1]), int(m[2]))][0])
+        return belegt
+
     # --- Adressen einmal selbst suchen (siehe Kopf der Datei) ---------------------------------
     def _anfrage(self, kopf: str, kanal_byte: int) -> bool:
         p = self.pult
@@ -429,6 +445,20 @@ class Mischer:
             f, self._fang = self._fang or {}, None
         return f
 
+    def _zurueckstellen(self, original: dict[str, int], kb: int) -> list[str]:
+        """Probe-Kanal ganz neu abfragen und jede Abweichung auf den alten Wert stellen, bis alles stimmt.
+        Rueckgabe: Adressen, die danach noch abweichen oder nicht antworten (leer = alles wie vorher)."""
+        rest = list(original)
+        for versuch in range(SUCH_ZURUECK_VERSUCHE):
+            f = self._fangen([(kopf, kb) for kopf in rest], warten_s=SUCH_ANTWORT_S * (versuch + 1))
+            rest = [kopf for kopf in rest if f.get((kopf, kb)) != original[kopf]]
+            if not rest:
+                break
+            for kopf in rest:
+                if (kopf, kb) in f:
+                    self._aendern(kopf, kb, original[kopf])
+        return rest
+
     def fehlende_adressen(self) -> list[str]:
         return [p for p in SUCH_ZIELE if p not in self.vorlagen]
 
@@ -440,8 +470,13 @@ class Mischer:
             return
         self.suche = "laeuft"
         self.version += 1
+        original: dict[str, int] = {}  # Stand des Probe-Kanals vor dem ersten Verstellen
+        verstellt = False
+        unklar: list[str] = []         # verstellt, aber keine Aenderung gesehen: alter Wert unbekannt
+        k = kb = 0
+        text = ""
         try:
-            belegt = set(self._alle_kanaele())
+            belegt = self._belegte_kanaele()
             frei = [k for k in range(1, 33) if k not in belegt]
             on, fader = self.vorlagen["on"]["kopf"], self.vorlagen["fader"]["kopf"]
             # nur ON aus zaehlt: ein heruntergezogener Fader waere ueber Pre-Fader-Aux (Monitore) noch zu hoeren
@@ -459,14 +494,30 @@ class Mischer:
                                  for e in SUCH_ELEMENTE for q in SUCH_PARAMETER], warten_s=SUCH_ANTWORT_S * 2.5)
             tabelle = {kopf: w for (kopf, b), w in alle.items() if b == kb and kopf not in self._kopf_param}
             log.info("Mischer: Adresssuche auf Kanal %d, %d Adressen", k, len(tabelle))
+            if not tabelle:
+                self.suche = "Das Pult nennt keine weiteren Adressen – nichts verstellt."
+                return
+            original = dict(tabelle)
             gefunden = []
+            abbruch = ""
             for param in self.fehlende_adressen():
-                for ziel in SUCH_ZIELE[param]:
+                if self._fangen([(on, kb)]).get((on, kb)) != 0:  # jemand braucht den Kanal (oder Pult weg)
+                    abbruch = f" Abgebrochen: Kanal {k} ist nicht mehr sicher aus."
+                    break
+                gesehen = False
+                for nr, ziel in enumerate(SUCH_ZIELE[param]):
                     if not self.setzen(k, param, ziel):
                         break
+                    verstellt = True
                     time.sleep(SUCH_STELLEN_S)
-                    neu = self._fangen([(kopf, kb) for kopf in tabelle])
-                    anders = {kopf: w for (kopf, b), w in neu.items() if b == kb and kopf in tabelle and w != tabelle[kopf]}
+                    for warten in (1, 3):  # nichts gesehen: einmal laenger warten, bevor der zweite Wert kommt
+                        neu = self._fangen([(kopf, kb) for kopf in tabelle], warten_s=SUCH_ANTWORT_S * warten)
+                        anders = {kopf: w for (kopf, b), w in neu.items() if b == kb and kopf in tabelle and w != tabelle[kopf]}
+                        if anders:
+                            break
+                    if nr and len(anders) == 1:  # koennte die spaete Antwort auf den ersten Wert sein: nachfragen
+                        kopf = next(iter(anders))
+                        anders[kopf] = self._fangen([(kopf, kb)], warten_s=SUCH_ANTWORT_S * 3).get((kopf, kb), anders[kopf])
                     for kopf in anders:  # alten Wert sofort zurueck
                         self._aendern(kopf, kb, tabelle[kopf])
                     if len(anders) == 1:
@@ -479,17 +530,38 @@ class Mischer:
                         gefunden.append(param)
                         log.info("Mischer: Adresse fuer %s gefunden (%s)", param, kopf)
                     if anders:
+                        gesehen = True
                         break  # gefunden oder mehrdeutig: naechster Parameter
+                if not gesehen:
+                    # Antwort zu spaet oder Wert ausserhalb der Tabelle: erst aufraeumen, dann nicht weiter
+                    # verstellen (sonst landet die Aenderung beim naechsten Parameter)
+                    unklar.append(param)
+                    abbruch = f" Abgebrochen bei {param}: Das Pult zeigt die Änderung nicht."
+                    break
             if gefunden:
                 self._speichern()
             rest = self.fehlende_adressen()
-            self.suche = (f"{len(gefunden)} Adressen gefunden (Kanal {k} kurz verstellt und zurückgestellt)."
-                          + (f" Nicht gefunden: {', '.join(rest)}." if rest else ""))
+            text = (f"{len(gefunden)} Adressen gefunden (Probe-Kanal {k})."
+                    + (f" Nicht gefunden: {', '.join(rest)}." if rest else "") + abbruch)
             self._abgefragt = 0.0  # gleich alles abfragen
         except Exception as fehler:
             log.warning("Mischer: Adresssuche: %s", fehler)
-            self.suche = f"Adresssuche abgebrochen: {fehler}"
+            text = f"Adresssuche abgebrochen: {fehler}."
         finally:
+            if verstellt:  # immer zum Schluss: ganzen Kanal mit dem Stand von vorher vergleichen
+                try:
+                    offen = self._zurueckstellen(original, kb)
+                except Exception as fehler:
+                    log.warning("Mischer: Adresssuche, Zurueckstellen: %s", fehler)
+                    offen = list(original)
+                if offen or unklar:
+                    text += f" ⚠ Bitte Kanal {k} am Pult prüfen (EQ, Pan, ATT): Ich weiß nicht sicher, ob alles wieder wie vorher steht."
+                    log.warning("Mischer: Adresssuche: Kanal %d nicht sicher zurueckgestellt (%d Adressen offen, unklar: %s)",
+                                k, len(offen), ", ".join(unklar) or "-")
+                else:
+                    text += f" Kanal {k} steht wieder wie vorher (nachgeprüft)."
+            if text:
+                self.suche = text
             with self.lock:
                 self._fang = None
                 self.version += 1

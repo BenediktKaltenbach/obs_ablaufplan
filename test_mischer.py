@@ -268,6 +268,60 @@ m5 = mischer.Mischer(SimpleNamespace(pult=sim2, verbunden=True, automatisch=Fals
 m5._anmelden()
 m5.adressen_suchen()
 pruefe(not sim2.kurz and "Kein freier Kanal" in m5.suche, "kein stummer Kanal: abgebrochen, nichts gesendet")
+# belegte Kanaele: Bereiche und gelernte Tasten zaehlen mit (PC 25-26, Raum 27-29)
+_mk = lambda pult, kan=mk.kanaele: SimpleNamespace(pult=pult, verbunden=True, automatisch=False, kanaele=kan)
+_kan = [{"name": "PC", "kanal": "25-26"}, {"name": "Raum", "kanal": "27 – 29"}, {"name": "Band", "kanal": "1, 3/4"},
+        {"name": "Alt", "kanal": "", "midi": "cc:2:71", "fader": "cc:2:6"}, {"name": "Leer", "kanal": "Stereo"}]
+pruefe(mischer.Mischer(_mk(Pult(), _kan), tmp / "b.json")._belegte_kanaele() == {1, 3, 4, 25, 26, 27, 28, 29, 30, 32}, "Bereiche und gelernte Tasten sind belegt")
+sim3 = SimPult()
+m6 = mischer.Mischer(_mk(sim3, _kan), tmp / "m6.json"); m6._anmelden(); m6.adressen_suchen()
+pruefe({rueckwaerts()[(c, n)][0] for c, n, _ in sim3.kurz} == {31}, "Suche nimmt nur den wirklich freien Kanal 31")
+
+
+class TraegesPult(SimPult):
+    """Aenderungen per CC zeigen sich erst nach ``spaet`` Abfragerunden; Zurueckstellen geht anfangs verloren."""
+    def __init__(self, stumm_fuer=None, verlieren=0):
+        super().__init__(); self.stumm_fuer, self.verlieren, self.alt = stumm_fuer, verlieren, {}
+
+    def midiOutShortMsg(self, h, msg):
+        davor = dict(self.tab); super().midiOutShortMsg(h, msg)
+        if self.stumm_fuer:
+            adr = GEHEIM[self.stumm_fuer]
+            for x, w in self.tab.items():
+                if x[:2] == adr and davor[x] != w:
+                    self.alt.setdefault(x, [davor[x], 4])  # so viele Antworten zeigen noch den alten Wert
+        return 0
+
+    def _sysex(self, d):
+        x = (d[6], d[7], d[8])
+        if d[2] & 0xF0 == 0x30 and self.alt.get(x, [0, 0])[1] > 0:
+            self.alt[x][1] -= 1
+            self.melden("sx:" + bytes([0x43, 0x10, 0x3E, 0x0D, 0x01, *x]).hex(), self.alt[x][0]); return True
+        if d[2] & 0xF0 == 0x10 and self.verlieren > 0:
+            self.verlieren -= 1; return True
+        return super()._sysex(d)
+
+
+sim4 = TraegesPult(verlieren=3); vor = dict(sim4.tab)
+m7 = mischer.Mischer(_mk(sim4), tmp / "m7.json"); m7._anmelden(); m7.adressen_suchen()
+pruefe(sim4.tab == vor and "wieder wie vorher" in m7.suche, f"verlorenes Zurueckstellen wird nachgeholt ({m7.suche})")
+sim5 = TraegesPult(stumm_fuer="att"); vor = dict(sim5.tab)
+m8 = mischer.Mischer(_mk(sim5), tmp / "m8.json"); m8._anmelden(); m8.adressen_suchen()
+pruefe("att" in m8.fehlende_adressen() and "pan" not in m8.fehlende_adressen() and "Bitte Kanal 32" in m8.suche,
+       f"Aenderung nicht gesehen: abgebrochen und Hinweis ({m8.suche})")
+pruefe({rueckwaerts()[(c, n)][1] for c, n, _ in sim5.kurz} == {"pan", "att_h", "att_l"}, "danach nichts weiter verstellt")
+
+
+class WirdGebraucht(SimPult):
+    def midiOutShortMsg(self, h, msg):
+        super().midiOutShortMsg(h, msg); self.tab[(0x1A, 0, 31)] = 1  # jemand schaltet Kanal 32 ein
+        return 0
+
+
+sim6 = WirdGebraucht(); vor = {x: w for x, w in sim6.tab.items() if x[0] != 0x1A}
+m9 = mischer.Mischer(_mk(sim6), tmp / "m9.json"); m9._anmelden(); m9.adressen_suchen()
+pruefe(len(sim6.kurz) == 1 and "nicht mehr sicher aus" in m9.suche and {x: w for x, w in sim6.tab.items() if x[0] != 0x1A} == vor,
+       f"Kanal wird eingeschaltet: sofort Schluss, alles zurueck ({len(sim6.kurz)})")
 
 print("5. SongBeamer-Teil")
 songs = tmp / "Songs"
