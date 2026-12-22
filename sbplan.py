@@ -498,13 +498,82 @@ def plan_mtime() -> float:
         return 0.0
 
 
-def aktueller_plan() -> tuple[Path | None, list[dict]]:
+def _songbeamer_start() -> float | None:
+    """Startzeit des laufenden SongBeamer (Unix-Zeit), None wenn er nicht laeuft."""
+    import ctypes
+    from ctypes import wintypes
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+
+    class PE(ctypes.Structure):
+        _fields_ = [("dwSize", wintypes.DWORD), ("cntUsage", wintypes.DWORD), ("th32ProcessID", wintypes.DWORD),
+                    ("th32DefaultHeapID", ctypes.c_size_t), ("th32ModuleID", wintypes.DWORD),
+                    ("cntThreads", wintypes.DWORD), ("th32ParentProcessID", wintypes.DWORD),
+                    ("pcPriClassBase", ctypes.c_long), ("dwFlags", wintypes.DWORD), ("szExeFile", ctypes.c_wchar * 260)]
+    k32.CreateToolhelp32Snapshot.restype = wintypes.HANDLE
+    snap = k32.CreateToolhelp32Snapshot(2, 0)
+    if not snap or snap == wintypes.HANDLE(-1).value:
+        return None
+    pid = None
+    try:
+        e = PE(); e.dwSize = ctypes.sizeof(PE)
+        ok = k32.Process32FirstW(snap, ctypes.byref(e))
+        while ok:
+            if e.szExeFile.lower() == "songbeamer.exe":
+                pid = e.th32ProcessID
+                break
+            ok = k32.Process32NextW(snap, ctypes.byref(e))
+    finally:
+        k32.CloseHandle(snap)
+    if pid is None:
+        return None
+    k32.OpenProcess.restype = wintypes.HANDLE
+    h = k32.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+    if not h:
+        return None
+    try:
+        t = [wintypes.FILETIME() for _ in range(4)]
+        if not k32.GetProcessTimes(h, *[ctypes.byref(x) for x in t]):
+            return None
+        ft = (t[0].dwHighDateTime << 32) | t[0].dwLowDateTime
+        return ft / 1e7 - 11644473600
+    finally:
+        k32.CloseHandle(h)
+
+
+def _zuletzt_geoeffnete_col(seit: float) -> str | None:
+    """Name der .col, die Windows zuletzt (nach ``seit``) als geoeffnet vermerkt hat (Recent-Ordner)."""
+    try:
+        recent = _appdata() / "Microsoft" / "Windows" / "Recent"
+        kand = [(q.stat().st_mtime, q.name[:-4]) for q in recent.glob("*.col.lnk")]
+    except OSError:
+        return None
+    kand = [k for k in kand if k[0] >= seit - 5]
+    return max(kand)[1] if kand else None
+
+
+def aktueller_plan(ordner: list[Path] | None = None) -> tuple[Path | None, list[dict]]:
     """Den lebenden Ablaufplan aus ``Autosave.col`` lesen.
 
     Gibt ``(Pfad, Eintraege)`` zurueck, ``(None, [])`` wenn es keine Autosave-Datei gibt.
     Ist die Datei gerade halb geschrieben (Lesefehler), kommt der letzte gute Stand.
+
+    SongBeamer schreibt Autosave.col erst beim Aendern oder Beenden. Wurde er mit einer .col
+    gestartet (Doppelklick), steht dort noch der Plan von vorher (gefunden 22.12.2026). Dann:
+    die zuletzt geoeffnete .col (Windows-Recent) in ``ordner`` bzw. den SongBeamer-Ordnern suchen.
     """
     pfad = autosave_pfad()
+    try:
+        start = _songbeamer_start()
+        if start is not None and pfad.stat().st_mtime < start - 2:
+            name = _zuletzt_geoeffnete_col(start)
+            if name:
+                o = sb_ordner()
+                for d in [*(ordner or []), o["recent_dir"], o["daten"], o["songs"]]:
+                    q = Path(d) / name
+                    if q.is_file():
+                        return q, lese_col(q, col_dir=o["recent_dir"])
+    except Exception:
+        pass  # nie den Ablauf stoeren (z. B. kein Zugriff auf den Prozess)
     try:
         st = pfad.stat()
     except OSError:

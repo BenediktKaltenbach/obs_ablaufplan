@@ -1390,7 +1390,7 @@ class Ablauf:
                               "ordner": pfad.parent.name})
         try:
             import sbplan
-            _, items = sbplan.aktueller_plan()
+            _, items = sbplan.aktueller_plan([self.ordner])
             for it in items:
                 if it.get("existiert") and Path(it["datei"]).suffix.lower() in MEDIEN_ENDUNGEN:
                     dazu(Path(it["datei"]), "SongBeamer-Ablaufplan")
@@ -1733,7 +1733,7 @@ class Ablauf:
             nr = self.nr
             punkte = [(p["text"], p["kategorie"], bool(p["titel"]), bool(p.get("anfang"))) for p in self.punkte]
             gewaehlt = [bool(self._gewaehlt(p)) for p in self.punkte]
-        col, items = sbplan.aktueller_plan()
+        col, items = sbplan.aktueller_plan([self.ordner])
         lieder = [e for e in items if e.get("typ") == "lied"]
         allgemein: list[str] = []
         if col is None:
@@ -2996,8 +2996,9 @@ class Ablauf:
             if p.get("anfang"):
                 continue
             lied = self._lied_datei(p) if (self._ist_liedpunkt(p) or p.get("sb") or p.get("lied")) else None
-            if not lied or (self.col_ueberschriften  # nicht doppelt: "Psalm 24" / "Psalm 24"
-                            and normalisiere(p["text"]) != normalisiere(_anzeige(Path(lied).stem))):
+            if not lied:
+                # Ueberschrift nur fuer Punkte ohne Lied - ein Lied steht nicht doppelt im Plan
+                # ("Lied: Fürchte dich nicht von …" / "Fürchte dich nicht"; Nutzer 22.12.2026)
                 aus.append({"caption": p["text"], "datei": ""})
             if lied:
                 e = {"caption": _anzeige(Path(lied).stem), "datei": lied}

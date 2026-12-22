@@ -110,7 +110,9 @@ def main() -> int:
         items = obj["items"]
         caps = [sbplan.anzeige(it["Caption"]) for it in items]
         namen = [it.get("FileName", "") for it in items]
-        pruefe(caps[0] == "Eingangslied: EG 331" and namen[0] == "", "Überschrift-Zeile je Punkt (ohne Datei)")
+        pruefe(namen[0].startswith("EG") and "Eingangslied: EG 331" not in caps,
+               "Lied steht nur einmal im Plan (keine Überschrift-Zeile davor)")
+        pruefe("Predigt" in caps and namen[caps.index("Predigt")] == "", "Punkt ohne Lied als Zeile ohne Datei")
         eg = next(it for it in items if it.get("FileName", "").startswith("EG"))
         pruefe(eg["FileName"] == os.path.join("EG", "EG 331 Großer Gott.sng") and eg["VerseOrder"] == "Vers 1,Vers 3,STOP",
                "Lied relativ zum Liedordner, Strophenfolge mit STOP")
@@ -118,10 +120,6 @@ def main() -> int:
         pruefe(sum(n.endswith("segne uns.sng") for n in namen) == 2, "eingefügte Lieder stehen drin")
         pruefe(caps.index("Predigt") < namen.index(os.path.join("..", "Hintergrund", "Taufe Kerze.jpg")),
                "Bild nach seinem Punkt")
-        a.col_ueberschriften = False
-        ohne = sbplan.parse_dfm(a.col_text())["items"]
-        pruefe(len(ohne) < len(items) and any(it.get("Caption") == "Predigt" for it in ohne),
-               "ohne Überschriften: Punkte ohne Datei bleiben als Zeile")
 
         print("3b) Kamera-Fragen (für die Kirche, nicht im Assistenten des Pfarrers)")
         kf = lambda: [f for f in a.schnappschuss()["fragen"] if f.get("ort") == "kirche"]
