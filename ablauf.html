@@ -60,7 +60,10 @@
   .handy, .handy body { height: 100%; overflow: hidden; }
   .handy body { padding: 0; display: flex; flex-direction: column; height: 100vh; height: 100dvh; }
   .handy #platz { display: none; }
-  .handy #inhalt { position: relative; flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; padding: 8px 8px 16px; }
+  .handy #inhalt { position: relative; flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; padding: 8px 8px 16px;
+    overflow-x: hidden; touch-action: pan-y; overflow-wrap: anywhere; }  /* nie seitlich wischen (Nutzer, 22.12.2026) */
+  .handy, .handy body { overflow-x: hidden; overscroll-behavior-x: none; }
+  .handy #inhalt select, .handy #inhalt input, .handy #inhalt textarea, .handy #inhalt img, .handy #inhalt table { max-width: 100%; }
   .handy body { position: relative; }
   /* Die Leiste liegt ueber dem Ablauf; nur Bilder und Knoepfe sind undurchsichtig, daneben (z. B. ueber
      der kleineren Vorschau) sieht man den Ablauf. #inhalt bekommt unten Platz in Leistenhoehe (JS). */
