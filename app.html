@@ -162,6 +162,7 @@ input[type=text], input[type=number] { font: inherit; background: #151a22; color
 #sb-plan { position: absolute; left: 0; right: 0; bottom: 0; max-height: 75%; background: var(--flaeche); border-top: 1px solid var(--linie);
   border-radius: 14px 14px 0 0; display: none; flex-direction: column; z-index: 6; box-shadow: 0 -6px 20px #0008; }
 #sb-plan.offen { display: flex; }
+#sb-plan .griff-leiste { width: 40px; height: 4px; border-radius: 2px; background: var(--linie); margin: 6px auto 0; flex: none; }
 #sb-plan .liste { overflow: auto; padding: 4px 8px 8px; }
 .plan-zeile { display: flex; gap: 8px; align-items: center; padding: 10px 8px; border-radius: 8px; }
 .plan-zeile.aktuell { background: #3a2b12; }
@@ -288,6 +289,7 @@ input[type=text], input[type=number] { font: inherit; background: #151a22; color
       <button id="sb-b" title="schwarz">B</button>
     </div>
     <div id="sb-plan">
+      <div class="griff-leiste"></div>
       <div class="titel" style="display:flex;padding:8px"><b style="flex:1">SongBeamer-Plan</b><button id="sb-plan-zu">Zu</button></div>
       <div class="liste" id="sb-plan-liste"></div>
     </div>
@@ -989,6 +991,33 @@ $("sb-h").onclick = () => befehl({ aktion: "sb_h" });
 $("sb-b").onclick = () => befehl({ aktion: "sb_b" });
 $("sb-plan-knopf").onclick = () => { $("sb-plan").classList.toggle("offen"); if (sb) planZeichnen(); };
 $("sb-plan-zu").onclick = () => $("sb-plan").classList.remove("offen");
+// Plan-Blatt nach unten wegwischen, wenn die Liste ganz oben steht (Nutzer, 22.12.2026). Das Blatt folgt dem Finger.
+(() => {
+  const blatt = $("sb-plan"), liste = $("sb-plan-liste");
+  let y0 = null, dy = 0;
+  blatt.addEventListener("touchstart", (e) => {
+    // nur wenn die Liste oben ist (oder am Titel angefasst): sonst scrollt man die Liste
+    y0 = e.touches.length === 1 && (liste.scrollTop <= 0 || !e.target.closest("#sb-plan-liste")) ? e.touches[0].clientY : null;
+    dy = 0; blatt.style.transition = "none";
+  }, { passive: true });
+  blatt.addEventListener("touchmove", (e) => {
+    if (y0 == null) return;
+    dy = e.touches[0].clientY - y0;
+    if (dy < 0 || (liste.scrollTop > 0 && e.target.closest("#sb-plan-liste"))) { y0 = null; blatt.style.transform = ""; return; }
+    if (e.cancelable) e.preventDefault();  // kein Ueberscrollen/Neuladen der Seite
+    blatt.style.transform = `translateY(${dy}px)`;
+  }, { passive: false });
+  const ende = () => {
+    if (y0 == null) return;
+    y0 = null; blatt.style.transition = "transform .2s ease";
+    if (dy > Math.min(120, blatt.offsetHeight / 4)) {
+      blatt.style.transform = `translateY(${blatt.offsetHeight}px)`;
+      setTimeout(() => { blatt.classList.remove("offen"); blatt.style.transform = ""; blatt.style.transition = ""; }, 200);
+    } else blatt.style.transform = "";
+  };
+  blatt.addEventListener("touchend", ende);
+  blatt.addEventListener("touchcancel", ende);
+})();
 function planZeichnen() {
   const l = $("sb-plan-liste"); l.innerHTML = "";
   if (!sb.plan.length) l.innerHTML = '<div class="klein" style="padding:10px">Kein SongBeamer-Plan gefunden.</div>';
