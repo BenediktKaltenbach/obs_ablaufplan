@@ -61,8 +61,18 @@
   .handy body { padding: 0; display: flex; flex-direction: column; height: 100vh; height: 100dvh; }
   .handy #platz { display: none; }
   .handy #inhalt { flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; padding: 8px 8px 16px; }
-  .handy #handy-leiste { display: flex; flex-direction: column; flex: none; gap: 6px;
-    padding: 6px 10px calc(8px + env(safe-area-inset-bottom)); background: rgba(20, 24, 30, .97); border-top: 1px solid #3a4350; }
+  .handy body { position: relative; }
+  /* Die Leiste liegt ueber dem Ablauf; nur Bilder und Knoepfe sind undurchsichtig, daneben (z. B. ueber
+     der kleineren Vorschau) sieht man den Ablauf. #inhalt bekommt unten Platz in Leistenhoehe (JS). */
+  .handy #handy-leiste { display: flex; flex-direction: column; gap: 6px; position: absolute; left: 0; right: 0; bottom: 0;
+    pointer-events: none; }
+  .handy #handy-leiste > * { pointer-events: auto; }
+  .handy #live-box { padding: 0 10px; pointer-events: none; }
+  .handy #live-box > * { pointer-events: auto; }
+  .handy #handy-knoepfe { padding: 6px 10px calc(8px + env(safe-area-inset-bottom)); background: rgba(20, 24, 30, .97);
+    border-top: 1px solid #3a4350; }
+  .handy #live-box.zu { justify-content: flex-end; }
+  .handy #live-box.zu #live-steuer { background: rgba(20, 24, 30, .9); border-radius: 4px; padding: 2px; }
   #live-box { position: relative; display: flex; gap: 6px; align-items: flex-end; }
   #live-kachel { flex: 2; position: relative; min-width: 0; }
   #vor-kachel { flex: 1; position: relative; min-width: 0; }
@@ -82,6 +92,7 @@
     background: rgba(0, 0, 0, .65); color: #f3cf7a; }
   #handy-knoepfe { display: flex; gap: 8px; }
   #handy-knoepfe:empty { display: none; }
+  .handy #handy-knoepfe:empty { display: block; padding-top: 0; border-top: 0; background: none; }
   .handy #handy-knoepfe button { min-height: 56px; font-size: 17px; flex: 1; }
   .handy #handy-knoepfe button.weiter { flex: 2; font-weight: 600; border-color: var(--blau); background: var(--blau-bg); }
   .handy .jetzt .knoepfe button { min-height: 38px; font-size: 14px; }
@@ -1241,6 +1252,7 @@ function nahZustand() {
 let liveAn = localStorage.getItem("liveBild") !== "0", liveUhr = null;
 // Bildrate: fest oder „auto“ (nach der gemessenen Ladezeit, höchstens 15/s)
 let liveFps = localStorage.getItem("liveFps") || "auto", liveDauer = 200;
+let vorAn = localStorage.getItem("vorBild") !== "0";  // Vorschau-Kachel auf dem Handy (abschaltbar)
 function liveSchalter() {
   const box = document.getElementById("live-box");
   if (!box) return;
@@ -1250,11 +1262,15 @@ function liveSchalter() {
     d.id = "live-steuer";
     d.innerHTML = `<select id="live-fps" title="Bilder pro Sekunde. Auto: so viele, wie die Verbindung schafft (höchstens 15).">${
       ["auto", "2", "5", "10", "15"].map(v => `<option value="${v}"${v === liveFps ? " selected" : ""}>${v === "auto" ? "Auto" : v + "/s"}</option>`).join("")}</select>
+      <button id="vor-schalter" title="Vorschau (als Nächstes) neben dem Live-Bild zeigen oder ausblenden"></button>
       <button id="live-schalter"></button>`;
     box.appendChild(d);
   }
   const k = document.getElementById("live-schalter");
   k.textContent = liveAn ? "Bild aus" : "▸ Live-Bild";
+  const v = document.getElementById("vor-schalter");
+  v.textContent = vorAn ? "Vorschau aus" : "▸ Vorschau";
+  v.hidden = !liveAn;
 }
 async function liveLaden() {
   clearTimeout(liveUhr);
@@ -1289,7 +1305,7 @@ let vorUhr = null;
 async function vorLaden() {
   clearTimeout(vorUhr);
   const kachel = document.getElementById("vor-kachel");
-  if (!HANDY || !liveAn || document.hidden) return;
+  if (!HANDY || !liveAn || !vorAn || document.hidden) { if (!vorAn) kachel.hidden = true; return; }
   const fps = Math.max(0.5, (liveFps === "auto" ? Math.max(1, Math.min(15, Math.round(1000 / liveDauer))) : +liveFps) / 2);
   const t0 = performance.now();
   try {
@@ -1303,6 +1319,9 @@ async function vorLaden() {
 }
 if (HANDY) {
   liveSchalter(); liveLaden(); vorLaden();
+  // Platz unten im Ablauf = Hoehe der Leiste, damit der letzte Punkt ueber die Bilder scrollen kann
+  const leiste = document.getElementById("handy-leiste"), inhalt = document.getElementById("inhalt");
+  new ResizeObserver(() => { inhalt.style.paddingBottom = (leiste.offsetHeight + 8) + "px"; }).observe(leiste);
   document.addEventListener("visibilitychange", vorLaden);
   document.addEventListener("visibilitychange", liveLaden);
   document.addEventListener("change", ev => {
@@ -1310,6 +1329,9 @@ if (HANDY) {
     liveFps = ev.target.value; localStorage.setItem("liveFps", liveFps); liveLaden();
   });
   document.addEventListener("click", ev => {
+    if (ev.target.id === "vor-schalter") {
+      vorAn = !vorAn; localStorage.setItem("vorBild", vorAn ? "1" : "0"); liveSchalter(); vorLaden(); return;
+    }
     if (ev.target.id !== "live-schalter") return;
     liveAn = !liveAn; localStorage.setItem("liveBild", liveAn ? "1" : "0"); liveSchalter();
     if (liveAn) { liveLaden(); vorLaden(); }

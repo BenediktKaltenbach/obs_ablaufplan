@@ -347,3 +347,31 @@ Kirchenrechner 21.12.2026: Pull, Pakete (segno) und Plugin 1.1 erledigt, alle Te
   Hintergrund. Beobachten: stört das Laden kurz vor dem Gottesdienst OBS (CPU)?
 - **Scan:** Uhrzeit-Spalte weg, OCR-Fehler korrigiert; die letzten 10 Fotos in `scans\`.
   Nochmal einen echten Plan scannen und das Foto ansehen.
+
+## 10. Kirchenrechner 21./22.12.2026: Liedbibliothek aufgeräumt, Starter, Zeilenumbrüche
+- **Liedbibliothek** (alles mit Sicherung in `C:\Liedfilter\sng_sicherung\<Datum>_…`, je mit `protokoll.log`):
+  - `marker_setzen.py`: „1. Text“ → „Vers 1“ + Umbruch, „Refrain:“ → „Refrain“ (2.059 Lieder).
+  - `duplikate.py`: 1.503 doppelte Kopien aus dem Liedordner verschoben (Name *und* Text fast gleich;
+    die mit alter Rechtschreibung/kaputten Umlauten/`Songs\Songs` gingen). Bergschule-Varianten bleiben immer.
+    97 Fälle „ansehen“ im Bericht `duplikate_bericht.txt`. Jetzt 6.320 Lieder.
+  - `rechtschreibung.py`: daß → dass usw. in 573 Liedern. Von Hand: „Grißer Gott“, „goße Pracht“ (Tippfehler).
+- **Zeilenumbrüche** (`umbruch.py`, Prüfseite `umbruch_pruefen.py` → http://127.0.0.1:8771): rechnet wie
+  Autoscale mit der echten Schrift; bricht an Versende/Reim/Satzzeichen, nie nach Artikel; Folien bleiben
+  ganz, solange die Schrift ≥ 62 px (1080p) wird. 230 Lieder offen; je Lied „Übernehmen“/„Lassen“.
+  Offen: Lieder mit Akkorden (1.363) werden nicht angefasst (Akkorde hängen an Zeilen); qwen3 für
+  unklare Stellen noch nicht eingebaut.
+- **Starter.exe** gebaut und abgelegt: `OneDrive …\Dokumente\Abläufe als doxc für STREAMING PC\Regie-Plugin\Starter\`
+  (kurz gestartet: Assistent antwortet). Den Ordner `Regie-Plugin` (mit `Abläufe\` und `kategorien.json`)
+  habe ich angelegt, wie es das Dock nach dem Neustart getan hätte. **Bis zum OBS-Neustart keine
+  Kategorien ändern** (das alte Plugin schreibt sie noch nach `C:\Liedfilter\kategorien.json`).
+  Noch zu tun: einmal am Rechner des Pfarrers durchspielen (6e).
+- **Ablauf-Ordner** in `einstellungen.lokal.toml` auf `…\Dokumente\Abläufe als doxc für STREAMING PC` gesetzt
+  (der alte Pfad existierte nicht mehr; das Dock hatte ihn ohnehin gewählt).
+- **Lied-Statistik:** fand hier 0 Pläne (die .col liegen direkt im Liedordner, der war ausgenommen) → jetzt
+  151 Pläne. Namen wie „291224.col“ (TTMMJJ) werden erkannt. Alte .zip-Pläne werden nicht gelesen.
+- **Psalmen:** Liste `psalmen_liste.txt` (nur gelesen): 57 Psalmen mit Wechsel-Datei, 98 nur ohne;
+  EG-Nummern mit Wechsel: 32 (fehlt: 775). Ein paar Einträge > 150 sind Liednummern, keine Psalmen.
+- **Kategorie:** Text in Klammern zählt erst zuletzt („Abkündigungen (… Orgel …)“ war Instrumental).
+- **Handy:** Vorschau abschaltbar („Vorschau aus“); über der kleineren Vorschau sieht man den Ablauf
+  (Leiste liegt über dem Inhalt, nur Bilder/Knöpfe decken).
+- **Pult-Szene:** laut Nutzer (22.12.2026) ist die aktuelle Szene 2 – passt zur Soll-Szene 02 (5b.3).
