@@ -38,7 +38,9 @@ EINZELN = ("on", "pan", "eq_on", *[f"{b}_{x}" for b in BAENDER for x in ("q", "f
 GRENZEN = {"fader": (0, 1023), "pan": (0, 127), "on": (0, 1), "eq_on": (0, 1), "att": (-8191, 8191),
            **{f"{b}_g": (-180, 180) for b in BAENDER}, **{f"{b}_q": (0, 127) for b in BAENDER},
            **{f"{b}_f": (0, 127) for b in BAENDER}}
-LERNEN_S = 15
+LERNEN_S = 30          # hoechstens so lange; mit 4 Schaltern eines Kanals frueher fertig
+LERNEN_RUHE_S = 1.0    # so lange nach dem letzten neuen Schalter noch warten
+RAUM_BUSSE = 4
 PAAR_FENSTER_S = 0.08   # CC und Parameter Change derselben Bewegung kommen so dicht hintereinander
 PAAR_NOETIG = 2          # so oft dieselbe Zuordnung gesehen -> gilt
 EQ_PARAMS = ("eq_on", *[f"{b}_{x}" for b in BAENDER for x in ("g", "f", "q")])
@@ -82,6 +84,8 @@ class Mischer:
         self.raum_kanal_byte = -1     # Position des Kanal-Bytes im Kopf (vom Ende), siehe _lernen_auswerten
         self.lernen_bis = 0.0
         self._gelernt: list[tuple[str, int]] = []
+        self._gelernt_um = 0.0
+        self.lern_ergebnis: dict | None = None  # {"text", "fehler"} des letzten Lernens, bleibt im Menue stehen
         self.meldung: dict | None = None
         self.version = 0
         self._laden()
@@ -221,6 +225,8 @@ class Mischer:
             with self.lock:
                 if all(k != kopf for k, _ in self._gelernt):
                     self._gelernt.append((kopf, wert))
+                    self._gelernt_um = time.monotonic()
+                    self.version += 1
             return
         try:
             b = bytes.fromhex(kopf)
@@ -257,13 +263,25 @@ class Mischer:
         return None
 
     def raum_lernen(self) -> None:
+        if not getattr(self.mikros, "verbunden", True):
+            self._lern_fertig("Mischpult nicht verbunden – so kommt vom Pult nichts an.", True)
+            return
         with self.lock:
+            if self.lernen_bis:  # laeuft schon: nicht doppelt auswerten
+                return
             self._gelernt = []
+            self.lern_ergebnis = None
             self.lernen_bis = time.monotonic() + LERNEN_S
+            self.version += 1
         threading.Thread(target=self._lernen_auswerten, daemon=True).start()
 
     def _lernen_auswerten(self) -> None:
-        time.sleep(LERNEN_S + 0.2)
+        while time.monotonic() < self.lernen_bis:
+            time.sleep(0.1)
+            with self.lock:
+                n, k = self._lern_stand()
+                if n >= RAUM_BUSSE and k == 1 and time.monotonic() - self._gelernt_um > LERNEN_RUHE_S:
+                    break
         with self.lock:
             gesehen = list(self._gelernt)
             self.lernen_bis = 0.0
@@ -274,14 +292,33 @@ class Mischer:
             b = bytes.fromhex(kopf)
             koepfe.setdefault(b[:-1].hex(), b[-1])
             kanaele.add(b[-1])
-        if not koepfe or len(kanaele) != 1:
-            self._melden("Nichts Eindeutiges gelernt. Bitte an EINEM Kanal Bus 1–4 umschalten.", True)
+        if not koepfe:
+            self._lern_fertig("Vom Pult kam nichts an. Am Pult prüfen: MIDI → SETUP, Parameter Change Tx an? Dann noch einmal.", True)
+            return
+        if len(kanaele) != 1:
+            self._lern_fertig(f"Es kamen Schalter von {len(kanaele)} Kanälen an. Bitte nur an EINEM Kanal Bus 1–4 umschalten.", True)
+            return
+        if len(koepfe) < RAUM_BUSSE and len(self.raum) > len(koepfe):
+            self._lern_fertig(f"Nur {len(koepfe)} von {RAUM_BUSSE} Schaltern erkannt – ich behalte die {len(self.raum)} von vorher.", True)
             return
         with self.lock:
             self.raum = [{"kopf": k, "an": 1} for k in koepfe]
             self.version += 1
         self._speichern()
-        self._melden(f"Gelernt: {len(koepfe)} Raum-Schalter. Bitte am Pult prüfen.")
+        n, kanal = len(koepfe), next(iter(kanaele)) + 1
+        if n == RAUM_BUSSE:
+            self._lern_fertig(f"Fertig: alle {n} Bus-Schalter erkannt (an Kanal {kanal}). Gilt jetzt für alle Kanäle.")
+        else:
+            self._lern_fertig(f"{n} statt {RAUM_BUSSE} Schalter erkannt (an Kanal {kanal}). Bitte noch einmal, wenn der Raum an Bus 1–4 hängt.", True)
+
+    def _lern_stand(self) -> tuple[int, int]:
+        """(verschiedene Schalter, verschiedene Kanaele) des laufenden Lernens."""
+        return len({k[:-2] for k, _ in self._gelernt}), len({k[-2:] for k, _ in self._gelernt})
+
+    def _lern_fertig(self, text: str, fehler: bool = False) -> None:
+        self.lern_ergebnis = {"text": text, "fehler": fehler}
+        log.info("Mischer: Raum-Busse lernen: %s", text)
+        self._melden(text, fehler)
 
     def raum_setzen(self, kanal: int, an: bool) -> bool:
         """Kanal auf alle Raum-Busse legen (an) oder davon nehmen (nur Stream)."""
@@ -432,6 +469,7 @@ class Mischer:
         elif a == "ton_raum_vergessen":
             with self.lock:
                 self.raum = []
+                self.lern_ergebnis = None
                 self.version += 1
             self._speichern()
         elif a == "ton_abgleich":
@@ -483,5 +521,6 @@ class Mischer:
                     "obs": None if self.obs is None else {"verbunden": self.obs.verbunden, "alle": list(self.obs.alle)},
                     "ansichten": self.ansichten, "eq_vorlagen": self.eq_vorlagen,
                     "raum_gelernt": len(self.raum), "abfragbar": sorted(self.vorlagen), "lernen": max(0, round(self.lernen_bis - time.monotonic())),
+                    "lernen_erkannt": self._lern_stand()[0] if self.lernen_bis else 0, "lern_ergebnis": self.lern_ergebnis,
                     "version": self.version,
                     "meldung": self.meldung if self.meldung and time.time() - self.meldung["zeit"] < 8 else None}

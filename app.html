@@ -254,7 +254,7 @@ input[type=text], input[type=number] { font: inherit; background: #151a22; color
         </div>
         <div class="gruppe">
           <h4>Ansicht merken</h4>
-          <div class="klein">Merkt Reihenfolge, ausgeblendete Kanäle und Breite – im Plugin, also für alle Geräte. Am Pult ändert das nichts.</div>
+          <div class="klein">Merkt Reihenfolge, ausgeblendete Kanäle und wie viele nebeneinander stehen – im Plugin, also für alle Geräte. Am Pult ändert das nichts.</div>
           <div class="zeile"><input type="text" id="merk-name" placeholder="Name, z. B. Band"><button id="merk-knopf" style="flex:none">Merken</button></div>
           <div id="speicher-liste"></div>
         </div>
@@ -264,13 +264,15 @@ input[type=text], input[type=number] { font: inherit; background: #151a22; color
           <div id="obs-liste"></div>
         </div>
         <div class="gruppe">
-          <h4>Streifen nebeneinander</h4>
+          <h4>Kanäle nebeneinander</h4>
+          <div class="klein">Wie viele Kanäle gleichzeitig auf den Bildschirm passen sollen. Auto = je nach Breite. Gilt für dieses Gerät.</div>
           <div class="zeile wahl" id="breite-wahl"><button data-b="auto">Auto</button><button data-b="2">2</button><button data-b="3">3</button><button data-b="4">4</button></div>
         </div>
         <div class="gruppe">
-          <h4>Raum-Busse (Bus 1–4) lernen</h4>
-          <div class="klein">Knopf drücken, dann am Pult an EINEM Kanal die Zuweisung zu Bus 1–4 aus- und wieder einschalten (15 s). Danach gilt das für alle Kanäle. <span id="raum-gelernt"></span></div>
-          <div class="zeile"><button id="raum-lernen">Raum-Busse lernen</button><button id="raum-vergessen">Vergessen</button></div>
+          <h4>Raum-Lautsprecher (Bus 1–4) lernen</h4>
+          <div class="klein">Damit die App einen Kanal aus dem Raum nehmen kann („nur Stream“). Nur einmal nötig: Knopf drücken, dann am Pult an EINEM Kanal, der gerade nicht gebraucht wird, Bus 1, 2, 3 und 4 je einmal aus- und wieder einschalten.</div>
+          <div class="hinweis" id="raum-gelernt" style="border-radius:8px;margin:8px 0"></div>
+          <div class="zeile"><button id="raum-lernen">Lernen starten</button><button id="raum-vergessen">Vergessen</button></div>
         </div>
         <div class="gruppe">
           <h4>Stand abfragen</h4>
@@ -805,11 +807,10 @@ function menueZeichnen() {
     const ia = e.reihe.indexOf(a.name), ib = e.reihe.indexOf(b.name);
     return (ia < 0 ? 1000 + ton.kanaele.indexOf(a) : ia) - (ib < 0 ? 1000 + ton.kanaele.indexOf(b) : ib);
   });
-  const l = $("menue-liste");
-  if (l.dataset.stand === JSON.stringify([alle.map((k) => k.name), e])) return;  // nicht unter dem Finger neu bauen
-  l.dataset.stand = JSON.stringify([alle.map((k) => k.name), e]);
-  l.innerHTML = "";
-  alle.forEach((k, i) => {
+  const l = $("menue-liste"), listenStand = JSON.stringify([alle.map((k) => [k.name, k.kanal]), e]);
+  const neu = l.dataset.stand !== listenStand;  // nur dann neu bauen (nicht unter dem Finger); der Rest unten immer
+  if (neu) { l.dataset.stand = listenStand; l.innerHTML = ""; }
+  if (neu) alle.forEach((k, i) => {
     const z = document.createElement("div"); z.className = "menue-zeile";
     const cb = document.createElement("input"); cb.type = "checkbox"; cb.checked = !e.aus.includes(k.name);
     cb.onchange = () => { const x = einst(); x.aus = cb.checked ? x.aus.filter((n) => n !== k.name) : [...x.aus, k.name]; einstSpeichern(x); menueZeichnen(); };
@@ -827,7 +828,14 @@ function menueZeichnen() {
     x.onclick = () => { localStorage.setItem("tonBreite", x.dataset.b); menueZeichnen(); tonZeichnen(); };
   });
   speicherZeichnen();
-  $("raum-gelernt").textContent = ton.raum_gelernt ? `Gelernt: ${ton.raum_gelernt} Schalter.` : "Noch nicht gelernt.";
+  const rg = $("raum-gelernt"), le = ton.lern_ergebnis;
+  rg.textContent = ton.lernen ? `👂 Höre zu … ${ton.lernen_erkannt == null ? "" : ton.lernen_erkannt + " von 4 Schaltern erkannt "}(noch ${ton.lernen} s). Jetzt am Pult Bus 1–4 umschalten.`
+    : le ? (le.fehler ? "⚠ " : "✓ ") + le.text
+    : ton.raum_gelernt ? `✓ Gelernt (${ton.raum_gelernt} Schalter). Du musst nichts mehr tun.` : "Noch nicht gelernt.";
+  rg.className = "hinweis" + (!ton.lernen && le?.fehler ? " rot" : "");
+  $("raum-lernen").disabled = !!ton.lernen;
+  $("raum-lernen").textContent = ton.lernen ? "Lerne …" : ton.raum_gelernt ? "Neu lernen" : "Lernen starten";
+  $("raum-vergessen").style.display = ton.raum_gelernt && !ton.lernen ? "" : "none";
   const ab = ton.abfragbar || [];
   $("abfrage-info").textContent = ab.length ? `Schon bekannt: ${ab.map((p) => PARAM[p]?.name || (p === "on" ? "ON" : p === "eq_on" ? "EQ an/aus" : p)).join(", ")}.`
                                             : "Noch keine Adresse bekannt – am Pult einmal einen Fader bewegen.";
@@ -879,7 +887,7 @@ $("neu-knopf").onclick = async () => {
   if (!name || !kanal) { toast("Name und Pult-Kanal angeben", true); return; }
   if (await befehl({ aktion: "mikro_kanal_neu", name, kanal })) { $("neu-name").value = ""; $("neu-kanal").value = ""; toast(`${name} angelegt`); }
 };
-$("raum-lernen").onclick = () => befehl({ aktion: "ton_raum_lernen" });
+$("raum-lernen").onclick = async () => { await befehl({ aktion: "ton_raum_lernen" }); tonHolen(); };
 $("raum-vergessen").onclick = async () => {
   if (await frage("Gelernte Raum-Busse vergessen?", [{ text: "Vergessen", wert: true }])) befehl({ aktion: "ton_raum_vergessen" });
 };

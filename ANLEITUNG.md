@@ -517,7 +517,7 @@ Wischen nach links/rechts oder oben antippen:
 - **Ton:** die Kanäle aus dem Reiter Mikros (Name + Pult-Kanal 1–32). Je Kanal Fader, ON und „EQ · Details“.
   Fader oder Wert antippen, dann rechts am **Feinregler** langsam ziehen (▲/▼ = ein Schritt, „fein/grob“).
   Fader bewegen sich nur über den Feinregler, nie durch Antippen. Unten: 2 Kanäle weiter/zurück (oder auf der
-  Anzeige wischen), ☰ = Auswahl und Reihenfolge (je Gerät), neuer Kanal, Streifen nebeneinander,
+  Anzeige wischen), ☰ = Auswahl und Reihenfolge (je Gerät), neuer Kanal, Kanäle nebeneinander,
   Raum-Busse lernen. „A“ = die Automatik schaltet diesen Kanal (ON von Hand fragt nach).
   Detailseite: EQ (4 Bänder, G/F/Q) mit Kurve, EQ an/aus, ATT, Pan, Raum + Stream / nur Stream (fragt nach).
   „?“ = Wert noch unbekannt. Das Plugin fragt alle Kanäle beim Öffnen und alle 20 s ab, für alles, dessen
