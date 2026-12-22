@@ -159,16 +159,16 @@
     font-size: 12px; word-break: break-all; }
   .medium.dran { color: #f3cf7a; font-weight: 600; }
   /* Schalter (Automatik) */
-  .schalter { display: inline-flex; align-items: center; gap: 7px; background: none; border: 0; padding: 2px 0;
-              color: var(--text); cursor: pointer; font: inherit; }
-  .schalter:hover { background: none; }
-  .schalter .bahn { position: relative; width: 34px; height: 18px; border-radius: 9px; background: #4a4d58;
-                    transition: background .15s; flex: none; }
-  .schalter .knopf { position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%;
-                     background: #d9dbe2; transition: left .15s; }
-  .schalter[aria-checked="true"] .bahn { background: var(--gruen); }
-  .schalter[aria-checked="true"] .knopf { left: 18px; background: #fff; }
-  .schalter .zustandtext { font-size: 12px; color: var(--leise); }
+  /* wie die Stream-Deck-Tasten (Nutzer, 22.12.2026): Rechteck, oben Name, unten Zustand; gruen = an, grau = aus */
+  .schalter { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
+              min-width: 88px; padding: 5px 10px; border: 1px solid var(--rand); border-radius: 6px; background: #31343e;
+              color: var(--text); cursor: pointer; font: inherit; font-weight: 600; line-height: 1.15; }
+  .schalter:hover { filter: brightness(1.12); }
+  .schalter .bahn { display: none; }
+  .schalter[aria-checked="true"] { background: #1e6b3b; border-color: var(--gruen); color: #fff; }
+  .schalter .zustandtext { font-size: 11px; font-weight: 400; opacity: .85; }
+  .schalter .marke { margin-top: 2px; }
+  .handy-mehr button { min-height: 40px; min-width: 88px; font-size: 13px; font-weight: 600; border-radius: 6px; }
   .hinweis { margin-top: 8px; padding: 7px 10px; border-radius: 5px; background: var(--blau-bg);
              border: 1px solid var(--blau); color: #cfe2fb; }
   .hinweis.rot { background: var(--rot-bg); border-color: var(--rot); color: #ffb3b0; }
@@ -530,9 +530,13 @@ function zeile(p, i) {
 
 function beginnText(s) {
   if (!s.startzeit) return `<span class="marke rot">Startzeit fehlt – Automatik wartet</span>`;
-  if (s.datum && s.datum !== s.heute) {
+  // Anderer Tag: zeitgesteuerte Dinge (Anfangsszene, Stream-Start, Weiter bei erkanntem Lied) erst am Tag des
+  // Ablaufs, damit beim Ausprobieren nichts von selbst live geht. Vergangen: sagt schon der rote Hinweis darunter.
+  if (s.datum && s.datum < s.heute) return "";
+  if (s.datum && s.datum > s.heute) {
     const [j, m, t] = s.datum.split("-");
-    return `<span class="marke gelb">Ablauf für ${t}.${m}.${j} – heute keine Automatik</span>`;
+    const tag = ["So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"][new Date(+j, +m - 1, +t).getDay()];
+    return `<span class="marke" title="Anfangsszene, Stream-Start und Weiterschalten bei erkanntem Lied laufen erst am ${t}.${m}. von selbst – damit beim Ausprobieren nichts live geht. Von Hand geht alles schon jetzt.">${tag} ${t}.${m}. – Start von selbst erst an dem Tag</span>`;
   }
   if (s.begonnen) return `<span class="marke gruen">läuft seit ${esc(s.startzeit)}</span>`;
   const [h, min] = s.startzeit.split(":").map(Number);

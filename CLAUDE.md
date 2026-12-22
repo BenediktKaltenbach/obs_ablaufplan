@@ -213,6 +213,9 @@ Der Nutzer startet `einrichten.cmd`, oder du führst die Schritte selbst aus. De
       Handy: Kategorien/Laden als Knöpfe im Kopf (`handy-mehr`). QR-Codes gleich groß, Adresse → `/app`.
       Mikro-Gruppen (`Mikros.gruppen`, `mikro_gruppe_neu/_mitglied/_loeschen`, nur Abkürzung beim Eintragen
       im Dock; „+ Mikro“ trägt die Mitglieder einzeln ein). QR-Beschriftung: „Web-App im Browser“ / „Android-App installieren“.
+      Automatik-Schalter (Dock + Handy) als Rechteck-Tasten wie am Stream Deck (Name/Zustand, grün = an).
+      Datums-Hinweis: vergangener Ablauf nur der rote Hinweis; künftiger „Start von selbst erst an dem Tag“
+      (`begonnen()`, Anfangsszene, Stream-Start nur am Tag des Ablaufs).
       Kein Szenenspeicher fürs Pult (Nutzer): nur Ansichten (Layout, `ton_ansicht_*`) und EQ-Vorlagen
       (`ton_eq_merken/_anwenden/_loeschen`, nur vollständig bekannter EQ), beides in mischer.json.
       Android-App `android/` (WebView-Hülle ohne AndroidX, `RegieApp`-Brücke: version/adresse/setzeAdresse/
