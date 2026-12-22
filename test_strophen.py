@@ -61,6 +61,10 @@ def main() -> int:
            "ein Refrain, mehrere Strophen: Refrain zwischen den Strophen")
     pruefe(st.mit_refrain(info, ["Refrain", "Vers 1", "Vers 2"]) == ["Refrain", "Vers 1", "Refrain", "Vers 2", "Refrain"],
            "Refrain vor der ersten Strophe: Lied beginnt mit dem Refrain")
+    gstop = {"teile": [("Vers 1", 1), ("Refrain", 1)] + [(f"Vers {k}", 1) for k in range(2, 7)],
+             "vers_order_datei": ["Vers 1", "Refrain", "Vers 2", "Refrain", "Vers 5", "Refrain"]}
+    pruefe(st.aus_strophen(gstop, [1, 2, 5, 6]) == (["Vers 1", "Refrain", "Vers 2", "Refrain", "Vers 5", "Refrain", "Vers 6", "Refrain"], []),
+           "Strophe 6 steht nicht in der VerseOrder der Datei, aber im Lied: mit Refrain")
     vorn = {"teile": [("Refrain", 1), ("Vers 1", 1), ("Vers 2", 1), ("Vers 3", 1)], "vers_order_datei": None}
     pruefe(st.aus_strophen(vorn, [1, 3]) == (["Refrain", "Vers 1", "Refrain", "Vers 3", "Refrain"], []),
            "Strophen 1 und 3, Refrain am Anfang: R 1 R 3 R")

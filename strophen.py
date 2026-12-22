@@ -110,6 +110,13 @@ def aus_strophen(info: dict, strophen: list[int]) -> tuple[list[str], list[int]]
             block = None if v in bloecke else bloecke.setdefault(v, [n])  # Wiederholung: ignorieren
         elif block is not None:
             block.append(n)
+    # Strophen, die in der Datei stehen, aber nicht in der Standardfolge (#VerseOrder=1,R,2,R,5,R,STOP
+    # und der Ablauf will 6): bekommen dasselbe Muster wie die erste Strophe (z. B. Refrain danach)
+    muster = next((b[1:] for v, b in sorted(bloecke.items())), [])
+    for n in namen:
+        v = vers_nr(info, n)
+        if v is not None and v not in bloecke:
+            bloecke[v] = [n] + list(muster)
     refrains = list(dict.fromkeys(n for n in namen if _ist_refrain(n)))
     nur_einmal = len(refrains) == 1 and sum(1 for n in standard if _ist_refrain(n)) <= 1
     if nur_einmal:  # Refrain nur einmal in der Folge: nach jeder gewaehlten Strophe
