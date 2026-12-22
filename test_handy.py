@@ -115,6 +115,24 @@ def main() -> int:
         vorher = p.ablauf.automatik
         befehl(netz, {"aktion": "ablauf_automatik", "wert": not vorher}, cookie)
         pruefe(p.ablauf.automatik is (not vorher), "Befehl vom Handy wirkt")
+        print("5b) Android-App (APK) ohne Anmeldung, mit Version; QR nur wenn da")
+        import panel as panel_modul
+
+        alt = panel_modul.APK, panel_modul.APK_VERSION
+        with tempfile.TemporaryDirectory() as td:
+            panel_modul.APK = Path(td) / "Regie.apk"
+            panel_modul.APK_VERSION = Path(td) / "version.json"
+            s, _, _ = anfrage(netz, "GET", "/app.apk")
+            pruefe(s == 404 and not fern.schnappschuss()["apk_qr"], "keine APK: 404, kein QR-Code")
+            panel_modul.APK.write_bytes(b"PK-test")
+            panel_modul.APK_VERSION.write_text('{"version": 7, "datum": "22.12.2026"}', encoding="utf-8")
+            s, k, t = anfrage(netz, "GET", "/app.apk")
+            pruefe(s == 200 and t == "PK-test" and "android" in k.get("Content-Type", ""), "APK ohne Anmeldung")
+            s, _, t = anfrage(netz, "GET", "/app/apk-version")
+            pruefe(s == 200 and json.loads(t)["version"] == 7, "Version abfragbar")
+            fs = fern.schnappschuss()
+            pruefe(fs["apk_qr"].startswith("<svg") and fs["apk_version"] == 7, "dritter QR-Code mit Version")
+        panel_modul.APK, panel_modul.APK_VERSION = alt
         pruefe(befehl(netz, {"aktion": "beenden"}, cookie) == 403 and not p.ende.is_set(), "Beenden vom Handy: gesperrt")
         pruefe(befehl(netz, {"aktion": "fern_an", "wert": False}, cookie) == 403 and fern.server is not None,
                "Handy-Einstellungen vom Handy: gesperrt")

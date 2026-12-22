@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+ body { margin: 0; padding: 28px 22px; background: #12161d; color: #e8e9ee; font: 17px/1.45 system-ui, sans-serif; }
+ h1 { font-size: 24px; margin: 0 0 6px; }
+ input { width: 100%; box-sizing: border-box; font-size: 20px; padding: 12px; border-radius: 10px; border: 1px solid #3a4556; background: #1d2430; color: #fff; }
+ button { margin-top: 14px; width: 100%; font-size: 19px; padding: 14px; border: 0; border-radius: 10px; background: #2f6fb8; color: #fff; }
+ .leise { color: #9aa3b2; font-size: 15px; }
+ .rot { background: #5a1e22; padding: 10px 12px; border-radius: 10px; margin: 14px 0; }
+</style></head><body>
+<h1>Regie</h1>
+<p class="leise">Ablauf, Ton und SongBeamer im Gottesdienst.</p>
+<div id="fehler" class="rot" hidden></div>
+<p>Adresse des Regie-Plugins:</p>
+<input id="adr" inputmode="url" autocapitalize="off" autocorrect="off" placeholder="192.168.178.35:8766">
+<p class="leise">Steht im OBS-Dock „Ablauf“ unter <b>Handy-Bedienung</b> (unter dem QR-Code).
+ Das Handy muss im Kirchen-WLAN sein.</p>
+<button id="los">Verbinden</button>
+<script>
+const a = window.RegieApp ? RegieApp.adresse() : "";
+document.getElementById("adr").value = a;
+const h = decodeURIComponent(location.hash);
+if (h.startsWith("#fehler=")) {
+  const f = document.getElementById("fehler");
+  f.hidden = false;
+  f.textContent = `Keine Verbindung zu ${h.slice(8) || "dem Regie-Plugin"}. Läuft OBS mit der Handy-Bedienung, und ist das Handy im Kirchen-WLAN?`;
+}
+document.getElementById("los").onclick = () => {
+  const v = document.getElementById("adr").value.trim();
+  if (v && window.RegieApp) RegieApp.setzeAdresse(v);
+};
+document.getElementById("adr").onkeydown = (e) => { if (e.key === "Enter") document.getElementById("los").click(); };
+</script>
+</body></html>

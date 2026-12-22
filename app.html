@@ -35,6 +35,16 @@ button[disabled] { opacity: .4; }
 #band-rahmen { flex: 1; overflow: hidden; position: relative; }
 #band { display: flex; height: 100%; width: 300%; transition: transform .25s ease; }
 .teil { flex: none; min-width: 0; width: calc(100% / 3); height: 100%; display: flex; flex-direction: column; position: relative; overflow: hidden; }
+/* Tablet: zwei oder drei Teile nebeneinander (Kopf-Knoepfe schalten Teile zu/ab) */
+body.geteilt #band { width: 100%; transform: none !important; transition: none; }
+body.geteilt .teil { flex: 1 1 0; width: auto; border-left: 1px solid var(--linie); }
+body.geteilt .teil:first-of-type, body.geteilt .teil.erst { border-left: none; }
+body.geteilt .teil.weg { display: none; }
+body.geteilt #kopf button:not(.an) { opacity: .55; }
+#kopf .teilen { flex: none; display: none; }
+body.breit #kopf .teilen { display: block; }
+#teil2 { container-type: inline-size; }
+@container (max-width: 460px) { #teil2 #sb-folien { grid-template-columns: minmax(0, 1fr); } }
 #ablauf-rahmen { flex: 1; border: 0; width: 100%; background: var(--grund); }
 .hinweis { padding: 8px 12px; background: #3a2b12; color: #f3d9a7; font-size: 13px; }
 .hinweis.rot { background: #3d1717; color: #f2b8b6; }
@@ -64,6 +74,10 @@ button[disabled] { opacity: .4; }
 #installieren { position: fixed; left: 10px; right: 10px; bottom: 80px; z-index: 25; background: #1d3350; border: 1px solid var(--blau);
   border-radius: 14px; padding: 12px; display: none; box-shadow: 0 6px 20px #000a; }
 #installieren.offen { display: block; }
+#app-update { position: fixed; left: 10px; right: 10px; top: 54px; z-index: 26; background: #1d3a26; border: 1px solid #3f9a57;
+  border-radius: 12px; padding: 12px; display: none; }
+#app-update.offen { display: block; }
+#app-update .zeile { margin-top: 10px; }
 #installieren .zeile { margin-top: 10px; }
 .fader { flex: 1; position: relative; border-radius: 8px; background: #151a22; min-height: 120px; touch-action: none; }
 .fader .schiene { position: absolute; left: 50%; top: 10px; bottom: 10px; width: 6px; margin-left: -3px; border-radius: 3px; background: #0b0e13; }
@@ -160,6 +174,7 @@ input[type=text], input[type=number] { font: inherit; background: #151a22; color
   <button data-teil="0">Ablauf<span class="punkt" id="p0"></span></button>
   <button data-teil="1">Ton<span class="punkt" id="p1"></span></button>
   <button data-teil="2">SongBeamer<span class="punkt" id="p2"></span></button>
+  <button class="teilen" id="teilen-knopf" title="Tablet: Teile nebeneinander zeigen (Knöpfe links schalten Teile zu oder ab)">◫</button>
 </nav>
 <div id="hoer-leiste"><span>🎧 Du hörst den Stream-Ton (live)</span><div id="hoer-pegel"><div></div></div><button id="hoer-stopp">Stopp</button></div>
 <div id="band-rahmen">
@@ -222,8 +237,14 @@ input[type=text], input[type=number] { font: inherit; background: #151a22; color
         <div class="klein">Haken = in der App zeigen. Pfeile = Reihenfolge. Gilt nur für dieses Gerät.</div>
         <div id="menue-liste"></div>
         <div class="gruppe">
-          <h4>Kanal dazu (wie im Reiter Mikros)</h4>
+          <h4>Kanal hinzufügen (wie im Reiter Mikros)</h4>
           <div class="zeile"><input type="text" id="neu-name" placeholder="Name, z. B. Orgel"><input type="number" id="neu-kanal" placeholder="Pult-Kanal" min="1" max="32" style="max-width:110px"><button id="neu-knopf" style="flex:none">＋</button></div>
+        </div>
+        <div class="gruppe">
+          <h4>Ton-Einstellungen merken</h4>
+          <div class="klein">Merkt Fader, ON, Pan und EQ aller Kanäle (und OBS-Quellen), soweit bekannt. Laden setzt nur, was anders ist – nach Rückfrage.</div>
+          <div class="zeile"><input type="text" id="merk-name" placeholder="Name, z. B. Gottesdienst mit Band"><button id="merk-knopf" style="flex:none">Merken</button></div>
+          <div id="speicher-liste"></div>
         </div>
         <div class="gruppe">
           <h4>OBS-Audioquellen als Kanal</h4>
@@ -270,6 +291,10 @@ input[type=text], input[type=number] { font: inherit; background: #151a22; color
 
 <div id="frage"><div class="kasten"><div id="frage-text"></div><div class="knoepfe" id="frage-knoepfe"></div></div></div>
 <div id="toast"></div>
+<div id="app-update"><b>Neue Version der Regie-App</b>
+  <div class="klein" id="app-update-text" style="margin-top:4px"></div>
+  <div class="zeile"><a id="app-update-los" href="/app.apk"><button>Jetzt aktualisieren</button></a><button id="app-update-spaeter">Später</button></div>
+</div>
 <div id="installieren">
   <b>Regie als Symbol auf den Startbildschirm?</b>
   <div class="klein" id="installieren-text" style="margin-top:6px"></div>
@@ -320,17 +345,55 @@ function frage(text, knoepfe) {
 }
 
 // ======================= Teile + Wischen =======================
+// Tablet (Nutzer, 22.12.2026): ab ~700 px zwei, ab ~1100 px drei Teile nebeneinander.
+// "neben" = gewaehlte Teile (auf diesem Geraet gemerkt); passen weniger hin, gelten die ersten.
+let neben = JSON.parse(localStorage.getItem("appNeben") || "null") || [0, 1, 2];
+let teilenAn = localStorage.getItem("appTeilen") !== "0";
+const passen = () => innerWidth >= 1100 ? 3 : innerWidth >= 700 ? 2 : 1;
+function sichtbar() {
+  const n = teilenAn ? passen() : 1;
+  if (n < 2) return [teil];
+  const w = neben.includes(teil) ? [teil, ...neben.filter((x) => x !== teil)] : [teil, ...neben];
+  return [...new Set(w)].slice(0, n).sort();
+}
+const sieht = (n) => sichtbar().includes(n);
 function zeigeTeil(n) {
   teil = Math.max(0, Math.min(2, n));
   localStorage.setItem("appTeil", teil);
-  $("band").style.transform = `translateX(${-teil * 100 / 3}%)`;
-  document.querySelectorAll("#kopf button").forEach((b) => b.classList.toggle("an", +b.dataset.teil === teil));
+  const sv = sichtbar(), geteilt = sv.length > 1;
+  document.body.classList.toggle("geteilt", geteilt);
+  document.body.classList.toggle("breit", passen() > 1);
+  $("teilen-knopf").classList.toggle("an", teilenAn && passen() > 1);
+  for (let i = 0; i < 3; i++) {
+    $("teil" + i).classList.toggle("weg", !sv.includes(i));
+    $("teil" + i).classList.toggle("erst", i === sv[0]);
+  }
+  $("band").style.transform = geteilt ? "" : `translateX(${-teil * 100 / 3}%)`;
+  document.querySelectorAll("#kopf button[data-teil]").forEach((b) => b.classList.toggle("an", sv.includes(+b.dataset.teil)));
   // Live-Bild im Ablauf nur laden, solange man es sieht (Netz fuer den Stream schonen)
-  try { $("ablauf-rahmen").contentWindow.appSichtbar?.(teil === 0); } catch (_) {}
-  if (teil === 1) tonHolen();
-  if (teil === 2) sbHolen();
+  try { $("ablauf-rahmen").contentWindow.appSichtbar?.(sv.includes(0)); } catch (_) {}
+  if (sv.includes(1)) { tonHolen(); if (ton) requestAnimationFrame(tonZeichnen); }
+  if (sv.includes(2)) sbHolen();
 }
-document.querySelectorAll("#kopf button").forEach((b) => b.onclick = () => zeigeTeil(+b.dataset.teil));
+document.querySelectorAll("#kopf button[data-teil]").forEach((b) => b.onclick = () => {
+  const n = +b.dataset.teil, sv = sichtbar();
+  if (sv.length > 1 && sv.includes(n)) {         // geteilt: angetippten Teil ab-, sonst zuschalten
+    neben = sv.filter((x) => x !== n);
+    teil = neben[0];
+  } else if (sv.length > 1 || (teilenAn && passen() > 1 && sv.length < passen())) {
+    neben = [...new Set([...sv, n])];
+    teil = n;
+  } else teil = n;
+  if (teilenAn && passen() > 1) localStorage.setItem("appNeben", JSON.stringify(neben));
+  zeigeTeil(teil);
+});
+$("teilen-knopf").onclick = () => {
+  teilenAn = !teilenAn; localStorage.setItem("appTeilen", teilenAn ? "1" : "0");
+  if (teilenAn && neben.length < 2) neben = [0, 1, 2];
+  zeigeTeil(teil);
+};
+let groesseUhr = null;
+addEventListener("resize", () => { clearTimeout(groesseUhr); groesseUhr = setTimeout(() => zeigeTeil(teil), 150); });
 
 function wischen(doc) {
   let x0 = 0, y0 = 0, t0 = 0, aus = false;
@@ -341,6 +404,7 @@ function wischen(doc) {
   doc.addEventListener("touchend", (e) => {
     if (aus) return;
     const t = e.changedTouches[0], dx = t.clientX - x0, dy = t.clientY - y0;
+    if (sichtbar().length > 1) return;  // nebeneinander: kein Wischen
     if (Math.abs(dx) > 70 && Math.abs(dx) > 1.8 * Math.abs(dy) && Date.now() - t0 < 700) zeigeTeil(teil + (dx < 0 ? 1 : -1));
   }, { passive: true });
 }
@@ -421,7 +485,7 @@ function anzahl() {
 
 async function tonHolen() {
   clearTimeout(tonUhr);
-  if (teil !== 1 || document.hidden) return;
+  if (!sieht(1) || document.hidden) return;
   try {
     const d = await holeJson("/ton/status");
     if (d) { ton = d; tonZeichnen(); }
@@ -448,7 +512,7 @@ function tonZeichnen() {
   s.style.gridTemplateColumns = `repeat(${n}, minmax(0, 1fr))`;
   if (!liste.length) {
     s.dataset.sch = "";
-    s.innerHTML = '<div class="klein" style="grid-column:1/-1;padding:20px;text-align:center">Noch keine Kanäle. Unten rechts ☰ → Kanal dazu (oder im Dock-Reiter Mikros).</div>';
+    s.innerHTML = '<div class="klein" style="grid-column:1/-1;padding:20px;text-align:center">Noch keine Kanäle. Unten rechts ☰ → Kanal hinzufügen (oder im Dock-Reiter Mikros).</div>';
   } else {
     // Streifen nur neu bauen, wenn sich die Auswahl aendert; sonst nur auffrischen (Tipps gehen nicht verloren)
     const sch = JSON.stringify(zeigen.map((k) => [k.name, k.nr]));
@@ -721,6 +785,7 @@ function menueZeichnen() {
     x.classList.toggle("an", x.dataset.b === b);
     x.onclick = () => { localStorage.setItem("tonBreite", x.dataset.b); menueZeichnen(); tonZeichnen(); };
   });
+  speicherZeichnen();
   $("raum-gelernt").textContent = ton.raum_gelernt ? `Gelernt: ${ton.raum_gelernt} Schalter.` : "Noch nicht gelernt.";
   const ab = ton.abfragbar || [];
   $("abfrage-info").textContent = ab.length ? `Schon bekannt: ${ab.map((p) => PARAM[p]?.name || (p === "on" ? "ON" : p === "eq_on" ? "EQ an/aus" : p)).join(", ")}.`
@@ -741,6 +806,55 @@ function menueZeichnen() {
     }
   }
 }
+function speicherZeichnen() {
+  const l = $("speicher-liste"), sp = ton.speicher || [];
+  const stand = JSON.stringify(sp);
+  if (l.dataset.stand === stand) return;
+  l.dataset.stand = stand; l.innerHTML = "";
+  for (const e of sp) {
+    const z = document.createElement("div"); z.className = "menue-zeile";
+    const t = document.createElement("span"); t.innerHTML = `<b></b><br><span class="klein"></span>`;
+    t.querySelector("b").textContent = e.name;
+    t.querySelector(".klein").textContent = `${e.zeit} · ${e.kanaele.length} Kanäle`;
+    const laden = document.createElement("button"); laden.textContent = "Laden";
+    laden.onclick = () => speicherLaden(e);
+    const weg = document.createElement("button"); weg.textContent = "×";
+    weg.onclick = async () => { if (await frage(`„${e.name}“ löschen?`, [{ text: "Löschen", wert: true }])) befehl({ aktion: "ton_speicher_loeschen", name: e.name }); };
+    z.append(t, laden, weg); l.appendChild(z);
+  }
+}
+function kanalName(kid) {
+  const [art, wer] = [kid.slice(0, kid.indexOf(":")), kid.slice(kid.indexOf(":") + 1)];
+  if (art === "obs") return wer + " (OBS)";
+  const k = ton.kanaele.find((x) => x.art !== "obs" && String(x.nr) === wer);
+  return k ? `${k.name} (K ${wer})` : `Pult-Kanal ${wer}`;
+}
+// Laden: Kanaele waehlen (alle vorausgewaehlt), dann setzen. Faderspruenge moeglich -> deutlich fragen
+async function speicherLaden(e) {
+  const k = $("frage-knoepfe"), auswahl = new Set(e.kanaele);
+  $("frage-text").textContent = `„${e.name}“ laden? Diese Kanäle werden am Pult/in OBS auf die gemerkten Werte gestellt (Fader können springen):`;
+  k.innerHTML = "";
+  for (const kid of e.kanaele) {
+    const z = document.createElement("label"); z.className = "menue-zeile";
+    const cb = document.createElement("input"); cb.type = "checkbox"; cb.checked = true;
+    cb.onchange = () => cb.checked ? auswahl.add(kid) : auswahl.delete(kid);
+    const t = document.createElement("span"); t.textContent = kanalName(kid);
+    z.append(cb, t); k.appendChild(z);
+  }
+  const ja = document.createElement("button"); ja.textContent = "Jetzt laden"; ja.style.background = "#5c3a10";
+  const nein = document.createElement("button"); nein.textContent = "Abbrechen";
+  ja.onclick = () => { $("frage").classList.remove("offen"); if (auswahl.size) befehl({ aktion: "ton_laden", name: e.name, kanaele: [...auswahl] }); };
+  nein.onclick = () => $("frage").classList.remove("offen");
+  k.append(ja, nein);
+  $("frage").classList.add("offen");
+}
+$("merk-knopf").onclick = async () => {
+  const name = $("merk-name").value.trim();
+  if (!name) { toast("Bitte einen Namen eingeben", true); return; }
+  if ((ton.speicher || []).some((e) => e.name === name) &&
+      !await frage(`„${name}“ gibt es schon. Überschreiben?`, [{ text: "Überschreiben", wert: true }])) return;
+  if (await befehl({ aktion: "ton_merken", name })) $("merk-name").value = "";
+};
 $("neu-knopf").onclick = async () => {
   const name = $("neu-name").value.trim(), kanal = $("neu-kanal").value.trim();
   if (!name || !kanal) { toast("Name und Pult-Kanal angeben", true); return; }
@@ -814,7 +928,7 @@ addEventListener("resize", () => ton && tonZeichnen());
 let sb = null, sbUhr = null, sbAlteSeite = null;
 async function sbHolen() {
   clearTimeout(sbUhr);
-  if (teil !== 2 || document.hidden) return;
+  if (!sieht(2) || document.hidden) return;
   try {
     const d = await holeJson("/sb/status");
     if (d) { sb = d; sbZeichnen(); }
@@ -888,8 +1002,28 @@ function planZeichnen() {
 // "Nicht mehr fragen" gewaehlt wurde; "Spaeter" fragt nach 7 Tagen wieder.
 let installEreignis = null;
 addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); installEreignis = e; $("inst-ja").hidden = false; });
+// In der Android-App (window.RegieApp): Update anbieten, wenn das Plugin eine neuere APK hat.
+// Die Seiten selbst sind immer aktuell (kommen vom Rechner); die APK braucht man nur selten neu.
+async function updatePruefen() {
+  if (!window.RegieApp) return;
+  try {
+    const v = await (await fetch("/app/apk-version")).json(), hier = RegieApp.version();
+    if (!v.version || v.version <= hier || sessionStorage.getItem("updateSpaeter") === String(v.version)) return;
+    $("app-update-text").textContent = `Version ${v.version} vom ${v.datum} (du hast ${hier}). Nach dem Herunterladen „Installieren“ tippen – deine Einstellungen bleiben.`;
+    $("app-update").classList.add("offen");
+    $("app-update-spaeter").onclick = () => { sessionStorage.setItem("updateSpaeter", String(v.version)); $("app-update").classList.remove("offen"); };
+  } catch (_) {}
+}
+updatePruefen(); setInterval(updatePruefen, 30 * 60e3);
+if (window.RegieApp) {  // Adresse aendern nur in der Android-App
+  const z = document.createElement("div"); z.className = "gruppe";
+  z.innerHTML = `<h4>Android-App</h4><div class="klein">Version ${RegieApp.version()} · verbunden mit ${RegieApp.adresse()}</div>
+    <div class="zeile"><button id="adresse-aendern">Andere Adresse …</button></div>`;
+  $("ton-menue").querySelector(".gruppe").parentNode.appendChild(z);
+  $("adresse-aendern").onclick = () => RegieApp.adresseAendern();
+}
 function installHinweis() {
-  const vomSymbol = matchMedia("(display-mode: standalone)").matches || matchMedia("(display-mode: fullscreen)").matches || navigator.standalone;
+  const vomSymbol = !!window.RegieApp || matchMedia("(display-mode: standalone)").matches || matchMedia("(display-mode: fullscreen)").matches || navigator.standalone;
   const merk = localStorage.getItem("installHinweis") || "";
   if (vomSymbol || merk === "nie" || (merk && Date.now() - +merk < 7 * 864e5)) return;
   const ua = navigator.userAgent, ios = /iPhone|iPad|iPod/.test(ua) || (ua.includes("Macintosh") && navigator.maxTouchPoints > 1);
@@ -904,7 +1038,7 @@ $("inst-spaeter").onclick = () => { $("installieren").classList.remove("offen");
 $("inst-nie").onclick = () => { $("installieren").classList.remove("offen"); localStorage.setItem("installHinweis", "nie"); };
 setTimeout(installHinweis, 2500);
 
-document.addEventListener("visibilitychange", () => { if (!document.hidden) { if (teil === 1) tonHolen(); if (teil === 2) sbHolen(); } });
+document.addEventListener("visibilitychange", () => { if (!document.hidden) { if (sieht(1)) tonHolen(); if (sieht(2)) sbHolen(); } });
 zeigeTeil(teil);
 </script>
 </body>

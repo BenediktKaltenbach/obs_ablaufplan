@@ -35,6 +35,17 @@ ASSISTENT_SEITE = Path(__file__).with_name("assistent.html")  # Fragen Schritt f
 APP_SEITE = Path(__file__).with_name("app.html")  # Handy-App: Ablauf | Ton | SongBeamer
 APP_DATEIEN = {"/app.webmanifest": (Path(__file__).with_name("app.webmanifest"), "application/manifest+json"),
                "/app-symbol.svg": (Path(__file__).with_name("app-symbol.svg"), "image/svg+xml")}
+# Android-App: baut GitHub (.github/workflows/android.yml) nach apk/, kommt mit git pull hierher
+APK = Path(__file__).parent / "apk" / "Regie.apk"
+APK_VERSION = APK.with_name("version.json")
+
+
+def apk_version() -> dict:
+    """{"version": n, "datum": ...} der APK im Ordner, {} wenn keine da ist."""
+    try:
+        return json.loads(APK_VERSION.read_text(encoding="utf-8")) if APK.exists() else {}
+    except (OSError, ValueError):
+        return {}
 
 
 class _Server(ThreadingHTTPServer):
@@ -138,8 +149,17 @@ def starte_panel(port: int, warten_s: float = 10, fern=None) -> Panel | None:
                 pass  # Handy hat aufgehoert
 
         def _app_datei(self, pfad: str) -> None:
-            datei, art = APP_DATEIEN[pfad]
-            self._antwort(200, datei.read_bytes(), art)
+            if pfad == "/app.apk":
+                if not APK.exists():
+                    self._antwort(404)
+                    return
+                self._antwort(200, APK.read_bytes(), "application/vnd.android.package-archive",
+                              kopf={"Content-Disposition": 'attachment; filename="Regie.apk"'})
+            elif pfad == "/app/apk-version":
+                self._antwort(200, json.dumps(apk_version()).encode())
+            else:
+                datei, art = APP_DATEIEN[pfad]
+                self._antwort(200, datei.read_bytes(), art)
 
         def do_GET(self):
             pfad = self.path.split("?", 1)[0]
@@ -153,7 +173,8 @@ def starte_panel(port: int, warten_s: float = 10, fern=None) -> Panel | None:
                     elif pfad in ("/app", "/app/"):  # nach der PIN zurueck in die App
                         self._antwort(303, kopf={"Location": "/login",
                                                  "Set-Cookie": "lf_ziel=app; Path=/; Max-Age=600; SameSite=Lax"})
-                    elif pfad in APP_DATEIEN:  # Manifest und Symbol braucht der Browser ohne Anmeldung
+                    elif pfad in APP_DATEIEN or pfad in ("/app.apk", "/app/apk-version"):
+                        # Manifest/Symbol braucht der Browser ohne Anmeldung; die APK laedt der Browser (ohne Cookie der App)
                         self._app_datei(pfad)
                     else:
                         self._antwort(303, kopf={"Location": "/login"})
@@ -167,7 +188,7 @@ def starte_panel(port: int, warten_s: float = 10, fern=None) -> Panel | None:
                 self._antwort(200, ABLAUF_SEITE.read_bytes(), "text/html; charset=utf-8")
             elif pfad in ("/app", "/app/"):  # Handy-App: Ablauf | Ton | SongBeamer
                 self._antwort(200, APP_SEITE.read_bytes(), "text/html; charset=utf-8")
-            elif pfad in APP_DATEIEN:
+            elif pfad in APP_DATEIEN or pfad in ("/app.apk", "/app/apk-version"):
                 self._app_datei(pfad)
             elif pfad == "/ton/status":
                 stand = panel.mischer.schnappschuss() if panel.mischer else {"laedt": True}

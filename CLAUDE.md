@@ -211,6 +211,12 @@ Der Nutzer startet `einrichten.cmd`, oder du führst die Schritte selbst aus. De
       Abhören (`abhoeren.py`, `/ton/abhoeren`, PCM 48 kHz roh, WASAPI-Loopback über `soundcard` vom
       OBS-Monitoring-Gerät `[ton] abhoeren_geraet`; leer = aus, nie Raum-Lautsprecher raten).
       Handy: Kategorien/Laden als Knöpfe im Kopf (`handy-mehr`). QR-Codes gleich groß, Adresse → `/app`.
+      Ton-Speicher (`ton_merken`/`ton_laden`/`ton_speicher_loeschen`, `speicher` in mischer.json).
+      Android-App `android/` (WebView-Hülle ohne AndroidX, `RegieApp`-Brücke: version/adresse/setzeAdresse/
+      adresseAendern), gebaut von GitHub Actions nach `apk/Regie.apk` + `apk/version.json` (Commit vom Bot →
+      vor dem nächsten Push `git pull`). Schlüssel nur als GitHub-Secrets (`ANDROID_SCHLUESSEL`
+      base64, `ANDROID_PASSWORT`), Sicherung am Laptop `Dokumente/SongBeamer/Regie-Android-Schluessel` – nie ins
+      Repo, nie wechseln (sonst installiert sich kein Update). Plugin: `/app.apk`, `/app/apk-version` ohne Anmeldung.
     - Fragen im Dock als Pop-up nur beim ersten Laden eines Ablaufs auf diesem Rechner (`schon_geladen`
       im Stand) und vor dem Gottesdienst. Kamera-Fragen (`ort: "kirche"`, nicht im Assistenten):
       Kameramann ja → Automatik aus; nein → Totale/Nah/Nah-Kategorien → `standard_kameras`

@@ -1,0 +1,42 @@
+# Baut die Android-App (Huelle um /app) und legt sie als apk/Regie.apk ins Repo.
+# Der Kirchenrechner bekommt sie mit "git pull"; das Regie-Plugin bietet sie per QR-Code an.
+name: Android-App
+on:
+  push:
+    branches: [main]
+    paths: ["android/**", ".github/workflows/android.yml"]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  bauen:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17" }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: "8.11.1" }
+      - name: Schluessel
+        env:
+          ANDROID_SCHLUESSEL: ${{ secrets.ANDROID_SCHLUESSEL }}
+        run: |
+          if [ -z "$ANDROID_SCHLUESSEL" ]; then
+            echo "::error::Secret ANDROID_SCHLUESSEL fehlt (siehe Regie-Android-Schluessel/LIESMICH.txt auf dem Laptop)"; exit 1
+          fi
+          echo "$ANDROID_SCHLUESSEL" | base64 -d > "$RUNNER_TEMP/regie.p12"
+      - name: Bauen
+        env:
+          ANDROID_PASSWORT: ${{ secrets.ANDROID_PASSWORT }}
+        run: ANDROID_SCHLUESSEL_DATEI="$RUNNER_TEMP/regie.p12" gradle -p android assembleRelease --no-daemon
+      - name: Ins Repo legen
+        run: |
+          mkdir -p apk
+          cp android/app/build/outputs/apk/release/app-release.apk apk/Regie.apk
+          printf '{"version": %s, "datum": "%s"}\n' "$GITHUB_RUN_NUMBER" "$(date +%d.%m.%Y)" > apk/version.json
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add apk
+          git commit -m "Android-App gebaut (Version $GITHUB_RUN_NUMBER) [skip ci]"
+          git pull --rebase origin main
+          git push origin HEAD:main

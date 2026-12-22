@@ -618,7 +618,8 @@ function handyBereich(s) {
   if (!f.aktiv) return h + `<div class="leise" style="margin-top:6px">Einschalten, dann erscheinen hier ein QR-Code und die PIN.</div>`;
   if (f.qr || f.wlan_qr) h += `<div class="handy-qr">
       ${f.wlan_qr ? `<div>${f.wlan_qr}1. WLAN „${esc(f.wlan_name)}“</div>` : ""}
-      ${f.qr ? `<div>${f.qr}${f.wlan_qr ? "2. " : ""}App öffnen</div>` : ""}</div>`;
+      ${f.qr ? `<div>${f.qr}${f.wlan_qr ? "2. " : ""}App öffnen</div>` : ""}
+      ${f.apk_qr ? `<div title="Android: einmal installieren (Installieren aus dieser Quelle erlauben). Gibt es eine neue Version, meldet die App sich selbst; derselbe Code holt das Update.">${f.apk_qr}Android-App<br>Version ${f.apk_version} · auch Update</div>` : ""}</div>`;
   h += `<div class="raster" style="margin-top:8px">
     <span class="leise">Adresse</span><span>${f.adresse ? `<b style="word-break:break-all">${esc(f.adresse)}</b>` : "keine Netzwerkverbindung"}
       ${f.weitere.length ? `<div class="leise">oder ${f.weitere.map(esc).join(", ")}</div>` : ""}</span>

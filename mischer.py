@@ -41,7 +41,9 @@ GRENZEN = {"fader": (0, 1023), "pan": (0, 127), "on": (0, 1), "eq_on": (0, 1), "
 LERNEN_S = 15
 PAAR_FENSTER_S = 0.08   # CC und Parameter Change derselben Bewegung kommen so dicht hintereinander
 PAAR_NOETIG = 2          # so oft dieselbe Zuordnung gesehen -> gilt
-ABFRAGE_ALLE_S = 20      # Ton-Teil offen: hoechstens so oft alles abfragen
+ABFRAGE_ALLE_S = 20  # nur Sicherheitsnetz: Bewegungen am Pult kommen sofort. Mehr waere zu viel MIDI
+#                     (alle Kanaele x alle Werte ~ 1-2 s Leitung; das Pult soll fuer Mikro-Schalten frei bleiben)
+SZENE_WARTE_S = 1.0  # nach Szenenaufruf am Pult so bald neu abfragen      # Ton-Teil offen: hoechstens so oft alles abfragen
 
 
 def _14_zu_wert(param: str, h: int, l: int) -> int:
@@ -61,6 +63,7 @@ class Mischer:
         self.mikros = mikros  # mikros.Mikros (Kanaele, pult, verbunden)
         self.obs = obs        # obs_ton.ObsTon oder None
         self.obs_quellen: list[str] = []  # OBS-Audioquellen, die als Kanal erscheinen
+        self.speicher: dict[str, dict] = {}  # gemerkte Ton-Einstellungen: Name -> {"zeit", "kanaele": {id: {param: wert}}}
         self.datei = Path(datei) if datei else Path(__file__).with_name("mischer.json")
         self.lock = threading.RLock()
         self.werte: dict[int, dict[str, int]] = {}      # Pult-Kanal -> Parameter -> Wert
@@ -92,10 +95,13 @@ class Mischer:
                          for k, v in d.get("vorlagen", {}).items() if isinstance(v, dict) and v.get("kopf")}
         self._kopf_param = {v["kopf"]: k for k, v in self.vorlagen.items()}
         self.obs_quellen = [str(n) for n in d.get("obs_quellen", []) if n]
+        self.speicher = {str(k): v for k, v in d.get("speicher", {}).items()
+                         if isinstance(v, dict) and isinstance(v.get("kanaele"), dict)}
 
     def _speichern(self) -> None:
         try:
-            self.datei.write_text(json.dumps({"raum": self.raum, "vorlagen": self.vorlagen, "obs_quellen": self.obs_quellen}, ensure_ascii=False, indent=1), encoding="utf-8")
+            self.datei.write_text(json.dumps({"raum": self.raum, "vorlagen": self.vorlagen, "obs_quellen": self.obs_quellen,
+                                              "speicher": self.speicher}, ensure_ascii=False, indent=1), encoding="utf-8")
         except OSError as fehler:
             log.warning("Mischer: %s nicht gespeichert: %s", self.datei.name, fehler)
 
@@ -119,6 +125,10 @@ class Mischer:
                 self._setze_roh(ziel[0], ziel[1], wert)
         elif schluessel.startswith("sx:"):
             self._sysex_meldung(schluessel[3:], wert)
+        elif schluessel.startswith("pc:"):
+            # Szene am Pult aufgerufen: alle Werte springen, ohne einzelne Meldungen -> gleich neu abfragen
+            # (kurz warten, bis das Pult die Szene geladen hat)
+            self._abgefragt = time.monotonic() - ABFRAGE_ALLE_S + SZENE_WARTE_S
 
     def _setze_roh(self, kanal: int, teil: str, wert: int) -> None:
         with self.lock:
@@ -319,6 +329,65 @@ class Mischer:
             return None
         return any(stand)
 
+    # --- Ton-Einstellungen merken / laden -------------------------------------------
+    MERKEN = ("fader", "on", "pan", "att", "eq_on", *[f"{b}_{x}" for b in BAENDER for x in ("g", "f", "q")])
+
+    def _jetzt_alles(self) -> dict[str, dict[str, int]]:
+        """Alle bekannten Werte der gezeigten Kanaele: {"pult:17": {...}, "obs:Focusrite": {...}}."""
+        erg: dict[str, dict[str, int]] = {}
+        with self.lock:
+            for k in self._kanal_liste():
+                nr = self._nr(k)
+                if nr:
+                    w = {p: v for p, v in self.werte.get(nr, {}).items() if p in self.MERKEN}
+                    if w:
+                        erg[f"pult:{nr}"] = w
+        obs = self.obs
+        if obs is not None:
+            for n in self.obs_quellen:
+                st = obs.stand.get(n, {})
+                w = {}
+                if "db" in st:
+                    w["obs_vol"] = max(-600, min(0, round(st["db"] * 10)))
+                if "stumm" in st:
+                    w["on"] = 0 if st["stumm"] else 1
+                if w:
+                    erg[f"obs:{n}"] = w
+        return erg
+
+    def merken(self, name: str) -> int:
+        alles = self._jetzt_alles()
+        if not alles:
+            return 0
+        with self.lock:
+            self.speicher[name] = {"zeit": time.strftime("%d.%m.%Y %H:%M"), "kanaele": alles}
+            self.version += 1
+        self._speichern()
+        return sum(len(w) for w in alles.values())
+
+    def laden(self, name: str, nur: list[str] | None = None) -> int:
+        """Gemerkte Werte setzen, die anders sind als jetzt. nur = Kanal-Ids (sonst alle)."""
+        eintrag = self.speicher.get(name)
+        if not eintrag:
+            return 0
+        jetzt, n = self._jetzt_alles(), 0
+        for kid, werte in eintrag["kanaele"].items():
+            if nur is not None and kid not in nur:
+                continue
+            art, _, wer = kid.partition(":")
+            for param, wert in werte.items():
+                if jetzt.get(kid, {}).get(param) == wert:
+                    continue
+                if art == "pult" and wer.isdigit():
+                    n += bool(self.setzen(int(wer), param, wert))
+                elif art == "obs" and self.obs is not None:
+                    if param == "obs_vol":
+                        self.obs.setzen(wer, db=wert / 10)
+                    elif param == "on":
+                        self.obs.setzen(wer, stumm=not wert)
+                    n += 1
+        return n
+
     # --- Befehle / Anzeige -------------------------------------------------------
     def _melden(self, text: str, fehler: bool = False) -> None:
         with self.lock:
@@ -332,6 +401,24 @@ class Mischer:
             kanal = int(b.get("kanal", 0))
         except (TypeError, ValueError):
             kanal = 0
+        if a == "ton_merken":
+            name = str(b.get("name", "")).strip()[:60]
+            if name:
+                n = self.merken(name)
+                self._melden(f"„{name}“ gemerkt ({n} Werte)" if n else "Noch keine Werte bekannt – nichts gemerkt", not n)
+            return
+        if a == "ton_laden":
+            name = str(b.get("name", ""))
+            nur = b.get("kanaele")
+            n = self.laden(name, [str(x) for x in nur] if isinstance(nur, list) else None)
+            self._melden(f"„{name}“ geladen: {n} Werte geändert" if n else f"„{name}“: alles stand schon so")
+            return
+        if a == "ton_speicher_loeschen":
+            with self.lock:
+                self.speicher.pop(str(b.get("name", "")), None)
+                self.version += 1
+            self._speichern()
+            return
         if a == "ton_obs_quelle":  # OBS-Audioquelle als Kanal zeigen / weglassen
             name = str(b.get("name", ""))[:200]
             with self.lock:
@@ -415,6 +502,9 @@ class Mischer:
                                 "automatik": False, "fehlt": obs is not None and bool(obs.alle) and n not in obs.alle})
             return {"verbunden": bool(getattr(m, "verbunden", False)), "kanaele": kanaele,
                     "obs": None if self.obs is None else {"verbunden": self.obs.verbunden, "alle": list(self.obs.alle)},
+                    "speicher": [{"name": n, "zeit": v.get("zeit", ""), "kanaele": sorted(v["kanaele"]),
+                                  "werte": sum(len(w) for w in v["kanaele"].values())}
+                                 for n, v in sorted(self.speicher.items())],
                     "raum_gelernt": len(self.raum), "abfragbar": sorted(self.vorlagen), "lernen": max(0, round(self.lernen_bis - time.monotonic())),
                     "version": self.version,
                     "meldung": self.meldung if self.meldung and time.time() - self.meldung["zeit"] < 8 else None}

@@ -524,7 +524,15 @@ Wischen nach links/rechts oder oben antippen:
   Abfrage-Adresse es kennt – die lernt es von selbst, sobald am Pult so ein Regler einmal bewegt wird.
   OBS-Audioquellen (z. B. Focusrite) lassen sich im ☰ als Kanal dazunehmen (Lautstärke, stumm); in ihren
   Details hört man mit 🎧 den Stream-Ton live (Einrichtung: `KIRCHENRECHNER_TODO.md` 6h).
-  Beim ersten Start bietet die App an, sie auf den Startbildschirm zu legen. Werte mit ≈ sind aus dem
+  Beim ersten Start bietet die App an, sie auf den Startbildschirm zu legen.
+- **Ton-Einstellungen merken:** ☰ → Name eingeben → „Merken“ (Fader, ON, Pan, EQ aller Kanäle und
+  OBS-Quellen, soweit bekannt). „Laden“ fragt, welche Kanäle, und stellt nur, was anders ist.
+- **Android-App:** Dritter QR-Code im Dock (Handy-Bedienung) → Regie.apk herunterladen, installieren
+  (einmal „Installieren aus dieser Quelle“ erlauben), Adresse eingeben (steht unter dem QR-Code).
+  Vollbild, Bildschirm bleibt an. Die Seiten kommen vom Rechner, sind also immer aktuell. Gibt es eine
+  neue APK, meldet die App „Neue Version“ – ein Tipp holt sie. Gebaut wird sie auf GitHub
+  (`.github/workflows/android.yml`, bei Änderungen in `android/`) nach `apk/`; per `git pull` kommt
+  sie auf den Kirchenrechner. Werte mit ≈ sind aus dem
   Handbuch umgerechnet. Das Pult spricht die App über die Werks-CC-Tabelle an (`pult_tabelle.py`),
   Raum-Busse werden einmal gelernt (`mischer.json`).
 - **SongBeamer:** Folien des laufenden Lieds, aktuelle mit Rahmen; antippen = diese Folie. Unten

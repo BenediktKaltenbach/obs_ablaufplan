@@ -34,6 +34,11 @@ SPERRE_S = 60         # erste Sperre, danach jeweils doppelt
 SPERRE_MAX_S = 3600
 
 
+def _apk_version() -> dict:
+    from panel import apk_version  # spaet: panel importiert dieses Modul
+    return apk_version()
+
+
 QR_PX = 150  # Anzeigegroesse der QR-Codes im Dock
 
 
@@ -240,6 +245,9 @@ class Fernbedienung:
             # WLAN-Code erst, wenn gespeichert (sonst fehlte das Passwort)
             "wlan_qr": self._qr(_wlan_text(self.wlan_name, self.wlan_passwort)) if self.wlan_name else "",
             "qr_paket": bool(self._qr("x")),
+            # Android-App (Huelle): zum ersten Installieren und fuer Updates dieselbe Adresse
+            "apk_qr": self._qr(adresse.replace("/app", "/app.apk")) if adresse and _apk_version() else "",
+            "apk_version": _apk_version().get("version"),
         }
 
 

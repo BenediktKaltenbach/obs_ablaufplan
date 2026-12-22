@@ -82,3 +82,12 @@ psalmen_liste.txt
 umbruch_entscheidungen.json
 verse_beispiele.html
 baeume_bericht.txt
+
+# Android-Bau
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+*.p12
+*.jks
+*.keystore
