@@ -190,6 +190,8 @@ Der Nutzer startet `einrichten.cmd`, oder du führst die Schritte selbst aus. De
       WebSocket-Verbindung (`obs_anbindung.neuer_client`), nur solange abgefragt, 5 s Leerlauf → zu
       (OBS wartet beim Beenden auf offene Verbindungen). Programm-Szene, 480 px. Bildrate je Handy
       (`?fps=`, Auto nach Ladezeit oder fest), OBS rechnet mit dem höchsten Wunsch, max. 15/s.
+      Stream hat Vorrang (Nutzer, 22.12.2026): `GetStreamStatus` alle 2 s, Überlastung ≥ 5 % oder neue
+      übersprungene Bilder → 30 s nur 1 Bild/s (`X-Live-Gedrosselt`, Hinweis am Bild).
       Kameras „von Hand“: am Handy keine Szenen-Auswahl. `#platz` (Jetzt nach oben) nie am Handy.
     - Nach dem Laden eines Ablaufs (`_aus_zeilen`): SongBeamer und Mikros automatisch an (Nutzer, 22.12.2026).
     - Fragen im Dock als Pop-up nur beim ersten Laden eines Ablaufs auf diesem Rechner (`schon_geladen`

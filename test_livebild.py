@@ -25,7 +25,11 @@ class FakeClient:
         FakeClient.offen += 1
         self.n = 0
 
+    stream = {"outputActive": False}
+
     def send(self, typ, daten=None, raw=False):
+        if typ == "GetStreamStatus":
+            return dict(FakeClient.stream)
         if typ == "GetCurrentProgramScene":
             return {"currentProgramSceneName": "Kamera 1"}
         assert typ == "GetSourceScreenshot" and daten["sourceName"] == "Kamera 1"
@@ -61,6 +65,26 @@ def main() -> int:
     pruefe(abs(lb._takt() - 0.1) < 1e-9, "zwei Handys (2/s, 10/s): 10/s")
     lb.bild(fps=60)
     pruefe(abs(lb._takt() - 1 / 15) < 1e-9, "60/s gewuenscht: 15/s")
+    lb.ende.set()
+
+    print("1c) Stream kommt nicht nach: Live-Bild gedrosselt")
+    lb = livebild.LiveBild(FakeClient, takt_s=0.2)
+    lb.bild(fps=10)
+    c = FakeClient()
+    FakeClient.stream = {"outputActive": True, "outputCongestion": 0.0, "outputSkippedFrames": 3}
+    lb._stream_pruefen(c)
+    pruefe(not lb.gedrosselt and abs(lb._takt() - 0.1) < 1e-9, "Stream laeuft gut: 10/s")
+    FakeClient.stream = {"outputActive": True, "outputCongestion": 0.0, "outputSkippedFrames": 9}
+    lb._stream_pruefen(c)
+    pruefe(lb.gedrosselt and abs(lb._takt() - 1.0) < 1e-9, "Bilder uebersprungen: 1/s")
+    lb._gedrosselt_bis = 0
+    FakeClient.stream = {"outputActive": True, "outputCongestion": 0.3, "outputSkippedFrames": 9}
+    lb._stream_pruefen(c)
+    pruefe(lb.gedrosselt, "Ueberlastung 30 %: gedrosselt")
+    lb._gedrosselt_bis = 0
+    FakeClient.stream = {"outputActive": False}
+    lb._stream_pruefen(c)
+    pruefe(not lb.gedrosselt and abs(lb._takt() - 0.1) < 1e-9, "kein Stream: volle Rate")
     lb.ende.set()
 
     print("2) OBS nicht erreichbar: kein Bild, kein Absturz")

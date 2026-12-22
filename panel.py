@@ -150,7 +150,8 @@ def starte_panel(port: int, warten_s: float = 10, fern=None) -> Panel | None:
                     fps = 0.0
                 bild = panel.livebild.bild(fps=fps) if panel.livebild else None
                 if bild:
-                    self._antwort(200, bild, "image/jpeg")
+                    self._antwort(200, bild, "image/jpeg",
+                                  {"X-Live-Gedrosselt": "1" if panel.livebild.gedrosselt else "0"})
                 else:
                     self._antwort(404)
             elif pfad == "/ablauf/lieder":  # Liedsuche am Starter / im Assistenten

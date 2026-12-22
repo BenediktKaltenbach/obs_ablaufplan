@@ -70,7 +70,9 @@
   #live-steuer button, #live-steuer select { min-height: 0 !important; padding: 1px 6px; font-size: 12px;
     background: rgba(0, 0, 0, .55); border-color: transparent; color: #fff; }
   #live-box.zu #live-steuer { position: static; justify-content: flex-end; }
-  #live-box.zu #live-fps { display: none; }
+  #live-box.zu #live-fps, #live-box.zu #live-drossel { display: none; }
+  #live-drossel { position: absolute; left: 4px; bottom: 4px; padding: 1px 6px; border-radius: 3px; font-size: 11px;
+    background: rgba(0, 0, 0, .65); color: #f3cf7a; }
   #handy-knoepfe { display: flex; gap: 8px; }
   #handy-knoepfe:empty { display: none; }
   .handy #handy-knoepfe button { min-height: 56px; font-size: 17px; flex: 1; }
@@ -1236,12 +1238,19 @@ async function liveLaden() {
   try {
     const r = await fetch(`/ablauf/livebild?fps=${fps}&t=${Date.now()}`);
     if (r.status !== 200) throw new Error(r.status);
+    const gedrosselt = r.headers.get("X-Live-Gedrosselt") === "1";
+    let hinweis = document.getElementById("live-drossel");
+    if (gedrosselt && !hinweis) {
+      hinweis = document.createElement("div"); hinweis.id = "live-drossel";
+      hinweis.textContent = "1 Bild/s – der Stream kommt gerade nicht nach und hat Vorrang";
+      document.getElementById("live-box").appendChild(hinweis);
+    } else if (!gedrosselt && hinweis) hinweis.remove();
     const u = URL.createObjectURL(await r.blob()), img = document.getElementById("live-img"), alt = img.src;
     img.src = u;
     if (alt.startsWith("blob:")) URL.revokeObjectURL(alt);
     const dauer = performance.now() - t0;
     liveDauer = liveDauer * 0.7 + dauer * 0.3;  // geglättet
-    liveUhr = setTimeout(liveLaden, Math.max(0, 1000 / fps - dauer));
+    liveUhr = setTimeout(liveLaden, Math.max(0, 1000 / (gedrosselt ? 1 : fps) - dauer));
   } catch (_) { liveUhr = setTimeout(liveLaden, 3000); }
 }
 if (HANDY) {

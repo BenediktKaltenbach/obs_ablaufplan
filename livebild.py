@@ -4,6 +4,9 @@ Eigener Faden mit eigener WebSocket-Verbindung, damit der Liedfilter (liest selb
 die Liedtexte mit) nicht langsamer wird. Laeuft nur, solange jemand das Bild abfragt: 5 s ohne
 Abfrage -> Verbindung zu (OBS wartet beim Beenden auf jede offene WebSocket-Verbindung).
 Mehrere Handys bekommen dasselbe Bild, OBS rechnet also nur einmal.
+
+Der Stream hat Vorrang: Meldet OBS, dass der Stream nicht nachkommt (Ueberlastung der Ausgabe
+oder uebersprungene Bilder), sinkt das Live-Bild fuer DROSSEL_S auf DROSSEL_FPS.
 """
 from __future__ import annotations
 
@@ -18,6 +21,10 @@ LEERLAUF_S = 5.0    # so lange ohne Abfrage -> Faden endet, Verbindung zu
 FRISCH_S = 3.0      # aelteres Bild wird nicht mehr ausgeliefert
 MAX_FPS = 15        # mehr rechnet OBS nicht, egal was ein Handy wuenscht
 WUNSCH_S = 2.0      # Wunsch-Bildrate eines Handys gilt so lange
+STREAM_PRUEFEN_S = 2.0   # so oft fragt das Live-Bild OBS nach dem Zustand des Streams
+UEBERLAST_AB = 0.05      # outputCongestion (0..1) ab hier: drosseln
+DROSSEL_FPS = 1.0
+DROSSEL_S = 30.0         # so lange nach der letzten Ueberlastung gedrosselt
 
 
 class LiveBild:
@@ -31,6 +38,8 @@ class LiveBild:
         self._faden: threading.Thread | None = None
         self.ende = threading.Event()
         self._wuensche: list[tuple[float, float]] = []  # (Zeit, Bilder/s) der letzten Abfragen
+        self._gedrosselt_bis = 0.0
+        self._uebersprungen: int | None = None  # outputSkippedFrames beim letzten Blick
 
     def bild(self, fps: float | None = None, warten_s: float = 1.5) -> bytes | None:
         """Neuestes JPEG (HTTP-Faden). Startet den Faden bei Bedarf und wartet kurz aufs erste Bild.
@@ -54,7 +63,7 @@ class LiveBild:
             time.sleep(0.05)
 
     def _lauf(self) -> None:
-        client, szene, szene_um = None, "", 0.0
+        client, szene, szene_um, stream_um = None, "", 0.0, 0.0
         try:
             while not self.ende.is_set():
                 with self.lock:
@@ -64,6 +73,9 @@ class LiveBild:
                 try:
                     if client is None:
                         client = self._verbinden()
+                    if t0 - stream_um > STREAM_PRUEFEN_S:
+                        stream_um = t0
+                        self._stream_pruefen(client)
                     if t0 - szene_um > 1.0:
                         a = client.send("GetCurrentProgramScene", raw=True) or {}
                         szene = a.get("currentProgramSceneName") or a.get("sceneName") or ""
@@ -84,11 +96,36 @@ class LiveBild:
         finally:
             self._schliessen(client)
 
+    @property
+    def gedrosselt(self) -> bool:
+        return time.monotonic() < self._gedrosselt_bis
+
+    def _stream_pruefen(self, client) -> None:
+        """Kommt der Stream nicht nach? Dann hat er Vorrang: Live-Bild drosseln."""
+        try:
+            s = client.send("GetStreamStatus", raw=True) or {}
+        except Exception as fehler:
+            log.debug("Live-Bild: Stream-Zustand nicht gelesen: %s", fehler)
+            return
+        if not s.get("outputActive"):
+            self._uebersprungen = None
+            return
+        ueberlast = float(s.get("outputCongestion") or 0.0)
+        weg = s.get("outputSkippedFrames")
+        neu_weg = weg is not None and self._uebersprungen is not None and weg > self._uebersprungen
+        self._uebersprungen = weg
+        if ueberlast >= UEBERLAST_AB or neu_weg:
+            if not self.gedrosselt:
+                log.info("Live-Bild gedrosselt: Stream kommt nicht nach (Ueberlastung %.0f %%%s)",
+                         ueberlast * 100, ", Bilder uebersprungen" if neu_weg else "")
+            self._gedrosselt_bis = time.monotonic() + DROSSEL_S
+
     def _takt(self) -> float:
         jetzt = time.monotonic()
         with self.lock:
             w = [f for z, f in self._wuensche if jetzt - z < WUNSCH_S]
-        return 1.0 / max(w) if w else self.takt_s
+        takt = 1.0 / max(w) if w else self.takt_s
+        return max(takt, 1.0 / DROSSEL_FPS) if self.gedrosselt else takt
 
     @staticmethod
     def _schliessen(client) -> None:
