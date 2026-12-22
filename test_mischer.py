@@ -382,6 +382,42 @@ m10.abgleich([7])
 st = m10.schnappschuss()["abfrage"]
 pruefe(st["antworten"] == 0 and st["ohne"] == [7], "Pult antwortet nicht: steht im Ergebnis")
 
+print("4e. Szene laden, Gruppen, Ansicht merken")
+mischer.SZENE_WARTE_S = 0.01
+
+
+class SzenenPult(KirchenPult):
+    """Program Change laedt eine Szene (rx an) oder wird ignoriert."""
+    rx = True
+
+    def midiOutShortMsg(self, h, msg):
+        if msg & 0xF0 == 0xC0:
+            self.programm = (msg >> 8) & 0x7F
+            if self.rx:
+                self.tab[(0x1C, 0, 16)] = 500
+            return 0
+        return super().midiOutShortMsg(h, msg)
+
+
+sp = SzenenPult()
+mks = _mk(sp, [{"name": "Pult", "kanal": "17"}, {"name": "Orgel", "kanal": "11"}])
+mks.szene_ist, mks.szene_soll, mks.gruppen = None, 2, {"Band": ["Pult", "Orgel"]}
+m11 = mischer.Mischer(mks, tmp / "sz.json"); m11._anmelden()
+m11.befehl({"aktion": "ton_szene_name", "nr": 5, "name": "Konzert"})
+pruefe(m11.szene_laden(5) and sp.programm == 4 and mks.szene_ist == 5, "Szene 5 = Programmbyte 4, als aktuell gemerkt")
+pruefe("geladen" in m11.meldung["text"] and "Konzert" in m11.meldung["text"] and not m11.meldung["fehler"], m11.meldung["text"])
+sp.rx = False
+m11.szene_laden(0)
+pruefe(sp.programm == 99 and m11.meldung["fehler"] and "Rx" in m11.meldung["text"] and mks.szene_ist == 5, "nichts geaendert: Hinweis, Szene bleibt")
+sp.programm = None
+pruefe(not m11.szene_laden(100) and sp.programm is None, "ungueltige Nummer: nichts gesendet")
+m11.befehl({"aktion": "ton_setzen_mehrere", "werte": [{"kanal": 17, "param": "on", "wert": 1}, {"kanal": 11, "param": "fader", "wert": 700}, {"quatsch": 1}]})
+st = m11.schnappschuss()
+pruefe(st["kanaele"][0]["werte"]["on"] == 1 and st["kanaele"][1]["werte"]["fader"] == 700 and st["gruppen"] == {"Band": ["Pult", "Orgel"]}, "Gruppe: mehrere Werte auf einmal")
+m11.befehl({"aktion": "ton_app_stand", "daten": {"tonAb": "3", "boese": "x", "tonBreite": 5}})
+neu = mischer.Mischer(mks, tmp / "sz.json")
+pruefe(neu.app_stand == {"tonAb": "3"} and neu.szenen == {5: "Konzert"}, "Ansicht und Szenennamen gespeichert, Unbekanntes verworfen")
+
 print("5. SongBeamer-Teil")
 songs = tmp / "Songs"
 songs.mkdir()

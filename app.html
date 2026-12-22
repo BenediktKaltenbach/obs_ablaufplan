@@ -129,6 +129,10 @@ body.breit #kopf .teilen { display: block; }
 .wahl button.an { background: var(--blau); border-color: var(--blau); color: #fff; }
 .menue-zeile { display: flex; align-items: center; gap: 6px; padding: 6px 0; border-bottom: 1px solid var(--linie); }
 .menue-zeile span { flex: 1; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 6px 0 12px; }
+.chips button.an { background: var(--blau); border-color: var(--blau); color: #fff; }
+.on.teils { background: linear-gradient(100deg, #1d5a36 50%, #2a1717 50%); color: #fff; }
+.streifen.gruppen-streifen { background: #1b2533; }
 .menue-zeile button { padding: 6px 10px; }
 .menue-zeile input { width: 22px; height: 22px; }
 input[type=text], input[type=number] { font: inherit; background: #151a22; color: var(--text); border: 1px solid var(--linie);
@@ -249,6 +253,19 @@ input[type=text], input[type=number] { font: inherit; background: #151a22; color
         <div class="klein">Haken = in der App zeigen. Pfeile = Reihenfolge. Gilt für dieses Gerät – unten als Ansicht merken, dann auch für andere.</div>
         <div id="menue-liste"></div>
         <div class="gruppe">
+          <h4>Pult-Szenen laden</h4>
+          <div class="klein">Ruft eine Szene ab, die am Pult gespeichert ist. Das ändert sofort ALLE Kanäle. Nummer und Name einmal eintragen, dann steht sie hier als Knopf.</div>
+          <div class="hinweis" id="szene-info" style="border-radius:8px;margin:8px 0"></div>
+          <div id="szenen-liste"></div>
+          <div class="zeile"><input type="number" id="szene-nr" placeholder="Nr." min="0" max="99" style="max-width:80px"><input type="text" id="szene-name" placeholder="Name, z. B. Gottesdienst"><button id="szene-merken" style="flex:none">＋</button></div>
+        </div>
+        <div class="gruppe" id="gruppen-block">
+          <h4>Gruppen</h4>
+          <div class="klein">Eine Gruppe bekommt einen eigenen Streifen: ON schaltet alle zusammen, der Regler schiebt alle Fader gleich weit. Antippen = Kanal gehört dazu. Es sind dieselben Gruppen wie im Dock-Reiter Mikros.</div>
+          <div id="gruppen-liste"></div>
+          <div class="zeile"><input type="text" id="gruppe-name" placeholder="Name, z. B. Band"><button id="gruppe-neu" style="flex:none">＋</button></div>
+        </div>
+        <div class="gruppe">
           <h4>Kanal hinzufügen (wie im Reiter Mikros)</h4>
           <div class="zeile"><input type="text" id="neu-name" placeholder="Name, z. B. Orgel"><input type="number" id="neu-kanal" placeholder="Pult-Kanal" min="1" max="32" style="max-width:110px"><button id="neu-knopf" style="flex:none">＋</button></div>
         </div>
@@ -321,6 +338,36 @@ input[type=text], input[type=number] { font: inherit; background: #151a22; color
 "use strict";
 // ======================= Allgemein =======================
 const $ = (id) => document.getElementById(id);
+// Die App merkt sich von selbst, was offen und ausgewaehlt ist (localStorage). Eine Kopie liegt im Plugin: Oeffnet man
+// die App ueber eine andere Adresse oder ein neues Geraet, faengt sie mit der zuletzt benutzten Ansicht an.
+const STAND = ["appTeil", "appNeben", "appTeilen", "tonKanaele", "tonBreite", "tonAuswahl", "tonAb", "tonGrob", "tonDetail", "ablauf-reiter", "liveBild", "liveFps", "vorBild"];
+const standFrisch = localStorage.getItem("appTeil") == null;
+let standGesendet = null;
+const standJetzt = () => Object.fromEntries(STAND.map((s) => [s, localStorage.getItem(s)]).filter(([, w]) => w != null));
+async function standHolen() {  // nur beim allerersten Oeffnen
+  for (let i = 0; i < 15; i++) {
+    try {
+      const d = await holeJson("/ton/status");
+      if (d && !d.laedt) {
+        const s = d.app_stand || {};
+        if (!Object.keys(s).length) break;
+        for (const k of STAND) if (s[k] != null) localStorage.setItem(k, s[k]);
+        location.reload(); return;
+      }
+    } catch (_) {}
+    await new Promise((f) => setTimeout(f, 2000));
+  }
+  setInterval(standSenden, 2000);
+}
+function standSenden() {
+  if (document.hidden) return;
+  const s = JSON.stringify(standJetzt());
+  if (s === standGesendet) return;
+  const vor = standGesendet; standGesendet = s;
+  fetch("/befehl", { method: "POST", headers: { "Content-Type": "application/json", "X-Liedfilter": "1" }, keepalive: true,
+    body: JSON.stringify({ aktion: "ton_app_stand", daten: JSON.parse(s) }) }).then((r) => { if (!r.ok) standGesendet = vor; }, () => { standGesendet = vor; });
+}
+if (standFrisch) standHolen(); else setInterval(standSenden, 2000);
 let teil = Math.max(0, Math.min(2, +(localStorage.getItem("appTeil") || 0)));
 
 async function befehl(daten) {
@@ -469,16 +516,27 @@ for (const [b, n] of BAENDER) {
 
 PARAM.obs_vol = { name: "Lautstärke", text: (v) => v == null ? "?" : v <= -600 ? "−∞" : (v / 10).toFixed(1) + " dB", fein: 1, grob: 10, min: -600, max: 0 };
 const istObs = (k) => k.art === "obs";
-const kid = (k) => istObs(k) ? "obs:" + k.name : k.nr;
+const istGruppe = (k) => k.art === "gruppe";
+const kid = (k) => istObs(k) ? "obs:" + k.name : istGruppe(k) ? k.name : k.nr;
 const faderParam = (k) => istObs(k) ? "obs_vol" : "fader";
-const steuerbar = (k) => istObs(k) ? !k.fehlt : !!k.nr;
+const steuerbar = (k) => istObs(k) ? !k.fehlt : istGruppe(k) ? mitglieder(k).length > 0 : !!k.nr;
+function mitglieder(g) {  // zwei Namen fuer denselben Pult-Kanal zaehlen einmal
+  const nr = new Set();
+  return g.namen.map((n) => ton.kanaele.find((k) => !istGruppe(k) && k.name === n)).filter((k) => k && k.nr && !nr.has(k.nr) && nr.add(k.nr));
+}
 function faderAnteil(k, v) { return v == null ? 0 : istObs(k) ? (v + 600) / 600 : v / 1023; }
 let ton = null;                 // letzter Stand vom Plugin
 let lokal = {};                 // "nr:param" -> {wert, bis}: eigene Eingaben gewinnen kurz gegen alte Meldungen
-let auswahl = null;             // {name, param}
-let ab = 0;                     // erster sichtbarer Streifen
+let auswahl = JSON.parse(localStorage.getItem("tonAuswahl") || "null");  // {name, param}
+let ab = +(localStorage.getItem("tonAb") || 0);                          // erster sichtbarer Streifen
 let tonUhr = null;
-let grob = false;
+let grob = localStorage.getItem("tonGrob") === "1";
+let detailWieder = localStorage.getItem("tonDetail") === "1";            // Detailseite war offen
+const detailOffen = (an) => { $("detail").classList.toggle("offen", an); $("teil1").classList.toggle("detail-offen", an); };
+function tonMerken() {
+  localStorage.setItem("tonAuswahl", JSON.stringify(auswahl)); localStorage.setItem("tonAb", ab);
+  localStorage.setItem("tonGrob", grob ? "1" : "0"); localStorage.setItem("tonDetail", $("detail").classList.contains("offen") ? "1" : "0");
+}
 const einst = () => JSON.parse(localStorage.getItem("tonKanaele") || '{"reihe":[],"aus":[]}');
 const einstSpeichern = (e) => localStorage.setItem("tonKanaele", JSON.stringify(e));
 
@@ -489,6 +547,11 @@ function sichtbare() {
   return alle.filter((k) => !e.aus.includes(k.name)).sort((a, b) => rang(a) - rang(b));
 }
 function wert(k, p) {
+  if (istGruppe(k)) {  // ON: alle/keiner/teils (0.5); Fader: der hoechste
+    const w = mitglieder(k).map((m) => wert(m, p));
+    if (!w.length || w.some((x) => x == null)) return null;
+    return p === "on" ? (w.every((x) => x) ? 1 : w.some((x) => x) ? 0.5 : 0) : Math.max(...w);
+  }
   const l = lokal[kid(k) + ":" + p];
   if (l && l.bis > Date.now()) return l.wert;
   const w = k.werte[p];
@@ -506,7 +569,11 @@ async function tonHolen() {
   if (!sieht(1) || document.hidden) return;
   try {
     const d = await holeJson("/ton/status");
-    if (d) { ton = d; tonZeichnen(); }
+    if (d) {
+      if (!d.laedt) d.kanaele.unshift(...Object.entries(d.gruppen || {}).map(([g, namen]) =>
+        ({ name: "👥 " + g, gruppe: g, namen, art: "gruppe", nr: null, werte: {}, raum: null, automatik: false })));
+      ton = d; tonZeichnen();
+    }
     $("p1").classList.toggle("warn", !!d && !d.verbunden);
   } catch (_) {
     $("ton-hinweis").innerHTML = '<div class="hinweis rot">Keine Verbindung zum Regie-Plugin – ich versuche es weiter …</div>';
@@ -516,7 +583,9 @@ async function tonHolen() {
 
 function tonZeichnen() {
   if (ton.laedt) { $("ton-hinweis").innerHTML = '<div class="hinweis">Regie-Plugin lädt …</div>'; return; }
+  if (detailWieder) { detailWieder = false; const k = gewaehlt(); if (k && !istGruppe(k)) detailOffen(true); }
   const hinweise = [];
+  if (ton.szene?.laedt != null) hinweise.push([`Lade Szene ${String(ton.szene.laedt).padStart(2, "0")} am Pult …`, false]);
   if (!ton.verbunden) hinweise.push(["Mischpult nicht verbunden – die App kann gerade nichts schalten.", true]);
   if (ton.lernen) hinweise.push([`Lerne Raum-Busse: jetzt am Pult Bus 1–4 an einem Kanal umschalten … (${ton.lernen} s)`, false]);
   if (ton.meldung) hinweise.push([ton.meldung.text, ton.meldung.fehler]);
@@ -543,6 +612,7 @@ function tonZeichnen() {
   jogZeichnen();
   if ($("detail").classList.contains("offen")) detailZeichnen();
   if ($("ton-menue").classList.contains("offen")) menueZeichnen();
+  tonMerken();
 }
 
 function streifen(k0) {
@@ -562,13 +632,16 @@ function streifen(k0) {
   d.appendChild(f);
   const w = document.createElement("div"); w.className = "wert"; d.appendChild(w);
   const on = document.createElement("button"); on.onclick = () => onDruecken(k); d.appendChild(on);
-  const eq = document.createElement("button"); eq.className = "eq-knopf"; eq.textContent = istObs(k) ? "🎧 · Details ›" : "EQ · Details ›";
-  eq.onclick = () => { auswahl = { name: k.name, param: auswahl?.name === k.name ? auswahl.param : istObs(k) ? "obs_vol" : "low_g" }; $("detail").classList.add("offen"); $("teil1").classList.add("detail-offen"); tonZeichnen(); };
+  const eq = document.createElement("button"); eq.className = "eq-knopf"; eq.textContent = istObs(k) ? "🎧 · Details ›" : istGruppe(k) ? "Kanäle ›" : "EQ · Details ›";
+  eq.onclick = () => {
+    if (istGruppe(k)) { $("ton-menue").classList.add("offen"); menueZeichnen(); $("gruppen-block").scrollIntoView(); return; }
+    auswahl = { name: k.name, param: auswahl?.name === k.name ? auswahl.param : istObs(k) ? "obs_vol" : "low_g" }; $("detail").classList.add("offen"); $("teil1").classList.add("detail-offen"); tonZeichnen(); };
   d.appendChild(eq);
   d._auffrischen = (neu) => {
     k = neu;
-    d.className = "streifen" + (auswahl && auswahl.name === k.name ? " gewaehlt" : "");
+    d.className = "streifen" + (istGruppe(k) ? " gruppen-streifen" : "") + (auswahl && auswahl.name === k.name ? " gewaehlt" : "");
     unter.innerHTML = (istObs(k) ? `<span class="marke obs">OBS</span>${k.fehlt ? '<span class="marke stream">fehlt</span>' : ""}`
+      : istGruppe(k) ? `<span class="marke">${mitglieder(k).length} Kanäle</span>`
                                  : `<span class="marke">K ${k.nr || k.kanal || "?"}</span>`) +
       (k.automatik ? '<span class="marke auto" title="Die Automatik schaltet diesen Kanal">A</span>' : "") +
       (k.raum === false ? '<span class="marke stream">nur Stream</span>' : "");
@@ -579,14 +652,53 @@ function streifen(k0) {
     f.querySelector(".fuell").style.height = `calc((100% - 20px) * ${anteil})`;
     w.textContent = PARAM[fp].text(fw);
     const ow = wert(k, "on");
-    on.className = "on " + (ow == null ? "weiss-nicht" : ow ? "an" : "aus");
-    on.textContent = ow == null ? "ON ?" : "ON";
-    on.disabled = !steuerbar(k); eq.disabled = !steuerbar(k);
+    on.className = "on " + (ow == null ? "weiss-nicht" : ow === 0.5 ? "teils" : ow ? "an" : "aus");
+    on.textContent = ow == null ? "ON ?" : ow === 0.5 ? "teils" : "ON";
+    on.disabled = !steuerbar(k); eq.disabled = !steuerbar(k) && !istGruppe(k);
   };
   return d;
 }
 
+async function gruppeOn(g) {
+  const alle = mitglieder(g), ow = wert(g, "on"), liste = alle.map((m) => m.name).join(", ");
+  let ziel = ow === 1 ? 0 : 1;
+  const auto = alle.filter((m) => m.automatik).map((m) => m.name);
+  if (ow == null || ow === 0.5) {
+    ziel = await frage(`${g.gruppe} (${liste}): ${ow == null ? "Der Stand ist noch nicht ganz bekannt." : "Ein Teil ist an."} Alle …`,
+      [{ text: "Einschalten", wert: 1, farbe: "#245c37" }, { text: "Ausschalten", wert: 0, farbe: "#5c2424" }]);
+    if (ziel == null) return;
+  } else if (auto.length && !await frage(`${auto.join(", ")} schaltet sonst die Automatik. Trotzdem jetzt ganz „${g.gruppe}“ ${ziel ? "ein" : "aus"}schalten? Beim nächsten Punkt schaltet die Automatik wieder nach Plan.`,
+    [{ text: ziel ? "Einschalten" : "Ausschalten", wert: true }])) return;
+  setzeMehrere(g, alle.filter((m) => wert(m, "on") !== ziel).map((m) => [m, "on", ziel]));
+}
+// Alle Fader der Gruppe gleich weit; der Abstand bleibt, ein Fader ganz unten bleibt unten
+function gruppeSchieben(g, n) {
+  const offene = mitglieder(g).map((m) => [m, wert(m, "fader")]).filter(([, w]) => w > 0);
+  if (!offene.length) { toast("Alle Fader der Gruppe sind ganz unten – erst einzeln hochziehen."); return; }
+  const d = Math.max(1 - Math.min(...offene.map((x) => x[1])), Math.min(1023 - Math.max(...offene.map((x) => x[1])), n));
+  if (d) setzeMehrere(g, offene.map(([m, w]) => [m, "fader", w + d]));
+}
+const offenG = {};  // je Gruppe hoechstens alle 90 ms, der letzte Stand kommt immer an
+function setzeMehrere(g, werte) {
+  if (!werte.length) return;
+  for (const [m, p, v] of werte) lokal[kid(m) + ":" + p] = { wert: v, bis: Date.now() + 1500 };
+  const o = offenG[g.name] ??= { neu: {}, laeuft: false };
+  for (const [m, p, v] of werte) o.neu[m.nr + ":" + p] = { kanal: m.nr, param: p, wert: v };
+  const los = async () => {
+    o.laeuft = true;
+    while (Object.keys(o.neu).length) {
+      const w = Object.values(o.neu); o.neu = {};
+      await befehl({ aktion: "ton_setzen_mehrere", werte: w });
+      await new Promise((f) => setTimeout(f, 90));
+    }
+    o.laeuft = false;
+  };
+  if (!o.laeuft) los();
+  tonZeichnenSanft();
+}
+
 async function onDruecken(k) {
+  if (istGruppe(k)) return gruppeOn(k);
   const ow = wert(k, "on");
   let ziel;
   if (ow == null) {
@@ -646,6 +758,7 @@ function schritt(n) {
   const k = gewaehlt(); if (!k || !auswahl) return;
   const p = PARAM[auswahl.param], v = wert(k, auswahl.param);
   if (v == null) { toast("Stand unbekannt – ☰ → Jetzt abfragen."); return; }
+  if (istGruppe(k)) { gruppeSchieben(k, n * (grob ? p.grob : p.fein)); return; }
   let neu;
   if (p.extra) {  // Q: nach der schmalsten Glocke kommen Shelf und Filter (nicht jede Nummer gibt es am Pult)
     const stufen = [...Array(p.max + 1).keys(), ...p.extra], i = Math.max(0, stufen.indexOf(v));
@@ -655,7 +768,7 @@ function schritt(n) {
 }
 $("jog-hoch").onclick = () => schritt(1);
 $("jog-runter").onclick = () => schritt(-1);
-$("jog-tempo").onclick = () => { grob = !grob; jogZeichnen(); };
+$("jog-tempo").onclick = () => { grob = !grob; jogZeichnen(); tonMerken(); };
 (function jogZiehen() {
   const feld = $("jog-feld"), griff = feld.querySelector(".griff");
   let y = null, rest = 0, versatz = 0;
@@ -713,9 +826,9 @@ function eqVorlagenZeichnen(k) {
 }
 
 // Detailseite
-$("detail-zu").onclick = () => { $("detail").classList.remove("offen"); $("teil1").classList.remove("detail-offen"); };
+$("detail-zu").onclick = () => { detailOffen(false); tonMerken(); };
 function detailZeichnen() {
-  const k = gewaehlt(); if (!k) { $("detail").classList.remove("offen"); return; }
+  const k = gewaehlt(); if (!k || istGruppe(k)) { detailOffen(false); return; }
   $("detail-name").textContent = istObs(k) ? `${k.name} (OBS)` : `${k.name} (K ${k.nr})`;
   $("detail-obs").hidden = !istObs(k);
   $("detail-pult").hidden = istObs(k);
@@ -830,8 +943,8 @@ function menueZeichnen() {
     const z = document.createElement("div"); z.className = "menue-zeile";
     const cb = document.createElement("input"); cb.type = "checkbox"; cb.checked = !e.aus.includes(k.name);
     cb.onchange = () => { const x = einst(); x.aus = cb.checked ? x.aus.filter((n) => n !== k.name) : [...x.aus, k.name]; einstSpeichern(x); menueZeichnen(); };
-    const s = document.createElement("span"); s.textContent = istObs(k) ? `${k.name}  ·  OBS` : `${k.name}  ·  K ${k.kanal || "?"}`;
-    if (!istObs(k) && !k.nr) s.textContent += " (keine Kanalnummer 1–32)";
+    const s = document.createElement("span"); s.textContent = istObs(k) ? `${k.name}  ·  OBS` : istGruppe(k) ? `${k.name}  ·  Gruppe` : `${k.name}  ·  K ${k.kanal || "?"}`;
+    if (!istObs(k) && !istGruppe(k) && !k.nr) s.textContent += " (keine Kanalnummer 1–32)";
     const hoch = document.createElement("button"); hoch.textContent = "↑"; hoch.disabled = i === 0;
     const runter = document.createElement("button"); runter.textContent = "↓"; runter.disabled = i === alle.length - 1;
     const tausch = (j) => { const r = alle.map((x) => x.name); [r[i], r[j]] = [r[j], r[i]]; const x = einst(); x.reihe = r; einstSpeichern(x); menueZeichnen(); };
@@ -843,7 +956,7 @@ function menueZeichnen() {
     x.classList.toggle("an", x.dataset.b === b);
     x.onclick = () => { localStorage.setItem("tonBreite", x.dataset.b); menueZeichnen(); tonZeichnen(); };
   });
-  speicherZeichnen();
+  speicherZeichnen(); szenenZeichnen(); gruppenZeichnen();
   const rg = $("raum-gelernt"), le = ton.lern_ergebnis;
   rg.textContent = ton.lernen ? `👂 Höre zu … ${ton.lernen_erkannt == null ? "" : ton.lernen_erkannt + " von 4 Schaltern erkannt "}(noch ${ton.lernen} s). Jetzt am Pult Bus 1–4 umschalten.`
     : le ? (le.fehler ? "⚠ " : "✓ ") + le.text
@@ -877,6 +990,63 @@ function menueZeichnen() {
     }
   }
 }
+const zwei = (n) => String(n).padStart(2, "0");
+function szenenZeichnen() {
+  const sz = ton.szene || {}, l = $("szenen-liste");
+  $("szene-info").textContent = sz.laedt != null ? `Lade Szene ${zwei(sz.laedt)} …` : sz.ist == null ? "Welche Szene gerade gilt, weiß das Plugin erst nach dem nächsten Aufruf."
+    : `Zuletzt aufgerufen: Szene ${zwei(sz.ist)}.`;
+  const liste = [...(ton.szenen || [])];
+  if (sz.soll != null && !liste.some((s) => s.nr === sz.soll)) liste.unshift({ nr: sz.soll, name: "Standard (Soll-Szene)", fest: true });
+  const stand = JSON.stringify([liste, sz.laedt != null, ton.verbunden]);
+  if (l.dataset.stand === stand) return;
+  l.dataset.stand = stand; l.innerHTML = "";
+  for (const s of liste) {
+    const z = document.createElement("div"); z.className = "menue-zeile";
+    const t = document.createElement("span"); t.textContent = `${zwei(s.nr)} · ${s.name}`;
+    const los = document.createElement("button"); los.textContent = "Laden"; los.disabled = sz.laedt != null || !ton.verbunden;
+    los.onclick = async () => {
+      if (await frage(`Szene ${zwei(s.nr)} „${s.name}“ am Pult laden? Alle Kanäle springen sofort auf die gespeicherten Werte (Fader, ON, EQ, Raum). Was seitdem von Hand eingestellt wurde, ist dann weg. Im Gottesdienst hört man das.`,
+        [{ text: "Szene laden", wert: true, farbe: "#5c3a10" }])) { await befehl({ aktion: "ton_szene_laden", nr: s.nr }); tonHolen(); }
+    };
+    z.append(t, los);
+    if (!s.fest) {
+      const weg = document.createElement("button"); weg.textContent = "×";
+      weg.onclick = async () => { if (await frage(`Szene ${zwei(s.nr)} aus dieser Liste nehmen? Am Pult bleibt sie gespeichert.`, [{ text: "Aus der Liste", wert: true }])) { await befehl({ aktion: "ton_szene_name", nr: s.nr, name: "" }); tonHolen(); } };
+      z.append(weg);
+    }
+    l.appendChild(z);
+  }
+}
+$("szene-merken").onclick = async () => {
+  const nr = $("szene-nr").value.trim(), name = $("szene-name").value.trim();
+  if (nr === "" || +nr < 0 || +nr > 99 || !name) { toast("Nummer (0–99) und Name angeben", true); return; }
+  if (await befehl({ aktion: "ton_szene_name", nr: +nr, name })) { $("szene-nr").value = $("szene-name").value = ""; tonHolen(); }
+};
+function gruppenZeichnen() {
+  const l = $("gruppen-liste"), gr = ton.gruppen || {}, namen = ton.kanaele.filter((k) => !istObs(k) && !istGruppe(k)).map((k) => k.name);
+  const stand = JSON.stringify([gr, namen]);
+  if (l.dataset.stand === stand) return;
+  l.dataset.stand = stand; l.innerHTML = "";
+  for (const [g, drin] of Object.entries(gr)) {
+    const z = document.createElement("div"); z.className = "menue-zeile";
+    const t = document.createElement("span"); t.textContent = "👥 " + g;
+    const weg = document.createElement("button"); weg.textContent = "×";
+    weg.onclick = async () => { if (await frage(`Gruppe „${g}“ löschen (auch im Dock)? Die Kanäle bleiben.`, [{ text: "Löschen", wert: true }])) { await befehl({ aktion: "mikro_gruppe_loeschen", name: g }); tonHolen(); } };
+    z.append(t, weg);
+    const c = document.createElement("div"); c.className = "chips";
+    for (const n of namen) {
+      const b = document.createElement("button"); b.textContent = n; b.classList.toggle("an", drin.includes(n));
+      b.onclick = async () => { b.disabled = true; await befehl({ aktion: "mikro_gruppe_mitglied", gruppe: g, mikro: n }); tonHolen(); };
+      c.appendChild(b);
+    }
+    l.append(z, c);
+  }
+}
+$("gruppe-neu").onclick = async () => {
+  const name = $("gruppe-name").value.trim();
+  if (!name || (ton.gruppen || {})[name]) { toast(name ? "Diese Gruppe gibt es schon" : "Bitte einen Namen eingeben", true); return; }
+  if (await befehl({ aktion: "mikro_gruppe_neu", name })) { $("gruppe-name").value = ""; tonHolen(); }
+};
 // Ansichten: Layout (tonKanaele + tonBreite) unter einem Namen im Plugin
 function speicherZeichnen() {
   const l = $("speicher-liste"), sp = ton.ansichten || {};

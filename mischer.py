@@ -67,6 +67,8 @@ BEKANNT = {"fader": ("43103e7f011c00", 0), "on": ("43103e7f011a00", 0), "pan": (
 NUR_PC = {"pan", "att", *(f"{b}_{x}" for b in BAENDER for x in "gfq"), "eq_on"}
 Q_ERLAUBT = {"low": [*range(41), 41, 44], "lomid": [*range(41)], "himid": [*range(41)], "high": [*range(41), 42, 43]}  # 41/42 Shelf, 44 HPF, 43 LPF
 NACHFRAGE_S = 0.25
+STAND_SCHLUESSEL = {"appTeil", "appNeben", "appTeilen", "tonKanaele", "tonBreite", "tonAuswahl", "tonAb", "tonGrob", "tonDetail",
+                    "ablauf-reiter", "liveBild", "liveFps", "vorBild"}
 SUCH_ELEMENTE = range(0x00, 0x80)   # Parameter Request ueber alle Elemente ...
 SUCH_PARAMETER = range(0x00, 0x10)  # ... und Parameter-Bytes eines Kanals (2048 Anfragen, ~5 s, nur einmal)
 SUCH_ZIELE = {"pan": (20, 100), "att": (-60, -120), "eq_on": (1, 0),
@@ -110,12 +112,23 @@ def _wert_zu_14(param: str, w: int) -> tuple[int, int]:
     return (v >> 7) & 0x7F, v & 0x7F
 
 
+def _stand_pruefen(d) -> dict[str, str]:
+    """Ansicht der App: nur bekannte Schluessel, nur kurze Texte."""
+    if not isinstance(d, dict):
+        return {}
+    return {k: v for k, v in d.items() if k in STAND_SCHLUESSEL and isinstance(v, str) and len(v) <= 8000}
+
+
 class Mischer:
     def __init__(self, mikros, datei: Path | None = None, obs=None):
         self.mikros = mikros  # mikros.Mikros (Kanaele, pult, verbunden)
         self.obs = obs        # obs_ton.ObsTon oder None
         self.obs_quellen: list[str] = []  # OBS-Audioquellen, die als Kanal erscheinen
-        # Kein Szenenspeicher fuers Pult (Nutzer, 22.12.2026) – nur Layout der App und EQ-Vorlagen
+        # Pult-Szenen: nur laden (Program Change), nie speichern; hier stehen bloss die Namen dazu
+        self.szenen: dict[int, str] = {}
+        self.szene_laedt: int | None = None
+        self._pc_gesehen = 0  # Program Changes vom Pult (Bestaetigung eines Szenenwechsels)
+        self.app_stand: dict[str, str] = {}  # zuletzt benutzte Ansicht der App (fuer neue Geraete/Adressen)
         self.ansichten: dict[str, dict] = {}   # Name -> {"reihe": [...], "aus": [...], "breite": "auto"}
         self.eq_vorlagen: dict[str, dict] = {}  # Name -> {"eq_on": 1, "low_g": ..., ...}
         self.datei = Path(datei) if datei else Path(__file__).with_name("mischer.json")
@@ -161,6 +174,8 @@ class Mischer:
                          for k, v in d.get("vorlagen", {}).items() if isinstance(v, dict) and v.get("kopf")}
         self._kopf_param = {v["kopf"]: k for k, v in self.vorlagen.items()}
         self.obs_quellen = [str(n) for n in d.get("obs_quellen", []) if n]
+        self.szenen = {int(k): str(v) for k, v in d.get("szenen", {}).items() if str(k).isdigit() and int(k) <= 99}
+        self.app_stand = _stand_pruefen(d.get("app_stand"))
         self.ansichten = {str(k): v for k, v in d.get("ansichten", {}).items() if isinstance(v, dict)}
         self.eq_vorlagen = {str(k): {p: int(w) for p, w in v.items() if p in EQ_PARAMS}
                             for k, v in d.get("eq_vorlagen", {}).items() if isinstance(v, dict)}
@@ -168,7 +183,9 @@ class Mischer:
     def _speichern(self) -> None:
         try:
             self.datei.write_text(json.dumps({"raum": self.raum, "vorlagen": self.vorlagen, "obs_quellen": self.obs_quellen,
-                                              "ansichten": self.ansichten, "eq_vorlagen": self.eq_vorlagen}, ensure_ascii=False, indent=1), encoding="utf-8")
+                                              "ansichten": self.ansichten, "eq_vorlagen": self.eq_vorlagen,
+                                              "szenen": {str(k): v for k, v in sorted(self.szenen.items())},
+                                              "app_stand": self.app_stand}, ensure_ascii=False, indent=1), encoding="utf-8")
         except OSError as fehler:
             log.warning("Mischer: %s nicht gespeichert: %s", self.datei.name, fehler)
 
@@ -199,6 +216,7 @@ class Mischer:
         elif schluessel.startswith("pc:"):
             # Szene am Pult aufgerufen: alle Werte springen, ohne einzelne Meldungen -> gleich neu abfragen
             # (kurz warten, bis das Pult die Szene geladen hat)
+            self._pc_gesehen += 1
             self._abgefragt = time.monotonic() - ABFRAGE_ALLE_S + SZENE_WARTE_S
 
     @staticmethod
@@ -658,6 +676,44 @@ class Mischer:
             return None
         return any(stand)
 
+    # --- Pult-Szenen ----------------------------------------------------------------
+    def szene_laden(self, nr: int) -> bool:
+        """Szene am Pult aufrufen (Program Change, Werkszuordnung wie mischpult.szene_aus_programm) und
+        nachsehen, ob sich etwas geaendert hat. Das Pult muss Program Change empfangen (Rx)."""
+        with self.lock:
+            p = self.pult
+            if self.szene_laedt is not None or not 0 <= nr <= 99 or p is None or not getattr(p, "aus", None):
+                return False
+            self.szene_laedt = nr
+            self.version += 1
+        try:
+            kanaele = self._alle_kanaele()
+            self.abgleich(kanaele)
+            vorher, gesehen = {k: dict(self.werte.get(k, {})) for k in kanaele}, self._pc_gesehen
+            programm = 99 if nr == 0 else nr - 1
+            if p.w.midiOutShortMsg(p.aus, 0xC0 | (programm << 8)) != 0:
+                self._melden("Szene nicht gesendet – Pult nicht erreichbar", True)
+                return False
+            log.info("Mischer: Szene %02d aufgerufen", nr)
+            time.sleep(SZENE_WARTE_S)
+            self.abgleich(kanaele)
+            anders = sum(self.werte.get(k, {}).get(x) != w for k in kanaele for x, w in vorher[k].items())
+            name = f"Szene {nr:02d}" + (f" „{self.szenen[nr]}“" if nr in self.szenen else "")
+            if anders or self._pc_gesehen != gesehen:
+                if hasattr(self.mikros, "szene_ist"):
+                    self.mikros.szene_ist = nr
+                self._melden(f"{name} geladen ({anders} Werte anders)")
+            elif self.abfrage and self.abfrage["antworten"]:
+                self._melden(f"{name} aufgerufen, aber am Pult hat sich nichts geändert. Entweder stand alles schon so, "
+                             "oder am Pult ist MIDI → SETUP → Program Change Rx aus.", True)
+            else:
+                self._melden(f"{name} aufgerufen – das Pult antwortet nicht, bitte dort nachsehen", True)
+            return True
+        finally:
+            with self.lock:
+                self.szene_laedt = None
+                self.version += 1
+
     # --- EQ-Vorlagen (z. B. "Sprache"): EQ eines Kanals merken, auf einen Kanal anwenden ---------
     def eq_merken(self, name: str, kanal: int) -> int:
         with self.lock:
@@ -732,6 +788,44 @@ class Mischer:
                     self.obs_quellen = [n for n in self.obs_quellen if n != name]
                 self.version += 1
             self._speichern()
+            return
+        if a in ("ton_szene_laden", "ton_szene_name"):
+            try:
+                nr = int(b.get("nr"))
+            except (TypeError, ValueError):
+                return
+            if not 0 <= nr <= 99:
+                return
+            if a == "ton_szene_laden":
+                if not getattr(self.pult, "aus", None):
+                    self._melden("Pult nicht verbunden – Szene nicht geladen", True)
+                else:
+                    threading.Thread(target=self.szene_laden, args=(nr,), daemon=True).start()
+                return
+            name = str(b.get("name", "")).strip()[:40]
+            with self.lock:
+                if name:
+                    self.szenen[nr] = name
+                else:
+                    self.szenen.pop(nr, None)
+                self.version += 1
+            self._speichern()
+            return
+        if a == "ton_app_stand":
+            neu = _stand_pruefen(b.get("daten"))
+            if neu and neu != self.app_stand:
+                self.app_stand = neu
+                self._speichern()
+            return
+        if a == "ton_setzen_mehrere":  # Gruppe: mehrere Kanaele auf einmal
+            ok = True
+            for x in (b.get("werte") if isinstance(b.get("werte"), list) else [])[:64]:
+                try:
+                    ok &= self.setzen(int(x["kanal"]), str(x["param"]), int(x["wert"]))
+                except (KeyError, TypeError, ValueError):
+                    continue
+            if not ok:
+                self._melden("Pult nicht erreichbar – nicht alles gesendet", True)
             return
         if a == "ton_setzen":
             try:
@@ -812,6 +906,10 @@ class Mischer:
             return {"verbunden": bool(getattr(m, "verbunden", False)), "kanaele": kanaele,
                     "obs": None if self.obs is None else {"verbunden": self.obs.verbunden, "alle": list(self.obs.alle)},
                     "ansichten": self.ansichten, "eq_vorlagen": self.eq_vorlagen,
+                    "gruppen": {str(g): list(n) for g, n in (getattr(m, "gruppen", None) or {}).items()},
+                    "szenen": [{"nr": n, "name": t} for n, t in sorted(self.szenen.items())],
+                    "szene": {"ist": getattr(m, "szene_ist", None), "soll": getattr(m, "szene_soll", None), "laedt": self.szene_laedt},
+                    "app_stand": self.app_stand,
                     "raum_gelernt": len(self.raum), "abfragbar": sorted(self.vorlagen), "lernen": max(0, round(self.lernen_bis - time.monotonic())),
                     "lernen_erkannt": self._lern_stand()[0] if self.lernen_bis else 0, "lern_ergebnis": self.lern_ergebnis,
                     "fehlt": self.fehlende_adressen(), "suche": self.suche, "abfrage": self.abfrage,

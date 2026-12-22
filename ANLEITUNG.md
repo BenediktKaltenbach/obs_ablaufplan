@@ -528,7 +528,13 @@ Wischen nach links/rechts oder oben antippen:
 - **Mikro-Gruppen (Dock, Reiter Mikros):** „+ Gruppe“ (z. B. Band), Mikros antippen = Mitglied. Beim
   „+ Mikro“ an Punkten und Kategorien steht dann „👥 Band an/aus“ und trägt alle Mikros der Gruppe ein.
 - **Ansicht merken:** ☰ → Name → „Merken“: Reihenfolge, ausgeblendete Kanäle und Breite, im Plugin
-  gespeichert, auf jedem Gerät mit „Übernehmen“ abrufbar. Am Pult ändert das nichts (kein Szenenspeicher).
+  gespeichert, auf jedem Gerät mit „Übernehmen“ abrufbar. Am Pult ändert das nichts.
+  Was offen und ausgewählt ist, merkt sich die App von selbst. Auf einem neuen Gerät oder unter einer anderen
+  Adresse fängt sie mit der zuletzt benutzten Ansicht an.
+- **Gruppen:** ☰ → Gruppen → Name → ＋, dann die Kanäle antippen. Eigener Streifen: ON schaltet alle, der Regler
+  schiebt alle Fader gleich weit (Fader ganz unten bleiben unten). Dieselben Gruppen wie im Dock-Reiter Mikros.
+- **Pult-Szenen laden:** ☰ → Nummer und Name eintragen → „Laden“. Ändert sofort alle Kanäle. Am Pult muss
+  MIDI → SETUP → Program Change **Rx** an sein; die App sagt, wenn sich nichts geändert hat.
 - **EQ-Vorlagen:** in den Details eines Kanals „EQ merken“ (z. B. „Sprache“), bei einem anderen Kanal
   „Anwenden“ (nach Rückfrage, setzt nur abweichende EQ-Werte).
 - **Android-App:** Dritter QR-Code im Dock (Handy-Bedienung) → Regie.apk herunterladen, installieren

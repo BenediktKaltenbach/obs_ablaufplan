@@ -225,7 +225,10 @@ Der Nutzer startet `einrichten.cmd`, oder du führst die Schritte selbst aus. De
       bekannt (kryops/01v96-remote, `BEKANNT`); Rest sucht `adressen_suchen` einmal selbst (Adresstabelle eines freien
       Kanals mit ON aus, je Parameter per CC verstellen → geänderte Adresse, alter Wert sofort zurück). Köpfe normiert
       (`_norm`: 1n/Modell-Byte 0D|7F egal). Mit echtem Pult ungetestet: TODO 6h.
-      Kein Szenenspeicher fürs Pult (Nutzer): nur Ansichten (Layout, `ton_ansicht_*`) und EQ-Vorlagen
+      EQ/Pan/ATT-Adressen stehen fest in `BEKANNT` (am Pult abgefragt 22.12.2026, 544/544 Antworten); CC-Werte dafür
+      sind anders skaliert und lösen nur Nachfragen aus (`NUR_PC`). Pult-Szenen nur laden (`szene_laden`, Program
+      Change, am Pult ungetestet), Gruppen = `Mikros.gruppen`, Ansicht der App automatisch (`app_stand`).
+      Szenen nie am Pult speichern: nur Ansichten (Layout, `ton_ansicht_*`) und EQ-Vorlagen
       (`ton_eq_merken/_anwenden/_loeschen`, nur vollständig bekannter EQ), beides in mischer.json.
       Android-App `android/` (WebView-Hülle ohne AndroidX, `RegieApp`-Brücke: version/adresse/setzeAdresse/
       adresseAendern), gebaut von GitHub Actions nach `apk/Regie.apk` + `apk/version.json` (Commit vom Bot →
