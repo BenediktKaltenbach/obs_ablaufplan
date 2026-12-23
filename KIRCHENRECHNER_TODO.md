@@ -352,6 +352,8 @@ App (Vollbild, iOS) braucht es HTTPS → Tailscale mit `*.ts.net`-Zertifikat ein
       (beim Sprechen kaum Ausschlag). Dann kann die App davor warnen.
 - [ ] Lied hinzufügen (23.12.2026): In der App unter SongBeamer → ☰ Plan → „＋ Lied hinzufügen“ ein Lied wählen.
       Taucht es in SongBeamer hinten im Ablaufplan auf? Und nach ein paar Sekunden auch in der App-Liste?
+- [ ] Android-App (Version 6): beim ersten Start bzw. nach „Adresse ändern“ → „Im WLAN suchen“ findet das Plugin
+      im Kirchen-WLAN von selbst? (Gäste-WLAN mit „Geräte isolieren“ verhindert das – dann Adresse von Hand.)
 
 ## 7. Kategorien verfeinern (Wunsch vom 21.12.2026)
 - **Austeilung → Szene „Abendmahl“, immer.** Nicht das ganze Abendmahl (Einsetzungsworte usw.),

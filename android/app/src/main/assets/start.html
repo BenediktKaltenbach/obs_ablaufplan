@@ -4,37 +4,80 @@
  body { margin: 0; padding: 28px 22px; background: #12161d; color: #e8e9ee; font: 17px/1.45 system-ui, sans-serif; }
  h1 { font-size: 24px; margin: 0 0 6px; }
  input { width: 100%; box-sizing: border-box; font-size: 20px; padding: 12px; border-radius: 10px; border: 1px solid #3a4556; background: #1d2430; color: #fff; }
- button { margin-top: 14px; width: 100%; font-size: 19px; padding: 14px; border: 0; border-radius: 10px; background: #2f6fb8; color: #fff; }
+ button { margin-top: 14px; width: 100%; font-size: 19px; padding: 14px; border: 0; border-radius: 10px; background: #2b8a4e; color: #fff; }
+ button.zweit { background: #3a4556; }
  .leise { color: #9aa3b2; font-size: 15px; }
  .rot { background: #5a1e22; padding: 10px 12px; border-radius: 10px; margin: 14px 0; }
+ details { margin-top: 22px; } summary { color: #9aa3b2; font-size: 15px; }
 </style></head><body>
 <h1>Regie</h1>
 <p class="leise">Ablauf, Ton und SongBeamer im Gottesdienst.</p>
 <div id="verbinde" class="leise" hidden></div>
 <div id="fehler" class="rot" hidden></div>
-<p>Adresse des Regie-Plugins:</p>
-<input id="adr" inputmode="url" autocapitalize="off" autocorrect="off" placeholder="192.168.178.35:8766">
-<p class="leise">Steht im OBS-Dock „Ablauf“ unter <b>Handy-Bedienung</b> (unter dem QR-Code).
- Das Handy muss im Kirchen-WLAN sein.</p>
-<button id="los">Verbinden</button>
+<!-- Suche im WLAN (Nutzer, 23.12.2026): keine Adresse tippen, nur noch den Code -->
+<div id="suche-text" class="leise" hidden></div>
+<div id="treffer"></div>
+<button id="suchen">Im WLAN suchen</button>
+<p class="leise">Das Handy muss im Kirchen-WLAN sein und im Ablauf die <b>Handy-Bedienung</b> an. Danach fragt die App nur noch nach dem Code.</p>
+<details id="hand"><summary>Adresse selbst eingeben</summary>
+ <input id="adr" inputmode="url" autocapitalize="off" autocorrect="off" placeholder="192.168.178.35:8766" style="margin-top:10px">
+ <p class="leise">Steht im OBS-Dock „Ablauf“ unter Handy-Bedienung (unter dem QR-Code).</p>
+ <button id="los" class="zweit">Verbinden</button>
+</details>
 <div id="demo-block" hidden>
- <button id="demo" style="background:#3a4556">Demo ansehen</button>
+ <button id="demo" class="zweit">Demo ansehen</button>
  <p class="leise" id="demo-text"></p>
 </div>
 <script>
+const $ = (id) => document.getElementById(id);
 const a = window.RegieApp ? RegieApp.adresse() : "";
-document.getElementById("adr").value = a;
+$("adr").value = a;
 const h = decodeURIComponent(location.hash);
-// Mit Adresse: selbst pruefen, ob das Plugin antwortet (nach OBS-Neustart dauert das ~30 s), dann oeffnen
-let versuche = 0;
+let versuche = 0, sucht = false, gesucht = false;
+
+function suchen() {
+  if (sucht || !window.RegieApp || !RegieApp.suchen) return;
+  sucht = gesucht = true;
+  $("suchen").disabled = true; $("suchen").textContent = "Suche im WLAN …";
+  $("suche-text").hidden = false; $("suche-text").textContent = "Schaue im WLAN nach dem Regie-Plugin (ein paar Sekunden) …";
+  $("treffer").innerHTML = "";
+  RegieApp.suchen();
+}
+// Antwort der App (MainActivity.suchen): Liste "ip:8766"; netz = false, wenn das Handy in keinem WLAN ist
+window.suchErgebnis = (liste, netz) => {
+  sucht = false;
+  $("suchen").disabled = false; $("suchen").textContent = "Nochmal suchen";
+  const t = $("suche-text");
+  if (liste.length === 1) {
+    t.textContent = `Gefunden: ${liste[0]}`;
+    if (liste[0] !== a) RegieApp.setzeAdresse(liste[0]);  // laedt neu und verbindet
+    else if (!versuche) RegieApp.oeffnen();
+    return;
+  }
+  if (liste.length > 1) {
+    t.textContent = "Mehrere Regie-Plugins im WLAN – welches?";
+    for (const x of liste) {
+      const b = document.createElement("button"); b.className = "zweit"; b.textContent = x;
+      b.onclick = () => RegieApp.setzeAdresse(x);
+      $("treffer").appendChild(b);
+    }
+    return;
+  }
+  t.textContent = netz ? "Im WLAN kein Regie-Plugin gefunden. Ist die Handy-Bedienung im Ablauf an und das Handy im Kirchen-WLAN?"
+                       : "Das Handy ist in keinem WLAN. Bitte mit dem Kirchen-WLAN verbinden.";
+};
+$("suchen").onclick = suchen;
+
+// Mit Adresse: selbst pruefen, ob das Plugin antwortet (nach OBS-Neustart dauert das ~30 s), dann oeffnen.
+// Antwortet es zweimal nicht, im WLAN suchen (neue Adresse, anderes WLAN).
 function fehlerZeigen() {
-  const f = document.getElementById("fehler");
+  const f = $("fehler");
   f.hidden = false;
-  f.textContent = `Keine Verbindung zu ${a || "dem Regie-Plugin"} – ich versuche es weiter … Läuft OBS mit der Handy-Bedienung, und ist das Handy im Kirchen-WLAN? (Nach einem OBS-Neustart dauert es etwa eine halbe Minute.)`;
+  f.textContent = `Keine Verbindung zu ${a || "dem Regie-Plugin"} – ich versuche es weiter … Läuft das Regie-Plugin mit der Handy-Bedienung, und ist das Handy im Kirchen-WLAN?`;
 }
 async function verbinden() {
   if (!a || !window.RegieApp || h === "#aendern") return;
-  const v = document.getElementById("verbinde");
+  const v = $("verbinde");
   v.hidden = false;
   v.textContent = `Verbinde mit ${a} …` + (versuche ? ` (Versuch ${versuche + 1})` : "");
   const ab = new AbortController(), t = setTimeout(() => ab.abort(), 4000);
@@ -46,22 +89,26 @@ async function verbinden() {
     clearTimeout(t);
     versuche++;
     fehlerZeigen();
+    if (versuche >= 2 && !gesucht) suchen();
     setTimeout(verbinden, 3000);
   }
 }
 if (h.startsWith("#fehler=")) { fehlerZeigen(); versuche = 1; setTimeout(verbinden, 3000); }
 else verbinden();
-document.getElementById("los").onclick = () => {
-  const v = document.getElementById("adr").value.trim();
+if (!a && h !== "#aendern") suchen();  // erster Start: gleich suchen
+if (h === "#aendern") $("hand").open = true;
+
+$("los").onclick = () => {
+  const v = $("adr").value.trim();
   if (v && window.RegieApp) RegieApp.setzeAdresse(v);
 };
 // Demo: ohne Verbindung den letzten Stand zeigen (z. B. zum Herzeigen); schaltet nichts
 const demoStand = window.RegieApp && RegieApp.demoDa ? RegieApp.demoDa() : "";
 if (demoStand) {
-  document.getElementById("demo-block").hidden = false;
-  document.getElementById("demo-text").textContent = `Ohne Verbindung: zeigt die App mit dem Stand vom ${demoStand}. Es wird nichts geschaltet.`;
-  document.getElementById("demo").onclick = () => RegieApp.demoStarten();
+  $("demo-block").hidden = false;
+  $("demo-text").textContent = `Ohne Verbindung: zeigt die App mit dem Stand vom ${demoStand}. Es wird nichts geschaltet.`;
+  $("demo").onclick = () => RegieApp.demoStarten();
 }
-document.getElementById("adr").onkeydown = (e) => { if (e.key === "Enter") document.getElementById("los").click(); };
+$("adr").onkeydown = (e) => { if (e.key === "Enter") $("los").click(); };
 </script>
 </body></html>

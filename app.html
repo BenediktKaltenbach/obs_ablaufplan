@@ -40,6 +40,13 @@ body.geteilt #band { width: 100%; transform: none !important; transition: none; 
 body.geteilt .teil { flex: 1 1 0; width: auto; border-left: 1px solid var(--linie); }
 body.geteilt .teil:first-of-type, body.geteilt .teil.erst { border-left: none; }
 body.geteilt .teil.weg { display: none; }
+/* Spaltenbreite ziehen (Nutzer, 23.12.2026): Griff an der linken Kante jedes Teils ausser dem ersten */
+.spalt-griff { display: none; position: absolute; left: 0; top: 0; bottom: 0; width: 18px; z-index: 30; cursor: col-resize; touch-action: none; }
+.spalt-griff::after { content: ""; position: absolute; left: 3px; top: 50%; width: 5px; height: 44px; margin-top: -22px; border-radius: 3px; background: var(--linie); }
+.spalt-griff:hover::after, .spalt-griff.zieht::after { background: var(--blau); }
+body.geteilt .teil:not(.erst) > .spalt-griff { display: block; }
+body.spalt-zieht, body.spalt-zieht * { cursor: col-resize !important; user-select: none; }
+body.spalt-zieht iframe { pointer-events: none; }
 body.geteilt #kopf button:not(.an) { opacity: .55; }
 #kopf .teilen { flex: none; display: none; }
 body.breit #kopf .teilen { display: block; }
@@ -75,7 +82,11 @@ body.breit #kopf .teilen { display: block; }
 #app-update { position: fixed; left: 10px; right: 10px; top: 54px; z-index: 26; background: #1d3a26; border: 1px solid #3f9a57;
   border-radius: 12px; padding: 12px; display: none; }
 #app-update.offen { display: block; }
-#app-update .zeile { margin-top: 10px; }
+#app-update .zeile { margin-top: 10px; flex-wrap: nowrap; }
+/* Knopf steckt im Link: kein Link-Blau (Nutzer, 23.12.2026), gruen wie die Meldung */
+#app-update-los { flex: 2; color: inherit; text-decoration: none; display: flex; }
+#app-update-los button { flex: 1; background: var(--gruen); border-color: var(--gruen); color: #04190c; font-weight: 700; padding: 10px; }
+#app-update-spaeter { flex: 1; background: none; border-color: #3f9a57; color: #cfe9d6; }
 #installieren .zeile { margin-top: 10px; }
 .fader { flex: 1; position: relative; border-radius: 8px; background: #151a22; min-height: 120px; touch-action: none; }
 .fader .schiene { position: absolute; left: 50%; top: 10px; bottom: 10px; width: 6px; margin-left: -3px; border-radius: 3px; background: #0b0e13; }
@@ -506,7 +517,7 @@ if (!DEMO && window.RegieApp?.demoMerken) setTimeout(async () => {
 }, 8000);
 // Die App merkt sich von selbst, was offen und ausgewaehlt ist (localStorage). Eine Kopie liegt im Plugin: Oeffnet man
 // die App ueber eine andere Adresse oder ein neues Geraet, faengt sie mit der zuletzt benutzten Ansicht an.
-const STAND = ["appTeil", "appNeben", "appTeilen", "tonKanaele", "tonBreite", "tonAuswahl", "tonAb", "tonGrob", "tonDetail", "tonMenueAuf", "sbSpalten", "ablauf-reiter", "liveBild", "liveFps", "vorBild"];
+const STAND = ["appTeil", "appNeben", "appTeilen", "appGewichte", "tonKanaele", "tonBreite", "tonAuswahl", "tonAb", "tonGrob", "tonDetail", "tonMenueAuf", "sbSpalten", "ablauf-reiter", "liveBild", "liveFps", "vorBild"];
 const standFrisch = localStorage.getItem("appTeil") == null;
 let standGesendet = null;
 const standJetzt = () => Object.fromEntries(STAND.map((s) => [s, localStorage.getItem(s)]).filter(([, w]) => w != null));
@@ -577,6 +588,7 @@ function frage(text, knoepfe) {
 // Tablet (Nutzer, 22.12.2026): ab ~700 px zwei, ab ~1100 px drei Teile nebeneinander.
 // "neben" = gewaehlte Teile (auf diesem Geraet gemerkt); passen weniger hin, gelten die ersten.
 let neben = JSON.parse(localStorage.getItem("appNeben") || "null") || [0, 1, 2];
+let gewichte = JSON.parse(localStorage.getItem("appGewichte") || "null") || [1, 1, 1];
 let teilenAn = localStorage.getItem("appTeilen") !== "0";
 const passen = () => innerWidth >= 1100 ? 3 : innerWidth >= 700 ? 2 : 1;
 function sichtbar() {
@@ -598,6 +610,7 @@ function zeigeTeil(n) {
     $("teil" + i).classList.toggle("erst", i === sv[0]);
   }
   $("band").style.transform = geteilt ? "" : `translateX(${-teil * 100 / 3}%)`;
+  for (let i = 0; i < 3; i++) $("teil" + i).style.flexGrow = geteilt ? String(gewichte[i] || 1) : "";
   document.querySelectorAll("#kopf button[data-teil]").forEach((b) => b.classList.toggle("an", sv.includes(+b.dataset.teil)));
   // Live-Bild im Ablauf nur laden, solange man es sieht (Netz fuer den Stream schonen)
   try { $("ablauf-rahmen").contentWindow.appSichtbar?.(sv.includes(0)); } catch (_) {}
@@ -621,6 +634,36 @@ $("teilen-knopf").onclick = () => {
   if (teilenAn && neben.length < 2) neben = [0, 1, 2];
   zeigeTeil(teil);
 };
+// Spaltenbreiten: Gewichte je Teil (auf diesem Geraet gemerkt); Doppeltippen auf den Griff = wieder gleich breit
+for (let i = 0; i < 3; i++) {
+  const g = document.createElement("div"); g.className = "spalt-griff"; g.title = "Ziehen: Breite ändern · Doppeltippen: gleich breit";
+  $("teil" + i).prepend(g);
+  let start = null;
+  g.addEventListener("pointerdown", (e) => {
+    const sv = sichtbar(), j = sv.indexOf(i);
+    if (j < 1) return;
+    e.preventDefault(); try { g.setPointerCapture(e.pointerId); } catch (_) {} g.classList.add("zieht"); document.body.classList.add("spalt-zieht");
+    const breiten = sv.map((x) => $("teil" + x).getBoundingClientRect().width);
+    start = { x: e.clientX, sv, j, breiten };
+  });
+  g.addEventListener("pointermove", (e) => {
+    if (!start) return;
+    const { sv, j, breiten } = start, min = 220, paar = breiten[j - 1] + breiten[j];
+    const links = Math.max(min, Math.min(paar - min, breiten[j - 1] + e.clientX - start.x));
+    const neu = breiten.slice(); neu[j - 1] = links; neu[j] = paar - links;
+    sv.forEach((x, k) => { gewichte[x] = neu[k]; $("teil" + x).style.flexGrow = String(neu[k]); });
+  });
+  const ende = () => {
+    if (!start) return;
+    start = null; g.classList.remove("zieht"); document.body.classList.remove("spalt-zieht");
+    const s = sichtbar().reduce((a, x) => a + gewichte[x], 0) / sichtbar().length;  // auf ~1 normieren
+    for (const x of sichtbar()) gewichte[x] = Math.round(gewichte[x] / s * 1000) / 1000;
+    localStorage.setItem("appGewichte", JSON.stringify(gewichte));
+    zeigeTeil(teil); dispatchEvent(new Event("resize"));
+  };
+  g.addEventListener("pointerup", ende); g.addEventListener("pointercancel", ende);
+  g.addEventListener("dblclick", () => { gewichte = [1, 1, 1]; localStorage.setItem("appGewichte", JSON.stringify(gewichte)); zeigeTeil(teil); dispatchEvent(new Event("resize")); });
+}
 let groesseUhr = null;
 addEventListener("resize", () => { clearTimeout(groesseUhr); groesseUhr = setTimeout(() => zeigeTeil(teil), 150); });
 
@@ -1729,7 +1772,7 @@ function planZeichnen() {
     const z = document.createElement("div");
     z.className = "plan-zeile" + (e.nr === sb.aktuell ? " aktuell" : "") + (e.ok ? "" : " fehlt");
     const typ = document.createElement("span"); typ.className = "typ"; typ.textContent = e.typ;
-    const t = document.createElement("span"); t.textContent = e.titel;
+    const t = document.createElement("span"); t.textContent = e.titel + (e.neu ? " · neu" : "");
     z.append(typ, t);
     if (e.ok && e.nr !== sb.aktuell) z.onclick = async () => {
       if (await frage(`„${e.titel}“ in SongBeamer laden?`, [{ text: "Laden", wert: true }])) {

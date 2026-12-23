@@ -247,6 +247,13 @@ Der Nutzer startet `einrichten.cmd`, oder du führst die Schritte selbst aus. De
       der geladenen Bibliothek) → SongBeamer-Befehl `AddItemIfNotExists`. Die Plan-Datei fassen wir nie an. Umsortieren
       gibt es nicht: SongBeamer hat keinen Fernbefehl dafür. AM ECHTEN SONGBEAMER PRÜFEN (am Laptop zugestellt,
       Ergebnis nicht gesehen: Bildschirm war gesperrt, Autosave.col blieb unverändert).
+      SongBeamer schreibt Autosave.col erst später: `SbTeil._dazu` hängt hinzugefügte Lieder selbst hinten an (mit
+      Folien, „· neu“), bis sie in der Datei stehen (höchstens 6 h).
+      Android-Startseite (23.12.2026): „Im WLAN suchen“ (`RegieApp.suchen`, Java: eigenes /24 auf Port 8766, Kennung
+      `/app/apk-version` ohne Anmeldung) → `suchErgebnis`; beim ersten Start und wenn die gemerkte Adresse 2× nicht
+      antwortet. Adresse von Hand nur noch aufklappbar. Danach fragt die App nur nach dem Code.
+      Spaltenbreiten (Tablet/Browser, geteilt): Griff an der linken Kante jedes Teils, Gewichte `appGewichte`
+      (localStorage + Stand), Doppeltippen = gleich breit.
       Ablauf-Kopf (23.12.2026): alle drei Schalter „automatisch/von Hand“; was fehlt, steht einheitlich darunter
       („OBS/SongBeamer/Pult nicht verbunden“, `verbindungZeile`). Ton: Knopf „EQ ›“ statt „EQ · Details ›“.
       Android-App `android/` (WebView-Hülle ohne AndroidX, `RegieApp`-Brücke: version/adresse/setzeAdresse/

@@ -461,6 +461,26 @@ t.befehl({"aktion": "sb_laden", "nr": 1})  # fehlt: nichts
 t.befehl({"aktion": "sb_seite", "seite": "x"})
 pruefe(sb.gesendet == [("Presenter_SetPage", "2"), ("Presenter_BGOnly", ""), ("Presenter_Black", ""), ("LoadItem", str(lied))],
        f"Befehle an SongBeamer ({sb.gesendet})")
+# Lied aus der App hinzufuegen: sofort hinten in der Liste (SongBeamer schreibt Autosave.col erst spaeter),
+# laeuft es, kommen seine Folien; steht es dann in der Plan-Datei, nicht doppelt
+neu = lied.parent / "Neues Lied.sng"
+neu.write_text("#Title=Neues Lied\n---\nVers 1\nNeu eins\n", encoding="utf-8")
+sb.gesendet.clear()
+t.befehl({"aktion": "sb_hinzufuegen", "datei": str(neu)})
+s = t.schnappschuss()
+pruefe(sb.gesendet == [("AddItemIfNotExists", str(neu))], f"Hinzufuegen gesendet ({sb.gesendet})")
+pruefe([(p["titel"], p["neu"]) for p in s["plan"]][-1] == ("Neues Lied", True), "hinzugefuegt sofort in der Liste")
+sb.z["datei"] = "Neues Lied.sng"
+s = t.schnappschuss()
+pruefe(s["aktuell"] == 2 and [x["zeilen"] for x in s["folien"]] == [["Neu eins"]], "hinzugefuegtes Lied laeuft: Folien da")
+t.befehl({"aktion": "sb_hinzufuegen", "datei": str(neu)})
+pruefe(len(sb.gesendet) == 1, "schon drin: nicht nochmal senden")
+plan.append({"nr": 2, "caption_anzeige": "Neues Lied", "typ": "lied", "datei": str(neu), "datei_roh": "Neues Lied.sng",
+             "existiert": True, "vers_order": None, "vers_stop": None})
+s = t.schnappschuss()
+pruefe([p["titel"] for p in s["plan"]] == ["Testlied", "Bild", "Neues Lied"] and not s["plan"][2]["neu"],
+       "steht es in der Plan-Datei: nicht doppelt")
+plan.pop()
 sb.z["datei"] = "x.jpg"
 pruefe(sbteil.SbTeil(sb).schnappschuss()["folien"] == [], "Bild: keine Folien")
 pruefe(sbteil.SbTeil(None).schnappschuss()["verbunden"] is False, "ohne SongBeamer")

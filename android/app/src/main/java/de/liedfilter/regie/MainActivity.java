@@ -137,6 +137,43 @@ public class MainActivity extends Activity {
         web.loadUrl("http://" + prefs.getString("adresse", "") + "/app");
     }
 
+    /** Eigene WLAN-Netze als "192.168.178." (IPv4, privat); WLAN/LAN zuerst, mobile Daten nur, wenn nichts anderes. */
+    private java.util.List<String> eigeneNetze() {
+        java.util.List<String> wlan = new java.util.ArrayList<>(), andere = new java.util.ArrayList<>();
+        try {
+            for (java.net.NetworkInterface n : java.util.Collections.list(java.net.NetworkInterface.getNetworkInterfaces())) {
+                if (!n.isUp() || n.isLoopback()) continue;
+                for (java.net.InetAddress a : java.util.Collections.list(n.getInetAddresses())) {
+                    if (!(a instanceof java.net.Inet4Address) || !a.isSiteLocalAddress()) continue;
+                    String ip = a.getHostAddress(), netz = ip.substring(0, ip.lastIndexOf('.') + 1);
+                    java.util.List<String> ziel = n.getName().startsWith("wlan") || n.getName().startsWith("eth") ? wlan : andere;
+                    if (!ziel.contains(netz)) ziel.add(netz);
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        return wlan.isEmpty() ? andere : wlan;
+    }
+
+    /** Antwortet unter der Adresse das Regie-Plugin? (/app/apk-version gibt es ohne Anmeldung) */
+    private boolean istPlugin(String adr) {
+        java.net.HttpURLConnection c = null;
+        try {
+            c = (java.net.HttpURLConnection) new java.net.URL("http://" + adr + "/app/apk-version").openConnection();
+            c.setConnectTimeout(800);
+            c.setReadTimeout(1500);
+            if (c.getResponseCode() != 200) return false;
+            byte[] b = new byte[300];
+            int n = c.getInputStream().read(b);
+            String s = n > 0 ? new String(b, 0, n, StandardCharsets.UTF_8) : "";
+            return s.contains("\"version\"") && s.contains("\"datum\"");
+        } catch (Exception e) {
+            return false;
+        } finally {
+            if (c != null) c.disconnect();
+        }
+    }
+
     /** Fuer die Startseite (Adresse) und die App-Seite (Version fuer den Update-Hinweis). */
     class Bruecke {
         @JavascriptInterface
@@ -151,6 +188,32 @@ public class MainActivity extends Activity {
             if (!a.isEmpty() && !a.contains(":")) a = a + ":8766";
             prefs.edit().putString("adresse", a).apply();
             runOnUiThread(MainActivity.this::laden);
+        }
+
+        /** Regie-Plugin im eigenen WLAN suchen (Port 8766, alle Adressen des Netzes); Ergebnis an suchErgebnis(). */
+        @JavascriptInterface
+        public void suchen() {
+            new Thread(() -> {
+                java.util.List<String> netze = eigeneNetze();
+                java.util.List<String> gefunden = java.util.Collections.synchronizedList(new java.util.ArrayList<>());
+                java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(48);
+                for (String netz : netze)
+                    for (int i = 1; i < 255; i++) {
+                        final String adr = netz + i + ":8766";
+                        pool.execute(() -> { if (istPlugin(adr)) gefunden.add(adr); });
+                    }
+                pool.shutdown();
+                try {
+                    pool.awaitTermination(25, java.util.concurrent.TimeUnit.SECONDS);
+                } catch (InterruptedException ignored) {
+                }
+                StringBuilder js = new StringBuilder("window.suchErgebnis && suchErgebnis([");
+                synchronized (gefunden) {
+                    for (int i = 0; i < gefunden.size(); i++) js.append(i > 0 ? "," : "").append('"').append(gefunden.get(i)).append('"');
+                }
+                js.append("], ").append(netze.isEmpty() ? "false" : "true").append(")");
+                runOnUiThread(() -> web.evaluateJavascript(js.toString(), null));
+            }).start();
         }
 
         @JavascriptInterface

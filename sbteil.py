@@ -9,6 +9,7 @@ from __future__ import annotations
 import io
 import logging
 import threading
+import time
 from pathlib import Path, PureWindowsPath
 
 import sbplan
@@ -58,6 +59,9 @@ class SbTeil:
         self._bild: Path | None = None  # Hintergrund des laufenden Lieds
         self._cache: dict[tuple, bytes] = {}
         self._lock = threading.Lock()
+        # Aus der App hinzugefuegte Lieder (Datei, Zeit): SongBeamer schreibt Autosave.col erst spaeter, bis dahin
+        # haengen wir sie selbst hinten an die Liste (sonst fehlen sie in der App und haben keine Folien)
+        self._dazu: list[tuple[str, float]] = []
 
     def _einstellungen_lesen(self) -> None:
         standard, nur = self._fest
@@ -115,10 +119,20 @@ class SbTeil:
 
     def _plan(self) -> list[dict]:
         try:
-            return sbplan.aktueller_plan()[1]
+            plan = list(sbplan.aktueller_plan()[1])
         except Exception as fehler:  # nie die Seite blockieren
             log.warning("SongBeamer-Teil: Plan nicht gelesen: %s", fehler)
-            return []
+            plan = []
+        drin = {str(e["datei"]).casefold() for e in plan if e.get("datei")}
+        jetzt = time.time()
+        with self._lock:  # steht es in der Plan-Datei (oder ist es alt), brauchen wir es nicht mehr
+            self._dazu = [(d, z) for d, z in self._dazu if d.casefold() not in drin and jetzt - z < 6 * 3600]
+            dazu = list(self._dazu)
+        for d, _ in dazu:
+            plan.append({"nr": len(plan), "caption": Path(d).stem, "caption_anzeige": Path(d).stem, "datei": d,
+                         "datei_roh": d, "existiert": Path(d).is_file(), "typ": "lied", "vers_order": None,
+                         "vers_stop": None, "farbe": None, "diashow_dateien": [], "neu": True})
+        return plan
 
     def schnappschuss(self) -> dict:
         sb = self.songbeamer
@@ -153,7 +167,8 @@ class SbTeil:
             "bild": kennung,  # leer = kein Hintergrund; sonst /sb/hintergrund?k=<kennung>
             "seite": z.get("seite"), "schwarz": bool(z.get("schwarz")), "hintergrund": bool(z.get("hintergrund")),
             "titel": titel, "aktuell": aktuell, "folien": folien,
-            "plan": [{"nr": x["nr"], "titel": x["caption_anzeige"], "typ": x["typ"], "ok": x["existiert"]} for x in plan],
+            "plan": [{"nr": x["nr"], "titel": x["caption_anzeige"], "typ": x["typ"], "ok": x["existiert"],
+                      "neu": bool(x.get("neu"))} for x in plan],
         }
 
     def befehl(self, b: dict) -> bool:
@@ -178,7 +193,11 @@ class SbTeil:
                 return False
             if any(x["datei"] and PureWindowsPath(x["datei"]) == PureWindowsPath(datei) for x in self._plan()):
                 return True  # steht schon drin
-            return sb.senden("AddItemIfNotExists", datei)
+            ok = sb.senden("AddItemIfNotExists", datei)
+            if ok:
+                with self._lock:
+                    self._dazu.append((datei, time.time()))
+            return ok
         einfach = {"sb_h": "Presenter_BGOnly", "sb_b": "Presenter_Black",
                    "sb_weiter": "Presenter_NextPage", "sb_zurueck": "Presenter_PrevPage"}
         if a in einfach:
