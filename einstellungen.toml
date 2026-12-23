@@ -154,6 +154,10 @@ geraet = ""
 # (Pult-Ton ohne Glocken, Videos und OBS-Filter; nichts einzurichten).
 abhoeren_geraet = ""
 
+[programm]
+# Beim eigenstaendigen Start (Autostart) das Programmfenster "Regie" gleich mit oeffnen
+mit_start = true
+
 [ablauf.kameras]
 # Standardkamera (OBS-Szene) je Kategorie - gilt, wenn bei einem Punkt keine eigene
 # gewaehlt ist. Leer = nicht umschalten. Laesst sich auch im Dock einstellen.

@@ -308,6 +308,13 @@ Der Nutzer startet `einrichten.cmd`, oder du führst die Schritte selbst aus. De
       (`_abgeblendet`) gelten nicht mehr, sobald wieder eine frühere bzw. irgendeine Folie kommt; steht das Lied vom Proben auf
       der letzten Folie, beginnt es von vorne (`lied_vorne`). Bedienfeld lauscht auch auf ::1 (OBS-Dock nutzt „localhost“).
       Protokoll: „BEDIENUNG (PC|Handy): …“.
+      **Programmfenster „Regie“** (Nutzer, 23.12.2026): `programm.py` (pywebview 6/WebView2, `.venv\Scripts\Regie.exe`, Desktop
+      `Regie.lnk`) zeigt `/programm` (`programm.html`, nur am Rechner). Eigener Prozess: Schließen beendet nur das Fenster; läuft das
+      Plugin nicht, startet das Fenster es; nur ein Fenster (Mutex). Bereiche Live (`/app`), Vorbereiten (`/ablauf?teil=ablauf|laden`,
+      `/assistent`), Einstellungen (`/ablauf?teil=kategorien|mikros|handy`, `/`, eigene Formulare). `programm.html` legt den
+      eingebetteten Seiten nur Farben darüber; Funktionen dort ändern, nicht doppelt bauen. `einstellungen_schreiben.py` (`FELDER`)
+      ändert einzelne Werte in `einstellungen.lokal.toml` und sofort im Plugin (`prog_setzen`). Beim eigenständigen Start geht das
+      Fenster mit auf (`[programm] mit_start`). Fensterlage/Protokoll: `programm_daten/`. Test: `test_programm.py`.
       Pegel der OBS-Regler: `ObsTon.pegel` über `InputVolumeMeters` (eigene Verbindung, nur solange `/ton/pegel` abgefragt
       wird), nach Lautstärke und stumm, Skala −60…0 dB wie der Regler.
       Autostart am Kirchenrechner eingerichtet (23.12.2026); `--mit-obs` gilt nicht, wenn er da ist (`autostart_eingerichtet`).

@@ -19,6 +19,7 @@ Handy-Bedienung sind gesperrt.
 from __future__ import annotations
 
 import json
+import os
 import platform
 import logging
 import socket
@@ -78,6 +79,7 @@ class Panel:
         self.server6: ThreadingHTTPServer | None = None  # dieselben Seiten auf ::1
         self.einstellungen_gesehen = 0.0       # letzte Abfrage des sichtbaren Docks „Ablauf-Einstellungen“
         self.fern = None                       # Handy-Bedienung (fernbedienung.Fernbedienung)
+        self.einst = None                      # Einstellungen (Programmfenster aendert den Probebetrieb)
         self.eigenstaendig = False             # nicht von OBS gestartet (Autostart): endet nicht mit OBS
         self.zuletzt_abgefragt = time.monotonic()  # letzte Abfrage von /ablauf/status (Starter)
 
@@ -215,6 +217,16 @@ def starte_panel(port: int, warten_s: float = 10, fern=None) -> Panel | None:
                     self._antwort(200, daten, "image/jpeg", {"Cache-Control": "max-age=300"})
                 else:
                     self._antwort(404)
+            elif pfad.startswith("/programm") and self._handy():  # Programmfenster: nur am Rechner selbst
+                self._antwort(403)
+            elif pfad in ("/programm", "/programm/"):
+                self._antwort(200, SEITE.with_name("programm.html").read_bytes(), "text/html; charset=utf-8")
+            elif pfad == "/programm/einstellungen":
+                import einstellungen_schreiben
+                from liedfilter import autostart_eingerichtet
+                self._antwort(200, json.dumps({
+                    "felder": einstellungen_schreiben.lesen(list(panel.ablauf.kameras) if panel.ablauf else []),
+                    "autostart": autostart_eingerichtet(), "ordner": str(SEITE.parent)}, ensure_ascii=False).encode())
             elif pfad == "/ton/status":
                 stand = panel.mischer.schnappschuss() if panel.mischer else {"laedt": True}
                 if panel.abhoeren is not None:
@@ -319,7 +331,7 @@ def starte_panel(port: int, warten_s: float = 10, fern=None) -> Panel | None:
                 self._antwort(400)
                 return
             aktion = str(befehl.get("aktion", ""))
-            if self._handy() and (aktion in ("beenden", "ablauf_col_ordner") or aktion.startswith("fern_")):
+            if self._handy() and (aktion in ("beenden", "ablauf_col_ordner") or aktion.startswith(("fern_", "prog_"))):
                 self._antwort(403)  # nur am Rechner selbst
                 return
             if aktion.startswith(("ablauf_cue", "ablauf_weiter", "ablauf_zurueck", "ablauf_jetzt", "sb_")):
@@ -342,6 +354,16 @@ def starte_panel(port: int, warten_s: float = 10, fern=None) -> Panel | None:
                 log.info("SongBeamer starten: %s", text)
                 if panel.ablauf is not None:
                     panel.ablauf.sb_start_text = (text, time.time())
+            elif aktion == "prog_setzen":  # Einstellungen im Programmfenster
+                import einstellungen_schreiben
+                try:
+                    einstellungen_schreiben.setzen(str(befehl.get("name", "")), befehl.get("wert"), panel.ablauf, panel.einst)
+                except (ValueError, OSError) as fehler:
+                    self._antwort(400, json.dumps({"fehler": str(fehler)}, ensure_ascii=False).encode())
+                    return
+            elif aktion == "prog_protokoll":
+                if panel.einst is not None and panel.einst.protokoll:
+                    os.startfile(panel.einst.protokoll)
             elif aktion.startswith("fern_"):
                 if panel.fern is not None:
                     panel.fern.befehl(befehl)

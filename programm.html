@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="/app-symbol.svg">
+<title>Regie</title>
+<style>
+/* Programmfenster (programm.py): Rahmen um die vorhandenen Seiten, gleiche Farben wie die App am Tablet */
+:root {
+  --grund: #12161d; --flaeche: #1d2430; --flaeche2: #273041; --linie: #354052; --text: #e9edf3; --leise: #8c97a8;
+  --gruen: #3fb26b; --orange: #e8a33a; --rot: #d9534f; --blau: #4a8fd8;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html { color-scheme: dark; }
+html, body { margin: 0; height: 100%; background: var(--grund); color: var(--text); overflow: hidden;
+  font: 15px/1.35 "Segoe UI", system-ui, sans-serif; }
+body { display: grid; grid-template: auto auto 1fr / 104px 1fr; }
+button, input, select { font: inherit; color: inherit; }
+button { background: var(--flaeche2); border: 1px solid var(--linie); border-radius: 10px; padding: 8px 14px; cursor: pointer; }
+button:hover { filter: brightness(1.15); }
+button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--blau); outline-offset: 1px; }
+input[type=time], input[type=number], select { background: var(--grund); border: 1px solid var(--linie); border-radius: 8px;
+  padding: 6px 8px; min-height: 36px; }
+iframe { border: 0; width: 100%; height: 100%; background: var(--grund); display: block; }
+
+header { grid-column: 1 / -1; display: flex; align-items: center; gap: 20px; padding: 8px 16px; min-height: 58px;
+  background: var(--flaeche); border-bottom: 1px solid var(--linie); }
+#ueber { flex: 1; min-width: 120px; }
+#ueber b { display: block; font-size: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#ueber span, .leise { color: var(--leise); font-size: 13px; }
+#ueber span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#beginn { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+#startzeit { font-size: 18px; font-weight: 600; color-scheme: dark; }
+#zustand { display: flex; gap: 8px; align-items: center; }
+.pille { display: inline-flex; align-items: center; gap: 7px; padding: 5px 11px; border-radius: 16px; font-size: 13px;
+  background: var(--grund); border: 1px solid var(--linie); white-space: nowrap; }
+.pille::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: var(--leise); }
+.pille.gut::before { background: var(--gruen); }
+.pille.weg { border-color: var(--orange); color: #f3d9a7; }
+.pille.weg::before { background: var(--orange); }
+.pille.sendet { background: var(--rot); border-color: var(--rot); color: #fff; font-weight: 600; }
+.pille.sendet::before { background: #fff; }
+button.pille:disabled { cursor: default; filter: none; }
+
+#warnung { grid-area: 2 / 1 / 3 / -1; padding: 8px 16px; background: #3d1717; color: #f2b8b6; }
+
+#seiten { grid-area: 3 / 1; display: flex; flex-direction: column; gap: 6px; padding: 10px 8px; background: var(--flaeche); border-right: 1px solid var(--linie); }
+#seiten button { display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 11px 2px; font-size: 13px; background: none; border: 0; color: var(--leise); }
+#seiten button svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+#seiten button.an { background: var(--flaeche2); color: var(--text); }
+
+main { grid-area: 3 / 2; min-width: 0; min-height: 0; position: relative; overflow: hidden; }
+.bereich { position: absolute; inset: 0; }
+#vorbereiten { display: grid; grid-template-columns: minmax(420px, 1fr) minmax(420px, 1fr); }
+#vorbereiten > div { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+#vorbereiten > div + div { border-left: 1px solid var(--linie); }
+.streifen { display: flex; gap: 6px; padding: 8px 12px; align-items: center; min-height: 54px; border-bottom: 1px solid var(--linie); }
+.streifen b { font-size: 16px; }
+.streifen button { background: none; border-color: transparent; color: var(--leise); }
+.streifen button.an { background: var(--flaeche2); color: var(--text); }
+.rahmen { flex: 1; min-height: 0; }
+
+#einstellungen { display: grid; grid-template-columns: 250px 1fr; }
+#themen { padding: 12px 10px; border-right: 1px solid var(--linie); overflow-y: auto; }
+#themen button { display: block; width: 100%; text-align: left; background: none; border-color: transparent; margin-bottom: 4px; padding: 9px 12px; }
+#themen button span { display: block; color: var(--leise); font-size: 12.5px; }
+#themen button.an { background: var(--flaeche2); }
+#thema { min-width: 0; min-height: 0; overflow: hidden; }
+.formular { height: 100%; overflow-y: auto; padding: 20px 28px 40px; }
+.formular > div { max-width: 760px; }
+.formular h2 { font-size: 16px; margin: 26px 0 6px; }
+.formular h2:first-child { margin-top: 0; }
+.feld { display: grid; grid-template-columns: 1fr auto; gap: 2px 24px; align-items: center; padding: 12px 0; border-top: 1px solid var(--linie); }
+.feld .leise { grid-column: 1; }
+.feld .ein { grid-row: 1 / span 2; grid-column: 2; display: flex; align-items: center; gap: 8px; }
+.feld input[type=number] { width: 84px; text-align: right; }
+.feld select { max-width: 280px; }
+.feld .fehler { grid-column: 1 / -1; color: #f2b8b6; font-size: 13px; }
+.feld .fehler:empty { display: none; }
+.feld.gemerkt label::after { content: " gespeichert"; color: var(--gruen); font-size: 13px; }
+/* An/Aus wie im Ablauf und am Stream Deck: Name und Zustand, gruen = an */
+.schalter { min-width: 76px; }
+.schalter[aria-checked=true] { background: #1f5c39; border-color: var(--gruen); }
+@media (max-width: 1150px) { #zustand .kurz { display: none; } header { gap: 12px; } }
+</style>
+</head>
+<body>
+<header>
+  <div id="ueber"><b id="titel">Regie</b><span id="lage">verbindet …</span></div>
+  <div id="beginn" hidden><label for="startzeit" class="leise">Beginn</label>
+    <input type="time" id="startzeit" title="Beginn des Gottesdienstes. Danach richten sich Anfangsszene und Stream-Start."><span class="leise" id="bis"></span></div>
+  <div id="zustand"></div>
+</header>
+<div id="warnung" hidden></div>
+<nav id="seiten">
+  <button data-seite="live"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M6.5 6.5a8 8 0 0 0 0 11M17.500 6.500a8 8 0 0 1 0 11"/></svg>Live</button>
+  <button data-seite="vorbereiten"><svg viewBox="0 0 24 24"><path d="M4 6h10M4 12h7M4 18h6M14 18l1-3.500 5.500-5.500 2 2L17 16.500z"/></svg>Vorbereiten</button>
+  <button data-seite="einstellungen"><svg viewBox="0 0 24 24"><path d="M4 7h9M19 7h1M4 17h2M12 17h8"/><circle cx="16" cy="7" r="2.500"/><circle cx="9" cy="17" r="2.500"/></svg>Einstellungen</button>
+</nav>
+<main>
+  <section class="bereich" id="live"><iframe id="live-rahmen" title="Ablauf, Ton und SongBeamer"></iframe></section>
+  <section class="bereich" id="vorbereiten" hidden>
+    <div><div class="streifen"><b>Ablauf</b></div><div class="rahmen"><iframe data-src="/ablauf?teil=ablauf" title="Ablauf bearbeiten"></iframe></div></div>
+    <div><div class="streifen" id="vor-wahl"><button data-vor="laden">Ablauf laden</button><button data-vor="fragen">Fragen durchgehen<span id="fragen-zahl"></span></button></div>
+      <div class="rahmen"><iframe id="vor-laden" data-src="/ablauf?teil=laden" title="Ablauf laden"></iframe>
+      <iframe id="vor-fragen" title="Fragen zum Ablauf" hidden></iframe></div></div>
+  </section>
+  <section class="bereich" id="einstellungen" hidden><nav id="themen"></nav><div id="thema"></div></section>
+</main>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const esc = t => String(t ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const merke = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
+const gemerkt = (k, d) => { try { return localStorage.getItem(k) || d; } catch { return d; } };
+let stand = null, seite = "", thema = gemerkt("progThema", "kategorien"), weg = false, neustart = "";
+
+const THEMEN = [
+  ["kategorien", "Kategorien", "Namen, Stichworte, Szenen, Mikros", "/ablauf?teil=kategorien"],
+  ["mikros", "Mikros und Pult", "Kanäle, Tasten, Stream-Ton", "/ablauf?teil=mikros"],
+  ["zeiten", "Zeiten, Stream, Szenen", "Was von selbst startet und endet", null],
+  ["liedfilter", "Liedfilter", "Welche Lieder im Stream gezeigt werden", "/"],
+  ["handy", "Handy und Tablet", "PIN, QR-Codes, App", "/ablauf?teil=handy"],
+  ["programm", "Programm", "Start, Neustart, Protokoll", null],
+];
+// Die eingebetteten Seiten sind fuers schmale OBS-Dock gemacht: hier Farben der App, etwas groesser und luftiger
+const ANPASSUNG = `:root{--bg:#12161d;--karte:#1d2430;--rand:#354052;--text:#e9edf3;--leise:#8c97a8;--blau:#4a8fd8;--gruen:#3fb26b}
+  html{color-scheme:dark} body{padding:14px 18px 30px;font-size:14.5px} body>*{max-width:860px}
+  button,select,input{border-radius:8px} .karte,.punkt,.jetzt{border-radius:8px}
+  input[type=text],input:not([type]),input[type=search],textarea{background:#12161d!important;color:#e9edf3!important;border:1px solid #354052!important;border-radius:8px;padding:6px 9px;font:inherit}
+  .prog select{font-size:13.5px;padding:5px 8px;background:#273041} .prog button{background:#273041} .prog button.klein{padding:4px 10px;font-size:13px}
+  .prog table input{min-width:66px}
+  .prog .kat{padding:10px 12px;margin-bottom:10px;background:#1d2430;border-radius:0 8px 8px 0} .prog #datei{padding:9px 10px;font-size:15px}
+  .prog .kopf>.titel,.prog .kopf>.titel+.zeile,.prog .kopf .verbindung{display:none}`;
+
+// Der Assistent (Fragen) ist fuer den Pfarrer hell gestaltet; im Programmfenster dunkel wie der Rest
+const ASSISTENT = `html{color-scheme:dark} body{background:#12161d;color:#e9edf3} .fenster{margin:18px auto;width:calc(100% - 36px);background:#1d2430;border-color:#354052;box-shadow:none;border-radius:10px}
+  .kopf,.fuss{background:none;border-color:#354052} .balken{background:#354052} .karte,button.k{background:#273041;border-color:#354052;color:#e9edf3;border-radius:8px}
+  .karte:hover,button.k:hover:not(:disabled){background:#30405a;border-color:#4a8fd8} .karte.an{background:#1f3a5f;border-color:#4a8fd8;box-shadow:inset 0 0 0 1px #4a8fd8}
+  .kopf .unter,.punkt,.leise,.karte .info,.liste li .d{color:#8c97a8} .karte .vs{color:#c4ccd8;border-color:#354052} .liste li{border-color:#354052}
+  .fehler{background:#3d1717;border-color:#d9534f;color:#f2b8b6} input,textarea,select{background:#12161d!important;color:#e9edf3!important;border:1px solid #354052!important;border-radius:8px}`;
+
+async function befehl(daten) {
+  const r = await fetch("/befehl", { method: "POST", headers: { "X-Liedfilter": "1", "Content-Type": "application/json" },
+    body: JSON.stringify({ nr: stand ? stand.nr : 0, ...daten }) });
+  if (r.status === 400) throw new Error((await r.json().catch(() => ({}))).fehler || "Das ging nicht.");
+  if (!r.ok) throw new Error("Das Regie-Plugin hat den Befehl nicht angenommen.");
+}
+const still = daten => befehl(daten).then(() => setTimeout(holen, 200)).catch(f => warnen(f.message));
+let warnZeit = 0;
+function warnen(text) { $("warnung").textContent = text; $("warnung").hidden = false; warnZeit = Date.now() + 8000; }
+
+function anpassen(f) {
+  f.addEventListener("load", () => {
+    try {
+      if (f.id === "live-rahmen") { liveSichtbar(); return; }
+      const d = f.contentDocument;
+      if (!d || !d.head || d.getElementById("prog-stil")) return;
+      const s = d.createElement("style"); s.id = "prog-stil"; s.textContent = d.getElementById("b-ueber") ? ASSISTENT : ANPASSUNG; d.head.append(s);
+    } catch {}
+  });
+}
+document.querySelectorAll("iframe").forEach(anpassen);
+const laden = f => { if (!f.getAttribute("src")) f.src = f.dataset.src; };
+
+// Live-Teil nicht sichtbar: keine Live-Bilder und Pegel holen
+function liveSichtbar() { try { $("live-rahmen").contentWindow.programmSichtbar?.(seite === "live"); } catch {} }
+
+function zeige(neu) {
+  if (neu === seite) return;
+  seite = neu; merke("progSeite", neu);
+  for (const b of document.querySelectorAll("#seiten button")) b.classList.toggle("an", b.dataset.seite === neu);
+  for (const s of ["live", "vorbereiten", "einstellungen"]) $(s).hidden = s !== neu;
+  if (neu === "live") { const f = $("live-rahmen"); if (!f.getAttribute("src")) f.src = "/app"; }
+  if (neu === "vorbereiten") { document.querySelectorAll("#vorbereiten iframe[data-src]").forEach(laden); if (!document.querySelector("#vor-wahl .an")) vorWahl("laden"); }
+  if (neu === "einstellungen") zeigeThema(thema); else $("thema").innerHTML = "";
+  liveSichtbar();
+}
+function vorWahl(w) {
+  for (const b of document.querySelectorAll("#vor-wahl button")) b.classList.toggle("an", b.dataset.vor === w);
+  $("vor-laden").hidden = w !== "laden"; $("vor-fragen").hidden = w !== "fragen";
+  if (w === "fragen") $("vor-fragen").src = "/assistent"; else $("vor-fragen").removeAttribute("src");
+}
+
+function zeigeThema(id) {
+  const t = THEMEN.find(x => x[0] === id) || THEMEN[0];
+  thema = t[0]; merke("progThema", thema);
+  $("themen").innerHTML = THEMEN.map(([k, name, info]) => `<button data-thema="${k}" class="${k === thema ? "an" : ""}">${name}<span>${info}</span></button>`).join("");
+  const z = $("thema"); z.innerHTML = "";
+  if (t[3]) { const f = document.createElement("iframe"); f.title = t[1]; anpassen(f); f.src = t[3]; z.append(f); }
+  else formular(thema);
+}
+
+async function formular(fuer) {
+  let d;
+  try { const r = await fetch("/programm/einstellungen", { cache: "no-store" }); d = await r.json(); }
+  catch { $("thema").innerHTML = `<div class="formular"><div>Das Regie-Plugin antwortet gerade nicht.</div></div>`; return; }
+  if (fuer !== thema || seite !== "einstellungen") return;
+  const felder = d.felder.filter(f => (f.gruppe === "Beim Start") === (fuer === "programm"));
+  let h = "", g = "";
+  for (const f of felder) {
+    if (f.gruppe !== g) h += `<h2>${esc(g = f.gruppe)}</h2>`;
+    const ein = f.art === "schalter" ? `<button class="schalter" role="switch" id="f-${f.name}" data-feld="${f.name}" aria-checked="${f.wert}">${f.wert ? "An" : "Aus"}</button>`
+      : f.art === "zahl" ? `<input type="number" id="f-${f.name}" data-feld="${f.name}" min="${f.von}" max="${f.bis}" step="1" value="${esc(f.wert)}"><span class="leise">${esc(f.einheit)}</span>`
+      : `<select id="f-${f.name}" data-feld="${f.name}"><option value="">nicht umschalten</option>${f.wahl.map(w => `<option${w === f.wert ? " selected" : ""}>${esc(w)}</option>`).join("")}</select>`;
+    h += `<div class="feld"><label for="f-${f.name}">${esc(f.text)}</label><span class="leise">${esc(f.hilfe)}</span><div class="ein">${ein}</div><div class="fehler" role="alert"></div></div>`;
+  }
+  if (fuer === "programm") h += `
+    <div class="feld"><label>Start mit Windows</label><span class="leise">${d.autostart ? "Das Regie-Plugin startet beim Anmelden von selbst." : "Nicht eingerichtet: autostart_einrichten.ps1 im Programmordner ausführen."}</span><div class="ein">${d.autostart ? "Eingerichtet" : "Aus"}</div></div>
+    <h2>Wenn etwas hängt</h2>
+    ${window.pywebview ? `<div class="feld"><label>Regie-Plugin neu starten</label><span class="leise">Dauert etwa 15 Sekunden. OBS und SongBeamer laufen weiter, auch der Stream.</span><div class="ein"><button id="neustart">Neu starten</button></div><div class="fehler" role="alert"></div></div>` : ""}
+    <div class="feld"><label>Protokoll</label><span class="leise">Was das Regie-Plugin wann getan hat.</span><div class="ein"><button id="protokoll">Öffnen</button></div></div>
+    <div class="feld"><label>Programmordner</label><span class="leise">${esc(d.ordner)}</span></div>`;
+  $("thema").innerHTML = `<div class="formular"><div>${h}</div></div>`;
+}
+
+async function speichern(el, wert) {
+  const feld = el.closest(".feld"), fehler = feld.querySelector(".fehler");
+  feld.classList.remove("gemerkt"); fehler.textContent = "";
+  try {
+    await befehl({ aktion: "prog_setzen", name: el.dataset.feld, wert });
+    if (el.role === "switch" || el.classList.contains("schalter")) { el.setAttribute("aria-checked", wert); el.textContent = wert ? "An" : "Aus"; }
+    feld.classList.add("gemerkt"); setTimeout(() => feld.classList.remove("gemerkt"), 2000);
+  } catch (f) { fehler.textContent = f.message || "Nicht gespeichert: Das Regie-Plugin antwortet nicht."; }
+}
+
+document.addEventListener("click", async ev => {
+  const b = ev.target.closest("button"); if (!b) return;
+  if (b.dataset.seite) zeige(b.dataset.seite);
+  else if (b.dataset.vor) vorWahl(b.dataset.vor);
+  else if (b.dataset.thema) zeigeThema(b.dataset.thema);
+  else if (b.dataset.start) { b.disabled = true; still({ aktion: b.dataset.start }); }
+  else if (b.classList.contains("schalter")) speichern(b, b.getAttribute("aria-checked") !== "true");
+  else if (b.id === "protokoll") still({ aktion: "prog_protokoll" });
+  else if (b.id === "neustart") {
+    if (b.dataset.sicher !== "1") {  // zweimal klicken; waehrend des Streams deutlicher
+      b.dataset.sicher = "1"; b.textContent = stand && stand.sendung && stand.sendung.stream ? "Stream läuft – trotzdem?" : "Wirklich neu starten?";
+      setTimeout(() => { if (b.isConnected && !b.disabled) { b.dataset.sicher = ""; b.textContent = "Neu starten"; } }, 4000); return;
+    }
+    b.disabled = true; b.textContent = "Startet neu …"; neustart = "Das Regie-Plugin startet neu …";
+    const text = await window.pywebview.api.neustart().catch(() => "Der Neustart hat nicht geklappt.");
+    neustart = "";
+    if (text) { b.closest(".feld").querySelector(".fehler").textContent = text; b.disabled = false; b.dataset.sicher = ""; b.textContent = "Neu starten"; }
+    else location.reload();
+  }
+});
+document.addEventListener("change", ev => {
+  const el = ev.target;
+  if (el.id === "startzeit") { if (el.value) still({ aktion: "ablauf_startzeit", wert: el.value }); }
+  else if (el.dataset.feld) speichern(el, el.type === "number" ? (el.value === "" ? null : +el.value) : el.value);
+});
+document.addEventListener("keydown", ev => { if (ev.key === "Enter" && ev.target.matches("input")) ev.target.blur(); });
+
+function kopf(s) {
+  const heute = s.datum === s.heute, da = s.punkte && s.punkte.length;
+  $("titel").textContent = da ? (s.ueberschrift || "Ablauf") : "Kein Ablauf geladen";
+  const jetzt = da && s.aktuell !== null ? s.punkte[s.aktuell] : null, n = da && s.naechster != null ? s.punkte[s.naechster] : null;
+  const datum = s.datum ? s.datum.split("-").reverse().join(".") : "";
+  $("lage").textContent = jetzt ? `Jetzt: ${jetzt.text}` : da ? (s.datum < s.heute ? `Vom ${datum} – unter „Vorbereiten“ den neuen Ablauf laden`
+    : n ? `Als Erstes: ${n.text}` : "Alle Punkte erledigt") : "Unter „Vorbereiten“ einen Ablauf laden";
+  $("beginn").hidden = !da;
+  if (document.activeElement !== $("startzeit")) $("startzeit").value = s.startzeit || "";
+  let bis = "";
+  if (s.startzeit && s.datum) {
+    if (!heute) bis = datum;
+    else {
+      const [h, m] = s.startzeit.split(":"), min = Math.round((new Date().setHours(+h, +m, 0, 0) - Date.now()) / 60000);
+      bis = min > 0 ? "in " + (min >= 60 ? Math.floor(min / 60) + " h " : "") + min % 60 + " min" : min > -180 ? "läuft" : "vorbei";
+    }
+  }
+  $("bis").textContent = bis;
+  const z = [], sb = s.songbeamer;
+  if (s.sendung && s.sendung.stream) z.push(`<span class="pille sendet">Stream läuft</span>`);
+  else if (s.stream_start_um && heute && !s.stream_start_aus) z.push(`<span class="pille" title="Der Stream startet von selbst">Stream ab ${esc(s.stream_start_um)}</span>`);
+  if (s.sendung && s.sendung.aufnahme) z.push(`<span class="pille sendet">Aufnahme</span>`);
+  z.push(s.verbunden ? `<span class="pille gut" title="Live: ${esc(s.live)}">OBS<span class="kurz leise">${esc(s.live)}</span></span>`
+    : s.obs_laeuft === false ? `<button class="pille weg" data-start="obs_starten">OBS starten</button>` : `<span class="pille weg">OBS nicht verbunden</span>`);
+  if (sb) z.push(sb.laeuft === false ? `<button class="pille weg" data-start="sb_starten">SongBeamer starten</button>`
+    : sb.meldet === false ? `<span class="pille weg" title="SongBeamer meldet nichts: „Netzwerk“ in der Werkzeugleiste einschalten oder SongBeamer neu starten">SongBeamer</span>` : `<span class="pille gut">SongBeamer</span>`);
+  if (s.mikros) z.push(s.mikros.verbunden ? `<span class="pille gut">Pult</span>` : `<span class="pille weg" title="Mischpult nicht verbunden">Pult</span>`);
+  const html = z.join(""); if ($("zustand").dataset.h !== html) { $("zustand").innerHTML = html; $("zustand").dataset.h = html; }
+  $("fragen-zahl").textContent = (s.fragen || []).length ? ` (${s.fragen.length})` : "";
+}
+
+let holt = false;
+async function holen() {
+  if (holt) return; holt = true;
+  const ab = new AbortController(), uhr = setTimeout(() => ab.abort(), 5000);
+  try {
+    const r = await fetch("/ablauf/status", { cache: "no-store", signal: ab.signal });
+    const s = await r.json();
+    if (weg) { location.reload(); return; }   // Plugin war weg: Seite in der neuen Fassung laden
+    if (!s.laedt) { stand = s; kopf(s); } else $("lage").textContent = "Das Regie-Plugin startet …";
+    if (Date.now() > warnZeit) $("warnung").hidden = true;
+  } catch {
+    if (stand || weg) weg = !neustart || weg;
+    $("warnung").textContent = neustart || "Das Regie-Plugin antwortet nicht. Ich versuche es weiter …"; $("warnung").hidden = false; warnZeit = 0;
+  } finally { clearTimeout(uhr); holt = false; }
+}
+zeige(["live", "vorbereiten", "einstellungen"].includes(gemerkt("progSeite", "")) ? gemerkt("progSeite", "") : "live");
+holen(); setInterval(holen, 1000);
+</script>
+</body>
+</html>

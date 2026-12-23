@@ -2,7 +2,7 @@
 
 Nutzerwunsch 23.12.2026: Das Plugin laeuft ohne Fenster - man soll sehen, dass es da ist, und es
 oeffnen oder beenden koennen. Klick (links oder rechts) -> Menue:
-  Zustand (grau) | Regie im Browser oeffnen | Protokoll oeffnen | Regie-Plugin beenden (mit Rueckfrage)
+  Zustand (grau) | Regie öffnen (Programmfenster) | Regie im Browser oeffnen | Protokoll oeffnen | Regie-Plugin beenden (mit Rueckfrage)
 Reiner ctypes-Code (kein Zusatzpaket), eigener Faden mit eigener Nachrichtenschleife. Startet der
 Explorer neu, wird das Symbol wieder eingetragen (TaskbarCreated).
 """
@@ -68,7 +68,7 @@ NIF_MESSAGE, NIF_ICON, NIF_TIP = 1, 2, 4
 MF_STRING, MF_GRAYED, MF_SEPARATOR = 0, 1, 0x800
 TPM_RETURNCMD, TPM_RIGHTBUTTON, TPM_BOTTOMALIGN = 0x100, 0x2, 0x20
 MB_YESNO, MB_ICONQUESTION, MB_SETFOREGROUND, IDYES = 0x4, 0x20, 0x10000, 6
-OEFFNEN, PROTOKOLL, BEENDEN = 10, 11, 12
+OEFFNEN, PROTOKOLL, BEENDEN, PROGRAMM = 10, 11, 12, 13
 KLASSE = "RegiePluginSymbol"
 
 
@@ -163,25 +163,29 @@ class Symbolleiste:
             for zeile in zustand.split("\n"):
                 _u32.AppendMenuW(m, MF_STRING | MF_GRAYED, 0, zeile)
             _u32.AppendMenuW(m, MF_SEPARATOR, 0, None)
+        _u32.AppendMenuW(m, MF_STRING, PROGRAMM, "Regie öffnen")
         _u32.AppendMenuW(m, MF_STRING, OEFFNEN, "Regie im Browser öffnen")
         if self.protokoll:
             _u32.AppendMenuW(m, MF_STRING, PROTOKOLL, "Protokoll öffnen")
         _u32.AppendMenuW(m, MF_SEPARATOR, 0, None)
         _u32.AppendMenuW(m, MF_STRING, BEENDEN, "Regie-Plugin beenden …")
-        _u32.SetMenuDefaultItem(m, OEFFNEN, 0)
+        _u32.SetMenuDefaultItem(m, PROGRAMM, 0)
         pkt = w.POINT()
         _u32.GetCursorPos(ctypes.byref(pkt))
         _u32.SetForegroundWindow(self.hwnd)  # sonst schliesst das Menue nicht beim Klick daneben
         wahl = _u32.TrackPopupMenu(m, TPM_RETURNCMD | TPM_RIGHTBUTTON | TPM_BOTTOMALIGN, pkt.x, pkt.y, 0, self.hwnd, None)
         _u32.PostMessageW(self.hwnd, WM_NULL, 0, 0)
         _u32.DestroyMenu(m)
-        if wahl == OEFFNEN:
+        if wahl == PROGRAMM:
+            import programm
+            programm.oeffnen()
+        elif wahl == OEFFNEN:
             webbrowser.open(self.adresse)
         elif wahl == PROTOKOLL and self.protokoll:
             os.startfile(self.protokoll)
         elif wahl == BEENDEN:
             frage = ("Regie-Plugin wirklich beenden?\n\nDann laufen Liedfilter, Ablauf, Handy-App und Ton-Steuerung "
-                     "nicht mehr, bis du es wieder startest (Autostart oder „Regie im Browser“).")
+                     "nicht mehr, bis du es wieder startest (Symbol „Regie“ auf dem Desktop).")
             if _u32.MessageBoxW(self.hwnd, frage, "Regie-Plugin", MB_YESNO | MB_ICONQUESTION | MB_SETFOREGROUND) == IDYES:
                 log.info("Beenden über das Symbol unten rechts")
                 self.beenden()

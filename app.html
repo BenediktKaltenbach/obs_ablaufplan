@@ -17,6 +17,7 @@
   --grund: #12161d; --flaeche: #1d2430; --flaeche2: #273041; --linie: #354052; --text: #e9edf3; --leise: #8c97a8;
   --gruen: #3fb26b; --orange: #e8a33a; --rot: #d9534f; --blau: #4a8fd8; --gelb: #e8b84a;
 }
+html { color-scheme: dark; }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body { margin: 0; height: 100%; background: var(--grund); color: var(--text);
   font: 15px/1.3 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; overflow: hidden; }
@@ -438,6 +439,10 @@ const $ = (id) => document.getElementById(id);
 // Seiten selbst auf (RegieApp.demoMerken) und liefert sie im Demo ohne Netz aus.
 // Auch der Ablauf-Teil (iframe, gleiche Adresse) nimmt diese Abfrage (window.regieFetch).
 const DEMO = new URLSearchParams(location.search).has("demo");
+// Im Programmfenster (programm.html) liegt die App in einem Rahmen: ist der Bereich „Live“ nicht zu sehen, nichts abfragen
+let programmZu = false;
+const verdeckt = () => document.hidden || programmZu;
+window.programmSichtbar = an => { if (programmZu === !an) return; programmZu = !an; zeigeTeil(teil); document.dispatchEvent(new Event("visibilitychange")); };
 const echtFetch = window.fetch.bind(window);
 const DEMO_PFADE = ["/ton/status", "/sb/status", "/ablauf/status", "/ablauf/livebild"];
 const demoZuletzt = {}, demoStand = {};
@@ -548,7 +553,7 @@ async function standHolen() {  // nur beim allerersten Oeffnen
   setInterval(standSenden, 2000);
 }
 function standSenden() {
-  if (document.hidden) return;
+  if (verdeckt()) return;
   const s = JSON.stringify(standJetzt());
   if (s === standGesendet) return;
   const vor = standGesendet; standGesendet = s;
@@ -624,7 +629,7 @@ function zeigeTeil(n) {
   for (let i = 0; i < 3; i++) $("teil" + i).style.flexGrow = geteilt ? String(gewichte[i] || 1) : "";
   document.querySelectorAll("#kopf button[data-teil]").forEach((b) => b.classList.toggle("an", sv.includes(+b.dataset.teil)));
   // Live-Bild im Ablauf nur laden, solange man es sieht (Netz fuer den Stream schonen)
-  try { $("ablauf-rahmen").contentWindow.appSichtbar?.(sv.includes(0)); } catch (_) {}
+  try { $("ablauf-rahmen").contentWindow.appSichtbar?.(sv.includes(0) && !programmZu); } catch (_) {}
   if (sv.includes(1)) { tonHolen(); pegelHolen(); if (ton) requestAnimationFrame(tonZeichnen); }
   if (sv.includes(2)) sbHolen();
 }
@@ -800,7 +805,7 @@ function anzahl() {
 
 async function tonHolen() {
   clearTimeout(tonUhr);
-  if (!sieht(1) || document.hidden) return;
+  if (!sieht(1) || verdeckt()) return;
   try {
     const d = await holeJson("/ton/status");
     if (d) {
@@ -902,7 +907,7 @@ const pegelSpitze = {};
 async function pegelHolen() {
   clearTimeout(pegelUhr);
   if (pegelLaeuft) return;
-  if (!sieht(1) || document.hidden || !ton || ton.laedt) { pegelUhr = setTimeout(pegelHolen, 1000); return; }
+  if (!sieht(1) || verdeckt() || !ton || ton.laedt) { pegelUhr = setTimeout(pegelHolen, 1000); return; }
   pegelLaeuft = true;
   let d = null;
   try { d = await holeJson("/ton/pegel"); } catch (_) {}
@@ -1640,7 +1645,7 @@ $("sb-hinweis").addEventListener("click", (e) => {
 });
 async function sbHolen() {
   clearTimeout(sbUhr);
-  if (!sieht(2) || document.hidden) return;
+  if (!sieht(2) || verdeckt()) return;
   try {
     const d = await holeJson("/sb/status");
     if (d) { sb = d; sbZeichnen(); if (!DEMO && d.bild && d.bild !== localStorage.getItem("demo:sbbild-k")) sbBildMerken(d.bild); }
@@ -1939,7 +1944,7 @@ if (window.RegieApp) {  // Adresse aendern nur in der Android-App
 function installHinweis() {
   const vomSymbol = !!window.RegieApp || matchMedia("(display-mode: standalone)").matches || matchMedia("(display-mode: fullscreen)").matches || navigator.standalone;
   const merk = localStorage.getItem("installHinweis") || "";
-  if (vomSymbol || merk === "nie" || (merk && Date.now() - +merk < 7 * 864e5)) return;
+  if (window.parent !== window || vomSymbol || merk === "nie" || (merk && Date.now() - +merk < 7 * 864e5)) return;
   const ua = navigator.userAgent, ios = /iPhone|iPad|iPod/.test(ua) || (ua.includes("Macintosh") && navigator.maxTouchPoints > 1);
   $("installieren-text").innerHTML = ios
     ? "In Safari unten auf <b>Teilen</b> (□↑) tippen, dann <b>„Zum Home-Bildschirm“</b>."
@@ -1952,7 +1957,7 @@ $("inst-spaeter").onclick = () => { $("installieren").classList.remove("offen");
 $("inst-nie").onclick = () => { $("installieren").classList.remove("offen"); localStorage.setItem("installHinweis", "nie"); };
 if (!DEMO) setTimeout(installHinweis, 2500);
 
-document.addEventListener("visibilitychange", () => { if (!document.hidden) { if (sieht(1)) { tonHolen(); pegelHolen(); } if (sieht(2)) sbHolen(); } });
+document.addEventListener("visibilitychange", () => { if (!verdeckt()) { if (sieht(1)) { tonHolen(); pegelHolen(); } if (sieht(2)) sbHolen(); } });
 zeigeTeil(teil);
 </script>
 </body>

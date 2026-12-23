@@ -74,7 +74,7 @@ def _vorhandene(exe: Path) -> tuple[int, list[int]]:
     return (sprachen[0] if sprachen else 0), [n for n in symbole if n < 0x10000]
 
 
-def _setzen(exe: Path, ico: Path) -> None:
+def _setzen(exe: Path, ico: Path, name: str = NAME) -> None:
     sprache, alte_symbole = _vorhandene(exe)
     daten = ico.read_bytes()
     _, _, anzahl = struct.unpack_from("<HHH", daten, 0)
@@ -96,25 +96,25 @@ def _setzen(exe: Path, ico: Path) -> None:
             if n > anzahl:
                 schreiben(RT_ICON, n, None)  # loeschen
         schreiben(RT_GROUP_ICON, 1, gruppe)
-        schreiben(RT_VERSION, 1, versionsressource())
+        schreiben(RT_VERSION, 1, versionsressource(name, name + ".exe"))
         ok = True
     finally:
         if not _k32.EndUpdateResourceW(h, not ok) and ok:
             raise ctypes.WinError(ctypes.get_last_error())
 
 
-def bereitstellen(scripts: Path | None = None) -> Path | None:
-    """Regie-Plugin.exe neben pythonw.exe anlegen bzw. auffrischen. None, wenn das nicht geht."""
+def bereitstellen(scripts: Path | None = None, name: str = NAME) -> Path | None:
+    """Regie-Plugin.exe (bzw. Regie.exe, das Programmfenster) neben pythonw.exe anlegen bzw. auffrischen. None, wenn das nicht geht."""
     scripts = scripts or HIER / ".venv" / "Scripts"
-    quelle, ziel, ico = scripts / "pythonw.exe", scripts / (NAME + ".exe"), HIER / "regie.ico"
+    quelle, ziel, ico = scripts / "pythonw.exe", scripts / (name + ".exe"), HIER / "regie.ico"
     if not quelle.is_file() or not ico.is_file():
         return None
     try:
         if ziel.is_file() and ziel.stat().st_mtime >= max(quelle.stat().st_mtime, ico.stat().st_mtime):
             return ziel
-        neu = ziel.with_name(NAME + ".neu.exe")
+        neu = ziel.with_name(name + ".neu.exe")
         shutil.copyfile(quelle, neu)
-        _setzen(neu, ico)
+        _setzen(neu, ico, name)
         neu.replace(ziel)  # scheitert nur, wenn Regie-Plugin.exe gerade laeuft -> beim naechsten Start
         log.info("%s angelegt (eigener Name im Task-Manager)", ziel.name)
         return ziel
@@ -123,6 +123,10 @@ def bereitstellen(scripts: Path | None = None) -> Path | None:
         return ziel if ziel.is_file() else None
 
 
+def alle() -> list[Path | None]:
+    return [bereitstellen(), bereitstellen(name="Regie")]
+
+
 if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO)
-    print(bereitstellen())
+    print(*alle())

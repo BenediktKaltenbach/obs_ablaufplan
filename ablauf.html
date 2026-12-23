@@ -11,6 +11,7 @@
     --gelb: #e0a526; --gelb-bg: #3b2f12; --blau: #4a8fe0; --blau-bg: #1d3150;
     --k-lied: #2f9e55; --k-liturgie: #9b7be6; --k-pult: #e0a526; --k-predigt: #4a8fe0; --k-abendmahl: #d9534f;
   }
+  html { color-scheme: dark; }
   * { box-sizing: border-box; }
   body { margin: 0; padding: 8px; background: var(--bg); color: var(--text);
          font: 13px/1.35 "Segoe UI", system-ui, sans-serif; }
@@ -246,6 +247,9 @@ try { if (window.parent !== window && window.parent.regieFetch) window.fetch = w
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c =>
   ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+// Programmfenster (programm.html): nur ein Teil dieser Seite (?teil=ablauf|laden|kategorien|mikros|handy)
+const TEIL = (t => ["ablauf", "laden", "kategorien", "mikros", "handy"].includes(t) ? t : "")(new URLSearchParams(location.search).get("teil"));
+if (TEIL) document.documentElement.classList.add("prog");
 let stand = null, gezeichnet = "", bestaetigen = {}, offenDetails = new Set(), warWeg = false, getrenntSeit = 0;
 // Zwei Ansichten derselben Seite: das Ablauf-Dock (mit Reitern) und das freiwillige Dock
 // „Ablauf-Einstellungen“ (?ansicht=einstellungen), das alle Einstellungen untereinander zeigt.
@@ -744,6 +748,7 @@ function verbindungZeile(s) {
 
 function zeichnen(s) {
   katFarben(s);
+  if (TEIL) reiter = TEIL;
   if (s.laedt) { $("inhalt").innerHTML = `<div class="leer">Regie-Plugin startet …</div>`; return; }
   stand = s;
   let h = "";
@@ -961,7 +966,13 @@ function zeichnen(s) {
     laden: { titel: "Ablauf laden", reiter: "Laden", inhalt: ladenInhalt },
     handy: s.handy ? { titel: "Handy-Bedienung" + (s.handy.aktiv ? " (an)" : ""), reiter: "Handy", inhalt: handyBereich(s) } : null,
   };
-  if (ANSICHT === "einstellungen") {
+  if (TEIL && TEIL !== "ablauf") {
+    h = (s.meldung ? `<div class="hinweis${s.meldung.fehler ? " rot" : ""}">${esc(s.meldung.text)}</div>` : "")
+      + (teile[TEIL] ? teile[TEIL].inhalt : `<div class="leer">${TEIL === "mikros" ? "Kein Mischpult eingerichtet." : "Hier nicht verfügbar."}</div>`);
+    popupHtml = "";
+  } else if (TEIL) {
+    h = h.replace("%%REITER%%", "") + abl.replace("%%LADEN%%", "");
+  } else if (ANSICHT === "einstellungen") {
     h = h.replace("%%REITER%%", "");
     for (const k of ["laden", "kategorien", "mikros", "handy"])
       if (teile[k]) h += abschnitt(k, teile[k].titel, teile[k].inhalt, offenDetails.has(k));

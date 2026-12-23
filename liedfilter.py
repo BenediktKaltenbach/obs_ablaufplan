@@ -83,6 +83,13 @@ def _lauf(e, mit_obs: bool) -> None:
     ende = panel.ende if panel else threading.Event()
     if panel:
         panel.eigenstaendig = not mit_obs
+        panel.einst = e
+        if not mit_obs and e.programm.get("mit_start", True):  # Fenster „Regie“ gleich mit oeffnen
+            try:
+                import programm
+                programm.oeffnen()  # laeuft es schon, kommt es nur nach vorne
+            except Exception as fehler:
+                log.warning("Programmfenster nicht geoeffnet: %s", fehler)
     symbol = None
     if panel:  # Symbol unten rechts (Nutzer, 23.12.2026): man sieht, dass es laeuft; oeffnen/beenden
         import symbolleiste
@@ -96,7 +103,7 @@ def _lauf(e, mit_obs: bool) -> None:
                                       beenden=ende.set, zustand=zustand)
         try:  # Regie-Plugin.exe fuer den naechsten Start (eigener Name im Task-Manager)
             import regie_exe
-            threading.Thread(target=regie_exe.bereitstellen, name="regie_exe", daemon=True).start()
+            threading.Thread(target=regie_exe.alle, name="regie_exe", daemon=True).start()
         except Exception as fehler:
             log.info("Regie-Plugin.exe: %s", fehler)
     # Ablauf-Dock: sofort bedienbar, Lieder werden zugeordnet, sobald die Bibliothek geladen ist

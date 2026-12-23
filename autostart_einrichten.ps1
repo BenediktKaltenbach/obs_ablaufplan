@@ -5,6 +5,7 @@
 #
 # Legt an:
 #   - Autostart:     Regie-Plugin.lnk  -> .venv\Scripts\pythonw.exe liedfilter.py
+#   - Desktop:       Regie.lnk  -> Programmfenster (programm.py); startet das Plugin mit, wenn es nicht laeuft
 #   - Desktop:       Regie im Browser.url -> http://127.0.0.1:8765/app  (alles gross auf dem zweiten Bildschirm)
 # Rueckgaengig:  powershell -ExecutionPolicy Bypass -File autostart_einrichten.ps1 -Zurueck
 param([switch]$Zurueck)
@@ -12,9 +13,10 @@ param([switch]$Zurueck)
 $hier = $PSScriptRoot
 $autostart = Join-Path ([Environment]::GetFolderPath('Startup')) 'Regie-Plugin.lnk'
 $desktop = Join-Path ([Environment]::GetFolderPath('Desktop')) 'Regie im Browser.url'
+$fenster = Join-Path ([Environment]::GetFolderPath('Desktop')) 'Regie.lnk'
 
 if ($Zurueck) {
-    foreach ($d in @($autostart, $desktop)) {
+    foreach ($d in @($autostart, $desktop, $fenster)) {
         if (Test-Path $d) { Remove-Item $d; Write-Host "Entfernt: $d" }
     }
     Write-Host "Das Regie-Plugin startet wieder nur mit OBS."
@@ -36,6 +38,17 @@ $l.WorkingDirectory = $hier
 $l.Description = 'Regie-Plugin (Ablauf, Ton, SongBeamer, Liedfilter) - unabhaengig von OBS'
 $l.Save()
 Write-Host "Autostart: $autostart"
+
+$python = Join-Path $hier '.venv\Scripts\Regie.exe'
+if (-not (Test-Path $python)) { $python = Join-Path $hier '.venv\Scripts\pythonw.exe' }
+$l = $shell.CreateShortcut($fenster)
+$l.TargetPath = $python
+$l.Arguments = '"' + (Join-Path $hier 'programm.py') + '"'
+$l.WorkingDirectory = $hier
+$l.IconLocation = (Join-Path $hier 'regie.ico')
+$l.Description = 'Regie: Ablauf, Ton, SongBeamer, Vorbereitung und Einstellungen'
+$l.Save()
+Write-Host "Desktop:   $fenster"
 
 Set-Content -Path $desktop -Encoding ASCII -Value "[InternetShortcut]`r`nURL=http://127.0.0.1:8765/app`r`n"
 Write-Host "Desktop:   $desktop"

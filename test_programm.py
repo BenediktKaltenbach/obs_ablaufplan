@@ -1,0 +1,96 @@
+"""Programmfenster: Einstellungen schreiben, Fensterlage, Seiten nur am Rechner selbst."""
+import json
+import sys
+import tempfile
+import threading
+import tomllib
+import urllib.error
+import urllib.request
+from pathlib import Path
+from types import SimpleNamespace
+
+import einstellungen_schreiben as es
+import panel as panel_modul
+import programm
+
+fehler = 0
+
+
+def pruefe(ok, text):
+    global fehler
+    fehler += not ok
+    print("  ok   " if ok else "  FEHLER", text)
+
+
+tmp = Path(tempfile.mkdtemp())
+haupt, lokal = tmp / "einstellungen.toml", tmp / "einstellungen.lokal.toml"
+haupt.write_text("[ablauf]\nstream_start_vor_min = 20\n[ablauf.kameras]\nlied = \"\"\n", encoding="utf-8")
+alt = "# Kopf äöü\r\n[ablauf]\r\n# Ordner\r\nordner = 'C:\\Abläufe'\r\n\r\n[obs]\r\nquelle = \"x\"  # bleibt\r\n"
+lokal.write_bytes(alt.encode("utf-8"))
+
+
+class A:
+    lock = threading.RLock()
+    kameras = ["Kamera 1"]
+    stream_start_vor_min = 20.0
+    neu = 0
+
+    def _geaendert(self, speichern=True):
+        self.neu += 1
+
+
+a, e = A(), SimpleNamespace(nur_protokollieren=False, protokoll=None)
+es.setzen("stream_start_vor_min", 15, a, e, haupt)
+es.setzen("stream_start_vor_min", 10, a, e, haupt)
+es.setzen("schluss_szene", 'Szene "Ende" \\ ä', a, e, haupt)
+es.setzen("tagesplan", False, a, e, haupt)
+es.setzen("nur_protokollieren", True, a, e, haupt)
+neu = lokal.read_bytes().decode("utf-8")
+d = tomllib.loads(neu)
+pruefe(d["ablauf"]["stream_start_vor_min"] == 10 and neu.count("stream_start_vor_min") == 1, "Zahl gespeichert, nur einmal")
+pruefe(d["ablauf"]["schluss_szene"] == 'Szene "Ende" \\ ä' and d["songbeamer"]["tagesplan"] is False, "Text und Schalter")
+pruefe(all(z in neu for z in alt.split("\r\n") if z) and "\n" not in neu.replace("\r\n", ""), "alles andere bleibt (Kommentare, Zeilenenden)")
+pruefe((tmp / "einstellungen.vor-programm.toml").read_bytes() == alt.encode("utf-8"), "Sicherung der Originaldatei")
+pruefe(a.stream_start_vor_min == 10.0 and a.schluss_szene.startswith("Szene") and a.neu == 3 and e.nur_protokollieren, "wirkt sofort")
+vorher = lokal.read_bytes()
+for name, wert in (("stream_start_vor_min", 999), ("stream_start_vor_min", True), ("stream_start_vor_min", None), ("passwort", "x"),
+                   ("tagesplan", "ja"), ("schluss_szene", "a\nb")):
+    try:
+        es.setzen(name, wert, a, e, haupt)
+        pruefe(False, f"abgelehnt: {name}={wert!r}")
+    except ValueError:
+        pass
+pruefe(lokal.read_bytes() == vorher, "Ungültiges ändert nichts")
+f = {x["name"]: x for x in es.lesen(["Kamera 1"], haupt)}
+pruefe(f["stream_start_vor_min"]["wert"] == 10 and f["schluss_szene"]["wahl"][0] == "Kamera 1" and f["anfang_vorlauf_min"]["wert"] == 5, "lesen mit Standardwerten")
+import ablauf
+quelle = Path(ablauf.__file__).read_text(encoding="utf-8")
+pruefe(all(f"self.{n}: " in quelle for n, x in es.FELDER.items() if x[0] == "ablauf"), "alle Ablauf-Einstellungen gibt es dort unter gleichem Namen")
+
+s = [(0, 0, 1920, 1080), (1920, 0, 1280, 720)]
+pruefe(programm.sichtbare_lage({"x": 2000, "y": 50, "width": 1000, "height": 700}, s).get("x") == 2000, "Lage auf dem zweiten Bildschirm bleibt")
+pruefe("x" not in programm.sichtbare_lage({"x": 2000, "y": 50}, s[:1]) and "x" not in programm.sichtbare_lage({}, s), "Bildschirm weg: normale Lage")
+
+p = panel_modul.starte_panel(18765, warten_s=0)
+p.ablauf, p.einst = a, e
+
+
+def hole(pfad, daten=None):
+    try:
+        with urllib.request.urlopen(urllib.request.Request("http://127.0.0.1:18765" + pfad, data=daten, headers={"X-Liedfilter": "1"}), timeout=5) as r:
+            return r.status, r.read()
+    except urllib.error.HTTPError as x:
+        return x.code, x.read()
+
+
+pruefe(hole("/programm")[0] == 200 and "felder" in json.loads(hole("/programm/einstellungen")[1]), "Seite und Einstellungen")
+z = hole("/befehl", json.dumps({"aktion": "prog_setzen", "name": "stream_start_vor_min", "wert": 999}).encode())
+pruefe(z[0] == 400 and "0 bis 120" in json.loads(z[1])["fehler"], "Fehler kommt als Klartext zurück")
+p.server.fern = SimpleNamespace(angemeldet=lambda t: True)
+pruefe(hole("/programm")[0] == 403 and hole("/programm/einstellungen")[0] == 403
+       and hole("/befehl", b'{"aktion":"prog_setzen"}')[0] == 403, "vom Handy aus gesperrt")
+p.server.shutdown()
+if p.server6:
+    p.server6.shutdown()
+print("Alles in Ordnung" if not fehler else f"{fehler} FEHLER")
+sys.exit(bool(fehler))
