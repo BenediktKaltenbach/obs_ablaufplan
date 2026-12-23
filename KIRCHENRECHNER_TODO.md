@@ -341,6 +341,8 @@ App (Vollbild, iOS) braucht es HTTPS → Tailscale mit `*.ts.net`-Zertifikat ein
 
 - [ ] Ton-App (23.12.2026): Fader an der Kappe ziehen (am Handy mit dem Finger), Reihenfolge im Menü per Ziehen,
       Demo in der Android-App ohne WLAN (nach Update der APK erst ein paar Minuten verbunden lassen).
+- Pegel-Anfrage am echten Pult geprüft (23.12.2026): Das Pult antwortet (134 Meldungen in 8 s, 74 Bytes wie erwartet),
+  Ausschlag bei den Raum-Kanälen 27–29. Offen ist nur noch der Vergleich der Höhe mit der Anzeige am Pult:
 - [ ] Pegelanzeige (23.12.2026): Zeigen die Balken neben den Fadern Bewegung, wenn jemand spricht? Passt die Höhe
       ungefähr zur Pegelanzeige am Pult? (Sonst Byte-Lage `PEGEL_ERSTES_BYTE` in mischer.py prüfen, `midi_lauschen.py`.)
 - [ ] EQ-Punkte ziehen und mit zwei Fingern die Breite ändern – kommt es am Pult richtig an?

@@ -37,6 +37,7 @@ heute = datetime.date(2026, 12, 24)
 a = Ablauf(tmp / "ablaeufe", tmp / "stand.json", {})
 a.lied_ordner = songs
 offen: list[dict] = []
+sbplan.sb_ordner = lambda: {k: tmp / "sb" for k in ("daten", "recent_dir", "songs", "hintergrund", "videos")}  # nie die echten Ordner
 sbplan.aktueller_plan = lambda ordner=None: (None, offen)  # SongBeamers offener Plan (Autosave.col)
 
 pruefe("ohne Plan-Datei: nichts", a.tagesplan(heute)["col"] == "")

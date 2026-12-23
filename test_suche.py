@@ -65,6 +65,8 @@ Image.new("RGB", (1920, 1080), (200, 30, 30)).save(medien / "Advent" / "Kerze.jp
 (medien / "Advent" / "Notiz.txt").write_text("x", encoding="utf-8")
 (tmp / "fremd.jpg").write_bytes((medien / "Advent" / "Kerze.jpg").read_bytes())
 a.medien_ordner = medien
+import sbplan
+sbplan.sb_ordner = lambda: {k: tmp / "sb" for k in ("daten", "recent_dir", "songs", "hintergrund", "videos")}  # nie die echten Ordner
 a.sb_plan_test = None
 pruefe("Bild im Medien-Ordner", a.medien_datei(str(medien / "Advent" / "Kerze.jpg")) is not None)
 pruefe("keine Textdatei", a.medien_datei(str(medien / "Advent" / "Notiz.txt")) is None)
