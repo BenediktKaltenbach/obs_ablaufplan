@@ -298,6 +298,10 @@ def test_echt() -> None:
         print(f"  {k}: {o[k]}")
     pruefe(o["songs"].is_dir(), "Liedordner gefunden")
     pruefe(sb.sb_ordner() is o, "sb_ordner zwischengespeichert")
+    bilder = sorted(o["hintergrund"].glob("*.png")) + sorted(o["hintergrund"].glob("*.jpg")) if o["hintergrund"].is_dir() else []
+    if bilder:  # SongBeamer speichert Hintergrund-Bilder im Plan als backgrounds://Name
+        gleich(sb.datei_aufloesen("backgrounds://" + bilder[0].name), str(bilder[0]), "backgrounds:// aufgeloest")
+    gleich(sb.datei_aufloesen("backgrounds://gibt-es-nicht.png"), "", "backgrounds:// fehlt -> leer")
     pfad, plan = sb.aktueller_plan()
     pruefe(pfad is not None, f"Autosave.col: {pfad}")
     pruefe(sb.plan_mtime() > 0, "plan_mtime")
@@ -360,6 +364,36 @@ def test_bibliothek() -> None:
     print(f"  zweiter Durchlauf (Cache): {time.perf_counter() - t0:.2f} s")
 
 
+def test_schemata(tmp: Path) -> None:
+    print("\nSongBeamers Kurzschreibweisen (backgrounds://, bgvideos://, file://)")
+    hg, vid = tmp / "HG", tmp / "Vid"
+    (vid / "Advent").mkdir(parents=True); hg.mkdir()
+    (hg / "Kinder.png").write_bytes(b"x"); (vid / "Advent" / "Kerze.mp4").write_bytes(b"x")
+    echt = sb.sb_ordner
+    sb.sb_ordner = lambda: {**echt(), "hintergrund": hg, "videos": vid, "daten": tmp}
+    try:
+        gleich(sb.datei_aufloesen("backgrounds://Kinder.png"), str(hg / "Kinder.png"), "backgrounds://")
+        gleich(sb.datei_aufloesen("bgvideos://Advent\\Kerze.mp4"), str(vid / "Advent" / "Kerze.mp4"), "bgvideos:// mit Unterordner")
+        gleich(sb.datei_aufloesen((vid / "Advent" / "Kerze.mp4").as_uri()), str(vid / "Advent" / "Kerze.mp4"), "file://")
+        gleich(sb.datei_aufloesen("bgvideos://fehlt.mp4"), "", "bgvideos:// fehlt -> leer")
+    finally:
+        sb.sb_ordner = echt
+
+
+def test_folien_vorschau(tmp: Path) -> None:
+    print("\nSongBeamers Folienbilder (Thumbnails) einer PowerPoint")
+    w = tmp / "Thumbs" / "Documents" / "Predigt.pptx"
+    w.mkdir(parents=True)
+    pptx = tmp / "Predigt's.pptx"
+    (w / "Index.cfg").write_text("object DocThumbnailsInfo: TDocThumbnailsInfo\n  FileName = '"
+                                 + str(pptx).replace("'", "''") + "'\nend\n", encoding="utf-8")
+    for name in ("Page 502x377 1.png", "Page 100x75 1.png", "Page 502x377 2.png", "Page 502x377 10.png"):
+        (w / name).write_bytes(b"x")
+    gefunden = [p.name for p in sb.folien_vorschau(str(pptx), tmp / "Thumbs")]
+    gleich(gefunden, ["Page 502x377 1.png", "Page 502x377 2.png", "Page 502x377 10.png"], "je Folie das groesste, nach Nummer")
+    gleich(sb.folien_vorschau(str(tmp / "andere.pptx"), tmp / "Thumbs"), [], "andere Datei: keine")
+
+
 def main() -> None:
     with tempfile.TemporaryDirectory(prefix="sbplan_test_") as t:
         tmp = Path(t)
@@ -368,6 +402,8 @@ def main() -> None:
         test_strophen()
         test_rechtschreibung()
         test_suche(tmp)
+        test_schemata(tmp)
+        test_folien_vorschau(tmp)
     test_echt()
     if "--bibliothek" in sys.argv:
         test_bibliothek()

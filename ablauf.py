@@ -596,6 +596,21 @@ class Ablauf:
             self._index_laeuft = True
         threading.Thread(target=self._index_lauf, name="liederindex", daemon=True).start()
 
+    def _plan_ordner(self, ablaeufe: list[Path] | None = None) -> list[Path]:
+        """Wo SongBeamer-Plaene (.col) liegen: Ablauf-Ordner (OneDrive), weitere Ordner, SongBeamer-Ordner,
+        SongBeamers Datenordner und sein zuletzt benutzter Ordner (Lied-Statistik und Tagesplan)."""
+        import sbplan
+        if ablaeufe is None:
+            with self.lock:
+                ablaeufe = [self.ordner] + self._such_ordner()
+        plaene = list(ablaeufe)
+        try:
+            o = sbplan.sb_ordner()
+            plaene += [Path(o["daten"]), Path(o["recent_dir"])]
+        except Exception:
+            pass
+        return plaene
+
     def _index_lauf(self) -> None:
         import liederindex
         import sbplan
@@ -603,12 +618,7 @@ class Ablauf:
             with self.lock:
                 ablaeufe = [self.ordner] + self._such_ordner()
                 stichworte = dict(self.stichworte)
-            plaene = list(ablaeufe)
-            try:
-                o = sbplan.sb_ordner()
-                plaene += [Path(o["daten"]), Path(o["recent_dir"])]
-            except Exception:
-                pass
+            plaene = self._plan_ordner(ablaeufe)
 
             def ist_lied(z: str) -> bool:
                 return kategorie_erkennen(z, stichworte) in ("lied", "") or bool(PSALM_ODER_NUMMER_RE.search(z))
@@ -1435,7 +1445,21 @@ class Ablauf:
         for x in self.medien_ordner_extra:
             q = Path(x) if Path(x).is_absolute() or not self.medien_ordner else Path(self.medien_ordner) / x
             ordner.append(q.resolve())
-        return [o for o in ordner if o.is_dir()]
+        try:  # SongBeamers Video- und Hintergrund-Ordner (VideoBaseDir/HintergrundBaseDir), falls woanders
+            import sbplan
+            o = sbplan.sb_ordner()
+            ordner += [Path(o[k]) for k in ("videos", "hintergrund") if o.get(k)]
+        except Exception:
+            pass
+        aus, gesehen = [], []
+        for x in ordner:  # doppelte und Unterordner bereits genannter weglassen
+            if not x.is_dir():
+                continue
+            r = x.resolve()
+            if not any(r == g or r.is_relative_to(g) for g in gesehen):
+                aus.append(x)
+                gesehen.append(r)
+        return aus
 
     def medien_auswahl(self, suche: str = "", hoechstens: int = 40) -> dict:
         """Fuer die Bildauswahl im Dock (HTTP-Faden, ohne Sperre): Bilder/Praesentationen/Videos
@@ -3126,6 +3150,49 @@ class Ablauf:
             ziel = ordner / (q.stem + " (Regie-Plugin).col")
         return ziel
 
+    def tagesplan(self, heute: datetime.date | None = None) -> dict:
+        """Welche .col soll SongBeamer beim Start oeffnen? (Autostart/„SongBeamer starten“; Nutzer 23.12.2026)
+        SongBeamer uebernimmt eine .col als Plan nur beim Start (laeuft er schon, haengt er sie nur als Eintrag an).
+        1. die gleichnamige .col zum geladenen Ablauf, wenn der von heute ist (Starter/„Ablaufplan speichern“/von Hand)
+        2. sonst eine .col mit dem heutigen Datum im Namen - gesucht wie die Lied-Statistik: Ablauf-Ordner im
+           OneDrive mit Unterordnern, weitere Ordner, SongBeamer-Ordner (oberste Ebene), SongBeamers Datenordner
+        Steht schon die Mehrheit ihrer Lieder in SongBeamers Plan (Autosave.col), bleibt der: das Team hat ihn
+        dann wohl selbst vorbereitet. Erzeugt wird nichts (ohne SongBeamer-Plan fehlen die genauen Lieddateien).
+        Rueckgabe: {"col": Pfad oder "", "grund": Satz} - nur lesen, HTTP-Faden."""
+        import liederindex
+        import sbplan
+        tag = (heute or datetime.date.today()).isoformat()
+        kandidaten: list[Path] = []
+        with self.lock:
+            datei, datum = self.datei, self.datum
+            eigen = self.col_pfad() if datei and datum == tag else None
+        if eigen is not None:
+            for k in (eigen.with_name(Path(datei).stem + ".col"), eigen):
+                if k.is_file() and k not in kandidaten:
+                    kandidaten.append(k)
+        songs = self._songs()
+        ordner = self._plan_ordner() + ([songs] if songs else [])  # wie die Lied-Statistik, auch Unterordner (OneDrive)
+        alle = [c for c in liederindex.plan_dateien(ordner, songs) if c.name.casefold() != "autosave.col"]
+        if eigen is not None:  # gleichnamig zum Ablauf von heute, wo sie auch liegt (z. B. neben der .docx im OneDrive)
+            kandidaten += [c for c in alle if c.stem.casefold() == Path(datei).stem.casefold() and c not in kandidaten]
+        datiert = [c for c in alle if liederindex.datum_aus_name(c.name) == tag]
+        kandidaten += [c for c in sorted(datiert, key=lambda c: c.stat().st_mtime, reverse=True) if c not in kandidaten]
+        if not kandidaten:
+            return {"col": "", "grund": f"keine Plan-Datei für heute ({tag})"}
+        col = kandidaten[0]
+        try:
+            soll = {str(e["datei"]).casefold() for e in sbplan.lese_col(col) if e.get("typ") == "lied" and e.get("datei")}
+        except Exception as fehler:
+            return {"col": "", "grund": f"{col.name} nicht lesbar: {fehler}"}
+        try:
+            _, offen = sbplan.aktueller_plan()
+        except Exception:
+            offen = []
+        ist = {str(e["datei"]).casefold() for e in offen if e.get("typ") == "lied" and e.get("datei")}
+        if soll and len(soll & ist) * 2 >= len(soll):
+            return {"col": "", "grund": f"SongBeamer hat den Plan schon ({len(soll & ist)} von {len(soll)} Liedern aus {col.name})"}
+        return {"col": str(col), "grund": f"Plan für heute: {col.name}"}
+
     def _col_liste_pfad(self) -> Path:
         return self._index_pfad().parent / "col_geschrieben.json"
 
@@ -3197,7 +3264,7 @@ class Ablauf:
             return None
         if getattr(self, "_suchindex_von", None) is not ab:
             texte: list[list[str]] = [[] for _ in ab.bib.lieder]
-            for f, i in enumerate(ab.folie_lied):
+            for f, i in enumerate(getattr(ab, "folie_lied", [])):  # ohne Folientexte: nur Titel
                 texte[i].append(ab.folien_text[f])
             idx = []
             for i, lied in enumerate(ab.bib.lieder):

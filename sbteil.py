@@ -89,14 +89,21 @@ class SbTeil:
 
     def hintergrund_jpeg(self) -> bytes | None:
         """Hintergrund des laufenden Lieds, verkleinert (JPEG), oder None."""
-        p = self._bild
+        return self._jpeg(self._bild, getattr(self, "_breite", BILD_BREITE))
+
+    def folie_jpeg(self, n: int) -> bytes | None:
+        """Folie n (ab 1) der laufenden Praesentation aus SongBeamers eigenen Vorschaubildern."""
+        folien = getattr(self, "_medienfolien", [])
+        return self._jpeg(folien[n - 1], BILD_BREITE) if 1 <= n <= len(folien) else None
+
+    def _jpeg(self, p: Path | None, breite: int) -> bytes | None:
         if p is None:
             return None
         try:
             st = p.stat()
         except OSError:
             return None
-        schluessel = (str(p), st.st_mtime_ns, st.st_size)
+        schluessel = (str(p), st.st_mtime_ns, st.st_size, breite)
         with self._lock:
             if schluessel in self._cache:
                 return self._cache[schluessel]
@@ -104,8 +111,8 @@ class SbTeil:
             from PIL import Image
             with Image.open(p) as b:
                 b = b.convert("RGB")
-                if b.width > BILD_BREITE:
-                    b = b.resize((BILD_BREITE, max(1, round(b.height * BILD_BREITE / b.width))))
+                if b.width > breite:
+                    b = b.resize((breite, max(1, round(b.height * breite / b.width))))
                 aus = io.BytesIO()
                 b.save(aus, "JPEG", quality=70)
         except Exception as fehler:
@@ -145,8 +152,15 @@ class SbTeil:
             aktuell = next((e["nr"] for e in plan if PureWindowsPath(e["datei"] or e["datei_roh"]).name.lower() == datei), None)
         folien: list[dict] = []
         bild = None
+        medium = None
+        medienfolien: list[Path] = []
         titel = z.get("datei", "")
         e = next((x for x in plan if x["nr"] == aktuell), None)
+        pfad = z.get("pfad") or ""
+        if e is None and pfad and z.get("typ") not in ("", "lied"):
+            # Bild/PowerPoint/Video, das (noch) nicht in Autosave.col steht – SongBeamer schreibt sie erst spaeter
+            e = {"typ": z.get("typ"), "datei": pfad, "datei_roh": pfad, "existiert": Path(pfad).exists(),
+                 "caption_anzeige": PureWindowsPath(pfad).stem}
         if e is not None:
             titel = e["caption_anzeige"]
             if e["typ"] == "lied" and e["existiert"]:
@@ -155,7 +169,25 @@ class SbTeil:
                     bild = self._finden(sbplan.sng_info(e["datei"]).get("hintergrund", ""), e["datei"])
                 except (OSError, ValueError) as fehler:
                     log.warning("SongBeamer-Teil: %s nicht gelesen: %s", e["datei"], fehler)
+            elif e["typ"] != "lied":  # Bild/PowerPoint/Video: in der App zeigen bzw. bedienen (Nutzer, 23.12.2026)
+                medium = {"typ": e["typ"], "datei": PureWindowsPath(e["datei"] or e["datei_roh"]).name}
+                if e["typ"] == "bild" and e["existiert"] and Path(e["datei"]).suffix.lower() in BILD_ENDUNGEN:
+                    bild = Path(e["datei"])
+                elif e["typ"] == "praesentation" and e["existiert"]:
+                    # Folien als Kacheln wie bei Liedern (Nutzer, 23.12.2026): SongBeamers eigene Vorschaubilder
+                    try:
+                        medienfolien = sbplan.folien_vorschau(e["datei"])
+                    except OSError:
+                        medienfolien = []
+                    if medienfolien:
+                        try:
+                            medium["k"] = f"{abs(hash(tuple((str(p), p.stat().st_mtime_ns) for p in medienfolien))) % 10**9}"
+                        except OSError:
+                            medium["k"] = "0"
+                    medium["folien"] = len(medienfolien)
+        self._medienfolien = medienfolien
         self._bild = bild
+        self._breite = 1280 if medium else BILD_BREITE  # laufendes Bild gross, Lied-Hintergrund klein
         kennung = ""
         if bild is not None:
             try:
@@ -166,7 +198,7 @@ class SbTeil:
             "verbunden": bool(z.get("verbunden")), "meldet": bool(z.get("meldet", True)), "laeuft": z.get("laeuft", True),
             "bild": kennung,  # leer = kein Hintergrund; sonst /sb/hintergrund?k=<kennung>
             "seite": z.get("seite"), "schwarz": bool(z.get("schwarz")), "hintergrund": bool(z.get("hintergrund")),
-            "titel": titel, "aktuell": aktuell, "folien": folien,
+            "titel": titel, "aktuell": aktuell, "folien": folien, "medium": medium,
             "plan": [{"nr": x["nr"], "titel": x["caption_anzeige"], "typ": x["typ"], "ok": x["existiert"],
                       "neu": bool(x.get("neu"))} for x in plan],
         }
@@ -202,7 +234,10 @@ class SbTeil:
                     self._dazu.append((datei, time.time()))
             return ok
         einfach = {"sb_h": "Presenter_BGOnly", "sb_b": "Presenter_Black",
-                   "sb_weiter": "Presenter_NextPage", "sb_zurueck": "Presenter_PrevPage"}
+                   "sb_weiter": "Presenter_NextPage", "sb_zurueck": "Presenter_PrevPage",
+                   # Video ([songbeamer] video_start/video_stop wie im Ablauf)
+                   "sb_video_start": getattr(sb, "video_start", "Presenter_VideoPlay"),
+                   "sb_video_stop": getattr(sb, "video_stop", "Presenter_VideoStop")}
         if a in einfach:
             return sb.senden(einfach[a])
         return False

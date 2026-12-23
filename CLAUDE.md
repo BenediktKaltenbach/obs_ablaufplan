@@ -257,13 +257,35 @@ Der Nutzer startet `einrichten.cmd`, oder du führst die Schritte selbst aus. De
       `songbeamer_starten.jetzt_starten()` (Netzwerk-Knopf vorher an, ohne Warten).
       SongBeamer-Plan per Fernbefehl ersetzen geht NICHT (getestet 23.12.2026): `LoadItem` mit einer .col meldet
       SongBeamer als „geladen … (sonstiges)“, tut aber nichts (kein Dialog, Plan unverändert); `ReloadIfFilename`
-      ebenso. Löschen/Umsortieren im Plan daher nicht gebaut. Ungetestet: SongBeamer.exe mit .col als Argument starten.
+      ebenso. Löschen/Umsortieren im Plan daher nicht gebaut. `SongBeamer.exe plan.col` (getestet 23.12.2026):
+      bei geschlossenem SongBeamer wird die .col der Plan (ohne Rückfrage); läuft SongBeamer schon, endet der zweite
+      Aufruf sofort und die .col landet als EIN Eintrag unten im Plan. Beim Beenden schreibt SongBeamer Autosave.col
+      ohne Rückfrage neu.
+      Tagesplan (Nutzer, 23.12.2026): `Ablauf.tagesplan()` → gleichnamige .col zum geladenen Ablauf von heute (auch
+      neben der .docx im OneDrive), sonst .col mit heutigem Datum im Namen; gesucht wie die Lied-Statistik
+      (`_plan_ordner` + `liederindex.plan_dateien`: OneDrive-Ablauf-Ordner mit Unterordnern, SongBeamer-Ordner); hat SongBeamers Plan schon die Mehrheit ihrer Lieder,
+      bleibt er. Nichts wird erzeugt. `/ablauf/tagesplan` (nur am Rechner); Autostart (`songbeamer_starten.py`) und
+      „SongBeamer starten“ geben die .col als Argument, vorher Sicherung `Autosave.col.vor-tagesplan`
+      (`[songbeamer] tagesplan = false` schaltet ab). Löschen per SongBeamer-Neustart will der Nutzer nicht. `test_tagesplan.py`.
       Liedsuche (`Ablauf.lieder_suche`, `test_suche.py`, Nutzer 23.12.2026): ganzes Titelwort > Wortanfang > Teilwort >
       Ordner > nur im Liedtext; Nummern exakt; Lied-Statistik (Anzahl, zuletzt) hebt; gleiche Datei im gleichen Ordner
       nur einmal; ohne Treffer ähnliche Wörter (Tippfehler, `aehnlich`). App zeigt „12× gesungen“.
       Bild/PowerPoint in der App (Nutzer, 23.12.2026): „＋ Bild / PowerPoint“ → `/ablauf/medien` (wie Bildauswahl im
       Dock, Plugin-Ordner ausgenommen), Bilder mit Vorschau `/ablauf/medienbild`; „Jetzt zeigen“ = `LoadItem`,
       „Hinten an den Plan“ = `AddItemIfNotExists` (`sb_medium`, Pfad nur über `Ablauf.medien_datei`).
+      Plan-Einträge mit SongBeamers Kurzschreibweisen werden aufgelöst (`sbplan.datei_aufloesen`): `backgrounds://`
+      (HintergrundBaseDir), `bgvideos://` (VideoBaseDir), `file://` – vorher galten solche Bilder als fehlend und waren
+      in der App nicht antippbar. Mediensuche schließt Video- und Hintergrund-Ordner ein.
+      Läuft in SongBeamer ein Bild/PowerPoint/Video (`medium` in `/sb/status`, auch wenn es noch nicht in Autosave.col
+      steht – dann über den gemeldeten Pfad, `zustand()["pfad"]`): Bild groß (`/sb/hintergrund`, 1280 px); PowerPoint als
+      Folien-Kacheln zum Antippen (`Presenter_SetPage`, wie Lieder; Nutzer 23.12.2026: keine Zurück/Weiter-Knöpfe) aus
+      SongBeamers eigenen Vorschaubildern `%LOCALAPPDATA%\SongBeamer\Thumbnails\…\Index.cfg` (`FileName`) +
+      `Page BxH n.png` (`sbplan.folien_vorschau`, `/sb/folie?n=`) – gibt es erst, wenn SongBeamer die Datei einmal
+      geöffnet hat, bis dahin Zurück/Weiter; Video mit Abspielen/Stopp (`sb_video_start/_stop`, `Presenter_VideoPlay`
+      startet das Video auch ohne gestartete Präsentation, getestet 23.12.2026).
+      **MP4 spielt SongBeamer am Laptop nicht** (Dauer 0 s: Video über DirectShow, Windows hat dafür keinen MP4-Leser);
+      AVI (MJPEG) und WMV gehen. Test-Dateien am Laptop: `Dokumente\SongBeamer\Test-PowerPoint.pptx`,
+      `…\Videos\Test-Video.avi` (spielt), `…\Videos\Test-Video.mp4` (spielt nicht) – 23.12.2026.
       Symbol unten rechts (`symbolleiste.py`, ctypes, Nutzer 23.12.2026): Zustand, Regie im Browser, Protokoll,
       Beenden mit Rückfrage. Eigener Prozessname: `regie_exe.py` kopiert den venv-Starter nach
       `.venv\Scripts\Regie-Plugin.exe` (Versionsangaben + `regie.ico` aus `symbol_bauen.py`); Autostart und OBS-Skript

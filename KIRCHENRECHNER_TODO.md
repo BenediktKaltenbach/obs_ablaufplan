@@ -440,3 +440,9 @@ App (Vollbild, iOS) braucht es HTTPS → Tailscale mit `*.ts.net`-Zertifikat ein
 - **Handy:** Vorschau abschaltbar („Vorschau aus“); über der kleineren Vorschau sieht man den Ablauf
   (Leiste liegt über dem Inhalt, nur Bilder/Knöpfe decken).
 - **Pult-Szene:** laut Nutzer (22.12.2026) ist die aktuelle Szene 2 – passt zur Soll-Szene 02 (5b.3).
+
+## Tagesplan beim SongBeamer-Start (23.12.2026, am Laptop nur mit Test geprüft)
+- [ ] Am Gottesdiensttag: Liegt die Plan-Datei (z. B. vom Starter, gleicher Name wie die Ablauf-Datei oder Datum im
+      Namen) im SongBeamer-Ordner, startet SongBeamer nach dem Hochfahren gleich mit ihr (`songbeamer_starten.log`:
+      „Tagesplan: …“). Der vorige Plan liegt als `%APPDATA%\SongBeamer\Autosave.col.vor-tagesplan`.
+- [ ] Hat das Team den Plan direkt in SongBeamer vorbereitet, bleibt er (Log: „SongBeamer hat den Plan schon“).

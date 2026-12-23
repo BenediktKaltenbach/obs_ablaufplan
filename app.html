@@ -230,6 +230,14 @@ input[type=text], input[type=number] { font: inherit; background: #151a22; color
 .plan-zeile.fehlt { opacity: .4; }
 .plan-zeile .typ { font-size: 11px; color: var(--leise); width: 46px; flex: none; }
 /* Lied hinzufuegen (Nutzer, 23.12.2026): klein unten im Plan, Suche mit 2x2-Karten wie im Assistenten */
+.folie.pp { background-size: contain; }
+#sb-medium { grid-column: 1 / -1; display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 12px; }
+#sb-medium img { max-width: 100%; max-height: 60vh; object-fit: contain; border-radius: 6px; background: #000; border: 3px solid var(--gruen, #3c9); }
+#sb-medium img.dunkel { opacity: .35; border-color: var(--linie); }
+#sb-medium .art { font-size: 15px; color: var(--leise); margin-top: 30px; }
+#sb-medium .name { font-size: 20px; font-weight: 600; text-align: center; word-break: break-word; }
+#sb-medium .knoepfe { display: flex; gap: 10px; width: 100%; max-width: 480px; }
+#sb-medium .knoepfe button { flex: 1; min-height: 64px; font-size: 18px; }
 #sb-plus-zeile { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
 #sb-treffer .karte img { width: 100%; aspect-ratio: 16/9; object-fit: cover; border-radius: 4px; background: #000; margin-top: 4px; }
 #sb-plus, .sb-plus { display: block; margin: 6px 0 10px; padding: 6px 14px; font-size: 13px; color: var(--leise); background: none; border: 1px dashed var(--linie); }
@@ -1645,7 +1653,8 @@ function folieGroesse(d) {
   return Math.max(4, Math.min(28, 20 * f * 0.98));
 }
 function folienEinpassen() {
-  const alle = [...document.querySelectorAll("#sb-folien .folie")];
+  const alle = [...document.querySelectorAll("#sb-folien .folie")].filter((d) => d.querySelector(".zeilen"));
+  if (!alle.length) return;
   const g = Math.min(28, ...alle.map(folieGroesse)).toFixed(1) + "px";
   alle.forEach((d) => { const z = d.querySelector(".zeilen"); if (z) z.style.fontSize = g; });
 }
@@ -1654,6 +1663,45 @@ new ResizeObserver(() => {
   const b = $("sb-folien").clientWidth;
   if (b && b !== folienBreite) { folienBreite = b; folienEinpassen(); }
 }).observe($("sb-folien"));
+// Laufendes Bild gross (wie es SongBeamer zeigt), PowerPoint als Folien-Kacheln zum Antippen
+// (SongBeamers eigene Vorschaubilder, Nutzer 23.12.2026), Video mit Abspielen/Stopp
+const MEDIUM_WORT = { bild: "Bild", praesentation: "PowerPoint", video: "Video", diashow: "Diashow", audio: "Ton" };
+function mediumZeichnen(f) {
+  const m = sb.medium;
+  if (m.typ === "praesentation" && m.folien > 0) {
+    for (let i = 1; i <= m.folien; i++) {
+      const d = document.createElement("div"); d.className = "folie pp"; d.dataset.seite = i;
+      d.style.backgroundImage = DEMO ? "none" : `url("/sb/folie?n=${i}&k=${m.k}")`;
+      const t = document.createElement("div"); t.className = "teilname"; t.textContent = `Folie ${i}`;
+      d.appendChild(t);
+      d.onclick = () => { befehl({ aktion: "sb_seite", seite: i }); sb.seite = i; sb.schwarz = sb.hintergrund = false; sbZeichnen(); };
+      f.appendChild(d);
+    }
+    return;
+  }
+  const w = document.createElement("div"); w.id = "sb-medium";
+  if (m.typ === "bild" && sb.bild) {
+    const img = document.createElement("img"); img.alt = sb.titel;
+    img.src = DEMO ? localStorage.getItem("demo:sbbild") || "" : "/sb/hintergrund?k=" + sb.bild;
+    w.appendChild(img);
+  } else {
+    const k = document.createElement("div"); k.className = "art";
+    k.textContent = (MEDIEN_ZEICHEN[m.typ] || "📄") + " " + (MEDIUM_WORT[m.typ] || "Datei");
+    const n = document.createElement("div"); n.className = "name"; n.textContent = m.datei || sb.titel;
+    w.append(k, n);
+  }
+  const knopf = (text, aktion) => { const b = document.createElement("button"); b.textContent = text; b.onclick = () => befehl({ aktion }); return b; };
+  const leiste = document.createElement("div"); leiste.className = "knoepfe";
+  if (m.typ === "praesentation" || m.typ === "diashow") {  // noch keine Vorschaubilder von SongBeamer
+    const h = document.createElement("div"); h.className = "art";
+    h.textContent = "Folien erscheinen hier, sobald SongBeamer die Präsentation einmal geöffnet hat.";
+    w.appendChild(h);
+    leiste.append(knopf("‹ Folie zurück", "sb_zurueck"), knopf("Folie weiter ›", "sb_weiter"));
+  }
+  if (m.typ === "video") leiste.append(knopf("▶ Abspielen", "sb_video_start"), knopf("■ Stopp", "sb_video_stop"));
+  if (leiste.children.length) w.appendChild(leiste);
+  f.appendChild(w);
+}
 function sbZeichnen() {
   if (sb.laedt) return;
   $("sb-titel").textContent = sb.titel || "Nichts geladen";
@@ -1661,10 +1709,11 @@ function sbZeichnen() {
   $("sb-h").classList.toggle("an", sb.hintergrund);
   $("sb-b").classList.toggle("an", sb.schwarz && !sb.hintergrund);
   const f = $("sb-folien");
-  const schluessel = JSON.stringify([sb.titel, sb.folien.length, sb.bild]);
+  const schluessel = JSON.stringify([sb.titel, sb.folien.length, sb.bild, sb.medium]);
   if (f.dataset.lied !== schluessel) {
     f.dataset.lied = schluessel; f.innerHTML = "";
-    if (!sb.folien.length) {
+    if (!sb.folien.length && sb.medium) mediumZeichnen(f);  // Bild/PowerPoint/Video (Nutzer, 23.12.2026)
+    else if (!sb.folien.length) {
       const l = document.createElement("div"); l.id = "sb-leer";
       l.textContent = sb.titel ? "Kein Lied – SongBeamer zeigt gerade etwas anderes." : "Kein Lied geladen.";
       f.appendChild(l);
@@ -1684,6 +1733,8 @@ function sbZeichnen() {
     sbAlteSeite = null;
     requestAnimationFrame(folienEinpassen);
   }
+  const mb = f.querySelector("#sb-medium img");
+  if (mb) mb.classList.toggle("dunkel", sb.schwarz || sb.hintergrund);
   f.querySelectorAll(".folie").forEach((d) => {
     const ist = +d.dataset.seite === sb.seite;
     d.classList.toggle("aktuell", ist);
@@ -1836,7 +1887,7 @@ function planZeichnen() {
   const zeile = document.createElement("div"); zeile.id = "sb-plus-zeile";
   const plus = document.createElement("button"); plus.id = "sb-plus"; plus.textContent = "＋ Lied hinzufügen";
   plus.onclick = () => sucheAuf("lied");
-  const med = document.createElement("button"); med.className = "sb-plus"; med.textContent = "＋ Bild / PowerPoint";
+  const med = document.createElement("button"); med.className = "sb-plus"; med.textContent = "＋ Bild / PowerPoint / Video";
   med.onclick = () => sucheAuf("medien");  // Nutzer, 23.12.2026: Bilder und PowerPoints öffnen und zeigen
   zeile.append(plus, med); l.appendChild(zeile);
 }

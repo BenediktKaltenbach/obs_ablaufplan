@@ -78,7 +78,7 @@ class Panel:
 
 COOKIE = "lf_handy"
 GESCHUETZT_JSON = ("/status", "/ablauf/status", "/ablauf/medien", "/ablauf/lieder", "/ablauf/kamerabild", "/ablauf/medienbild", "/ablauf/livebild",
-                   "/ton/status", "/ton/pegel", "/sb/status", "/sb/hintergrund", "/ton/abhoeren")  # ohne Anmeldung: 401 statt Login-Seite
+                   "/ton/status", "/ton/pegel", "/sb/status", "/sb/hintergrund", "/sb/folie", "/ton/abhoeren")  # ohne Anmeldung: 401 statt Login-Seite
 
 
 def starte_panel(port: int, warten_s: float = 10, fern=None) -> Panel | None:
@@ -197,6 +197,17 @@ def starte_panel(port: int, warten_s: float = 10, fern=None) -> Panel | None:
                     self._antwort(200, daten, "image/jpeg")
                 else:
                     self._antwort(404)
+            elif pfad == "/sb/folie":  # Folie n der laufenden PowerPoint (SongBeamers Vorschaubild)
+                from urllib.parse import parse_qs, urlsplit
+                try:
+                    n = int(parse_qs(urlsplit(self.path).query).get("n", ["0"])[0])
+                except ValueError:
+                    n = 0
+                daten = panel.sbteil.folie_jpeg(n) if panel.sbteil else None
+                if daten:
+                    self._antwort(200, daten, "image/jpeg", {"Cache-Control": "max-age=300"})
+                else:
+                    self._antwort(404)
             elif pfad == "/ton/status":
                 stand = panel.mischer.schnappschuss() if panel.mischer else {"laedt": True}
                 if panel.abhoeren is not None:
@@ -217,6 +228,12 @@ def starte_panel(port: int, warten_s: float = 10, fern=None) -> Panel | None:
                 q = parse_qs(urlsplit(self.path).query).get("q", [""])[0][:100]
                 liste = panel.ablauf.medien_auswahl(q) if panel.ablauf else {"eintraege": [], "gesamt": 0}
                 self._antwort(200, json.dumps(liste, ensure_ascii=False).encode())
+            elif pfad == "/ablauf/tagesplan":  # songbeamer_starten.py: mit welcher .col starten?
+                if self._handy():
+                    self._antwort(403)
+                else:
+                    plan = panel.ablauf.tagesplan() if panel.ablauf else {"col": "", "grund": "kein Ablauf"}
+                    self._antwort(200, json.dumps(plan, ensure_ascii=False).encode())
             elif pfad == "/ablauf/medienbild":  # Vorschaubild in der Medien-Auswahl der App
                 from urllib.parse import parse_qs, urlsplit
                 q = parse_qs(urlsplit(self.path).query).get("pfad", [""])[0][:1000]
@@ -310,7 +327,9 @@ def starte_panel(port: int, warten_s: float = 10, fern=None) -> Panel | None:
                     panel.ablauf.obs_start_text = (text, time.time())
             elif aktion == "sb_starten":  # auch vom Handy: SongBeamer war zu oder ist abgestuerzt
                 from songbeamer_starten import jetzt_starten
-                text = jetzt_starten()
+                plan = panel.ablauf.tagesplan() if panel.ablauf else {"col": ""}
+                log.info("SongBeamer starten: %s", plan.get("grund", ""))
+                text = jetzt_starten(plan.get("col", ""))
                 log.info("SongBeamer starten: %s", text)
                 if panel.ablauf is not None:
                     panel.ablauf.sb_start_text = (text, time.time())

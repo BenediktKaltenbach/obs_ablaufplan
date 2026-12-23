@@ -6,7 +6,8 @@ Zur Sicherheit startet SongBeamer trotzdem erst, wenn der Liedfilter seinen Mail
 
 Deshalb steht im Autostart-Ordner nicht SongBeamer selbst, sondern dieses Skript:
 - Laeuft SongBeamer schon, passiert nichts.
-- Sonst wartet es, bis der Liedfilter (mit OBS gestartet) seinen Mailslot angelegt hat, und
+- Sonst wartet es, bis der Liedfilter (mit OBS gestartet) seinen Mailslot angelegt hat, fragt ihn nach
+  dem Plan fuer heute (/ablauf/tagesplan, eine .col; bisheriger Plan -> Autosave.col.vor-tagesplan) und
   startet dann SongBeamer.
 - Kommt der Liedfilter nicht innerhalb von [songbeamer] start_warten_s (Standard 180 s),
   startet SongBeamer trotzdem - es soll immer da sein.
@@ -100,8 +101,48 @@ def einstellungen() -> dict:
         return {}
 
 
-def jetzt_starten() -> str:
-    """Vom Regie-Plugin (Knopf „SongBeamer starten“): ohne Warten, Netzwerk-Knopf vorher an. Gibt einen Satz zurueck."""
+def tagesplan_fragen(port: int = 8765, warten_s: float = 20) -> dict:
+    """Das Regie-Plugin fragen, mit welcher .col SongBeamer heute starten soll ({"col", "grund"}).
+    Nur lokal (127.0.0.1); antwortet das Plugin nicht, ohne Plan."""
+    import json
+    import urllib.request
+    ende = time.monotonic() + warten_s
+    while True:
+        try:
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}/ablauf/tagesplan", timeout=5) as r:
+                return json.loads(r.read().decode("utf-8"))
+        except (OSError, ValueError) as fehler:
+            if time.monotonic() > ende:
+                return {"col": "", "grund": f"Regie-Plugin antwortet nicht ({fehler})"}
+            time.sleep(1)
+
+
+def mit_tagesplan(col: str) -> list[str]:
+    """Argumente fuer SongBeamer: die .col fuer heute (SongBeamer uebernimmt sie beim Start als Plan, ohne
+    Rueckfrage). Vorher wird der bisherige Plan (Autosave.col) gesichert: Autosave.col.vor-tagesplan."""
+    if not col or not Path(col).is_file():
+        return []
+    auto = Path(os.environ["APPDATA"]) / "SongBeamer" / "Autosave.col"
+    try:
+        if auto.is_file():
+            auto.with_name(auto.name + ".vor-tagesplan").write_bytes(auto.read_bytes())
+    except OSError as fehler:
+        melden(f"bisheriger Plan nicht gesichert ({fehler}) - starte ohne Tagesplan")
+        return []
+    return [col]
+
+
+def _port() -> int:
+    try:
+        from einstellungen import lade_einstellungen
+        return int(lade_einstellungen(None).panel_port or 8765)
+    except Exception:
+        return 8765
+
+
+def jetzt_starten(col: str = "") -> str:
+    """Vom Regie-Plugin (Knopf „SongBeamer starten“): ohne Warten, Netzwerk-Knopf vorher an, mit dem Plan fuer
+    heute (col, vom Plugin bestimmt). Gibt einen Satz zurueck."""
     e = einstellungen()
     programm = Path(e.get("programm", STANDARD_PROGRAMM))
     if songbeamer_laeuft():
@@ -110,9 +151,10 @@ def jetzt_starten() -> str:
         return f"SongBeamer nicht gefunden ({programm})."
     if e.get("netzwerk_einschalten", True):
         netzwerk_einschalten(Path(os.environ["APPDATA"]) / "SongBeamer" / "SBConfig.sfs4")
-    subprocess.Popen([str(programm)], cwd=programm.parent, close_fds=True,
+    argumente = mit_tagesplan(col) if e.get("tagesplan", True) else []
+    subprocess.Popen([str(programm), *argumente], cwd=programm.parent, close_fds=True,
                      creationflags=subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP)
-    return "SongBeamer startet …"
+    return "SongBeamer startet" + (f" mit „{Path(argumente[0]).name}“ …" if argumente else " …")
 
 
 def main() -> int:
@@ -140,9 +182,17 @@ def main() -> int:
     else:
         melden(f"Regie-Plugin hört mit (nach {time.monotonic() - start:.0f} s)")
         time.sleep(1)
-    subprocess.Popen([str(programm), *sys.argv[1:]], cwd=programm.parent, close_fds=True,
+    argumente = list(sys.argv[1:])
+    if not argumente and e.get("tagesplan", True):  # Plan fuer heute (Nutzer, 23.12.2026)
+        plan = tagesplan_fragen(_port())
+        melden(f"Tagesplan: {plan.get('grund', '')}")
+        argumente = mit_tagesplan(plan.get("col", ""))
+        if songbeamer_laeuft():  # in der Zwischenzeit von Hand gestartet
+            melden("SongBeamer wurde inzwischen von Hand gestartet - nichts zu tun")
+            return 0
+    subprocess.Popen([str(programm), *argumente], cwd=programm.parent, close_fds=True,
                      creationflags=subprocess.DETACHED_PROCESS)
-    melden(f"SongBeamer gestartet: {programm}")
+    melden(f"SongBeamer gestartet: {programm}" + (f" mit {argumente[0]}" if argumente else ""))
     return 0
 
 

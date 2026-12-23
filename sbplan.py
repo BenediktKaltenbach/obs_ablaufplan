@@ -152,8 +152,15 @@ def sb_ordner(neu: bool = False) -> dict:
         if rs[k]:
             recent.append(_expandiere(rs[k], doku))
     recent_dir = recent[0].parent if recent else daten
+    # Hintergrund-Ordner (fuer "backgrounds://Bild.png" im Ablaufplan; Standard: <daten>\Hintergrund)
+    roh_hg = abschnitte.get("directories", {}).get("hintergrundbasedir", "")
+    hintergrund = _expandiere(roh_hg, doku) if roh_hg else daten / "Hintergrund"
+    roh_vid = abschnitte.get("directories", {}).get("videobasedir", "")  # fuer "bgvideos://"
+    videos = _expandiere(roh_vid, doku) if roh_vid else daten / "Videos"
 
     ergebnis = {
+        "hintergrund": hintergrund,
+        "videos": videos,
         "songs": songs,
         "daten": daten,
         "recent_dir": recent_dir,
@@ -373,7 +380,8 @@ def datei_aufloesen(roh: str, col_dir: Path | None = None) -> str:
     """Dateinamen aus einem Ablaufplan so aufloesen wie SongBeamer.
 
     Reihenfolge (wichtig, es gibt einen alten doppelten Baum ``Songs\\Songs``):
-    ``imports://name`` -> ``<daten>\\Imports\\name``; absolute Pfade unveraendert;
+    ``imports://name`` -> ``<daten>\\Imports\\name``; ``backgrounds://name`` -> Hintergrund-Ordner
+    (HintergrundBaseDir); absolute Pfade unveraendert;
     relative: Liedordner, Ordner der .col, Ordner des zuletzt geoeffneten Plans,
     Datenordner - der erste, den es gibt. Gibt ``""`` zurueck, wenn nichts existiert.
     """
@@ -383,6 +391,20 @@ def datei_aufloesen(roh: str, col_dir: Path | None = None) -> str:
     if roh.casefold().startswith("imports://"):
         p = o["imports"] / roh[len("imports://"):]
         return os.path.normpath(p) if p.exists() else ""
+    # SongBeamers Kurzschreibweisen (23.12.2026): Hintergrund-Bilder und -Videos aus seinen Ordnern
+    for schema, basen_k in (("backgrounds://", (o.get("hintergrund"), o["daten"] / "Hintergrund")),
+                            ("bgvideos://", (o.get("videos"), o["daten"] / "Videos", o.get("hintergrund")))):
+        if roh.casefold().startswith(schema):
+            rest = roh[len(schema):]
+            for b in basen_k:
+                if b and (Path(b) / rest).exists():
+                    return os.path.normpath(Path(b) / rest)
+            return ""
+    if roh.casefold().startswith("file://"):
+        from urllib.parse import unquote, urlsplit
+        teile = urlsplit(roh)
+        p = unquote(teile.path).lstrip("/") if not teile.netloc else f"//{teile.netloc}{unquote(teile.path)}"
+        return os.path.normpath(p) if p and Path(p).exists() else ""
     if PureWindowsPath(roh).is_absolute():
         return os.path.normpath(roh) if Path(roh).exists() else ""
     basen = [o["songs"]]
@@ -398,6 +420,38 @@ def datei_aufloesen(roh: str, col_dir: Path | None = None) -> str:
         if os.path.exists(p):
             return p
     return ""
+
+
+def vorschau_ordner() -> Path:
+    """SongBeamers eigene Folienbilder (PowerPoint/PDF): %LOCALAPPDATA%\\SongBeamer\\Thumbnails."""
+    return Path(os.environ.get("LOCALAPPDATA", str(Path.home() / "AppData" / "Local"))) / "SongBeamer" / "Thumbnails"
+
+
+def folien_vorschau(datei: str, wurzel: Path | None = None) -> list[Path]:
+    """Folienbilder, die SongBeamer selbst fuer eine Praesentation abgelegt hat (gefunden 23.12.2026).
+
+    Je Datei ein Ordner mit ``Index.cfg`` (``FileName = '<voller Pfad>'``) und ``Page <B>x<H> <n>.png``.
+    Pro Folie das groesste Bild; leer, solange SongBeamer die Datei noch nie geladen hat.
+    """
+    wurzel = wurzel or vorschau_ordner()
+    ziel = os.path.normcase(os.path.normpath(datei))
+    for cfg in wurzel.glob("**/Index.cfg") if wurzel.is_dir() else ():
+        try:
+            text = cfg.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        m = re.search(r"FileName\s*=\s*'((?:[^']|'')*)'", text)
+        if not m or os.path.normcase(os.path.normpath(m.group(1).replace("''", "'"))) != ziel:
+            continue
+        seiten: dict[int, tuple[int, Path]] = {}
+        for p in cfg.parent.glob("Page *.png"):
+            t = re.fullmatch(r"Page (\d+)x(\d+) (\d+)\.png", p.name)
+            if t:
+                n, flaeche = int(t.group(3)), int(t.group(1)) * int(t.group(2))
+                if n not in seiten or flaeche > seiten[n][0]:
+                    seiten[n] = (flaeche, p)
+        return [seiten[n][1] for n in sorted(seiten)]
+    return []
 
 
 def _parse_reihenfolge(wert) -> tuple[list[str] | None, bool]:

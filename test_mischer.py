@@ -6,6 +6,7 @@ import sys
 import tempfile
 import time
 from pathlib import Path
+import io
 from types import SimpleNamespace
 
 import mischer
@@ -526,6 +527,31 @@ for _roh, _soll in ((b"\x09", True), (b"\x08", False), (b"\x07", None)):
 pruefe(_e.songbeamer_schalter("Song.Fehlt", _k) is None, "Schalter fehlt: None")
 sb.z["datei"] = "x.jpg"
 pruefe(t.schnappschuss()["bild"] == "" and t.hintergrund_jpeg() is None, "kein Lied: kein Hintergrund")
+# laufendes Bild/PowerPoint/Video aus dem Plan: in der App zeigen bzw. bedienen
+plan[1].update({"datei": str(hg / "Wolken" / "Blau.jpg"), "existiert": True})
+sb.z["datei"] = "Blau.jpg"
+_s = t.schnappschuss()
+_j = t.hintergrund_jpeg()
+pruefe(_s["medium"] == {"typ": "bild", "datei": "Blau.jpg"} and _s["bild"] != "" and _j is not None
+       and Image.open(io.BytesIO(_j)).width == 1280, f"laufendes Bild gross ({_s['medium']})")
+plan[1].update({"datei": "", "existiert": False})
+sb.z["datei"] = "Lied.sng"
+pruefe(t.schnappschuss()["medium"] is None, "Lied: kein Medium")
+# PowerPoint: Folien-Kacheln aus SongBeamers Vorschaubildern
+_pp = hg / "Predigt.pptx"; _pp.write_bytes(b"x")
+_alt_fv = sbteil.sbplan.folien_vorschau
+sbteil.sbplan.folien_vorschau = lambda d: [hg / "Wolken" / "Blau.jpg", hg / "Standard.png"] if d == str(_pp) else []
+plan[1].update({"datei": str(_pp), "existiert": True, "typ": "praesentation"})
+sb.z["datei"] = "Predigt.pptx"
+_s = t.schnappschuss()
+pruefe(_s["medium"]["folien"] == 2 and _s["medium"].get("k") and t.folie_jpeg(1) and t.folie_jpeg(2)
+       and t.folie_jpeg(3) is None, f"PowerPoint-Folien ({_s['medium']})")
+sbteil.sbplan.folien_vorschau = _alt_fv
+plan[1].update({"datei": "", "existiert": False, "typ": "bild"})
+sb.z["datei"] = "Lied.sng"
+sb.gesendet.clear()
+t.befehl({"aktion": "sb_video_start"}); t.befehl({"aktion": "sb_video_stop"})
+pruefe(sb.gesendet == [("Presenter_VideoPlay", ""), ("Presenter_VideoStop", "")], f"Video start/stopp ({sb.gesendet})")
 
 print("6. OBS-Audioquellen als Kanal")
 import obs_ton

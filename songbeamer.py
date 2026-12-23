@@ -157,6 +157,7 @@ class SongBeamer:
         laeuft = self.laeuft()
         with self.lock:
             return {"verbunden": self.verbunden, "laeuft": laeuft, "datei": PureWindowsPath(self.datei).name if self.datei else "",
+                    "pfad": self.datei,
                     "typ": self.typ, "seite": self.seite, "schwarz": self.schwarz, "hintergrund": self.hintergrund,
                     "meldet": self.zuletzt > 0}  # False: von SongBeamer kam noch keine einzige Meldung
 
