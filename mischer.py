@@ -910,7 +910,12 @@ class Mischer:
             except Exception as fehler:
                 log.debug("Pegel-Anfrage: %s", fehler)
         frisch = jetzt - self._pegel_zeit < PEGEL_FRISCH_S
-        return {"pegel": list(self.pegel) if frisch else None, "max": PEGEL_MAX}
+        try:
+            obs = self.obs.pegel() if self.obs is not None and hasattr(self.obs, "pegel") else {}
+        except Exception as fehler:
+            log.debug("OBS-Pegel: %s", fehler)
+            obs = {}
+        return {"pegel": list(self.pegel) if frisch else None, "max": PEGEL_MAX, "obs": obs}  # obs: Name -> 0..1
 
     def schnappschuss(self) -> dict:
         self._anmelden()

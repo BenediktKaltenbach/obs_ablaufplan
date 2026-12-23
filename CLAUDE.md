@@ -303,6 +303,8 @@ Der Nutzer startet `einrichten.cmd`, oder du führst die Schritte selbst aus. De
       festes Stereopaar: `Mischer._nr` bedient so ein Paar (ungerade + nächster) über den ersten Kanal. Beide stehen in der
       App standardmäßig vorne (`VORNE`). Fenster ab 1000 px: mehr Kanäle nebeneinander (`tonBreiteBreit`, Auto = alle, die
       passen). EQ-Seite: 🔊 legt den großen Dreher auf den Fader, nochmal = zurück zum EQ.
+      Pegel der OBS-Regler: `ObsTon.pegel` über `InputVolumeMeters` (eigene Verbindung, nur solange `/ton/pegel` abgefragt
+      wird), nach Lautstärke und stumm, Skala −60…0 dB wie der Regler.
       Autostart am Kirchenrechner eingerichtet (23.12.2026); `--mit-obs` gilt nicht, wenn er da ist (`autostart_eingerichtet`).
       Android-App `android/` (WebView-Hülle ohne AndroidX, `RegieApp`-Brücke: version/adresse/verbinde/pruefen/suchen/
       adresseAendern), gebaut von GitHub Actions nach `apk/Regie.apk` + `apk/version.json` (Commit vom Bot →

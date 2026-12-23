@@ -134,7 +134,8 @@ def _lauf(e, mit_obs: bool) -> None:
             from mischer import Mischer
             from obs_anbindung import neuer_client
             from obs_ton import ObsTon
-            panel.obston = ObsTon(lambda: neuer_client(e))  # OBS-Audioquellen als Kanaele
+            from obs_anbindung import neuer_pegel_client
+            panel.obston = ObsTon(lambda: neuer_client(e), lambda melden: neuer_pegel_client(e, melden))  # OBS-Audioquellen als Kanaele
             panel.mischer = Mischer(mikros, obs=panel.obston)
             from abhoeren import Abhoeren
             panel.abhoeren = Abhoeren(str(e.ton.get("abhoeren_geraet", "")), obs=panel.obston)

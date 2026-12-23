@@ -77,6 +77,23 @@ def neuer_client(e: Einstellungen):
     return obsws.ReqClient(host=e.obs_host, port=port, password=passwort, timeout=3)
 
 
+def neuer_pegel_client(e: Einstellungen, melden):
+    """Eigene Verbindung, die nur die Pegel der Audioquellen empfaengt (InputVolumeMeters, alle 50 ms).
+    melden(inputs) kommt aus deren Faden; Schliessen ueber client.base_client.ws.close()."""
+    konf = _obs_websocket_konfiguration()
+    port = e.obs_port or int(konf.get("server_port", 4455))
+    passwort = e.obs_passwort or (konf.get("server_password", "") if konf.get("auth_required") else "")
+    logging.getLogger("obsws_python").setLevel(logging.CRITICAL)
+    client = obsws.EventClient(host=e.obs_host, port=port, password=passwort, timeout=3,
+                               subs=obsws.Subs.INPUTVOLUMEMETERS)
+
+    def on_input_volume_meters(daten):
+        melden(getattr(daten, "inputs", None) or [])
+
+    client.callback.register(on_input_volume_meters)
+    return client
+
+
 class Obs:
     def __init__(self, e: Einstellungen):
         self.e = e

@@ -907,14 +907,15 @@ async function pegelHolen() {
   let d = null;
   try { d = await holeJson("/ton/pegel"); } catch (_) {}
   pegelLaeuft = false;
-  pegelZeichnen(d && d.pegel ? d : null);
-  pegelUhr = setTimeout(pegelHolen, d && d.pegel ? 120 : 1500);
+  const da = !!d && (!!d.pegel || Object.keys(d.obs || {}).length > 0);
+  pegelZeichnen(da ? d : null);
+  pegelUhr = setTimeout(pegelHolen, da ? 120 : 1500);
 }
 function pegelZeichnen(d) {
   const s = $("streifen");
   s.classList.toggle("mit-pegel", !!d);
   if (!d) return;
-  const jetzt = Date.now(), von = (k) => !k ? null : istObs(k) ? null : istGruppe(k)
+  const jetzt = Date.now(), von = (k) => !k ? null : istObs(k) ? (d.obs?.[k.name] == null ? null : d.obs[k.name] * (d.max || 32)) : !d.pegel ? null : istGruppe(k)
     ? Math.max(0, ...mitglieder(k).map((m) => d.pegel[m.nr - 1] || 0)) : k.nr ? d.pegel[k.nr - 1] || 0 : null;
   for (const st of s.children) {
     const k = st._k, f = st.querySelector(".pegel");

@@ -2,12 +2,14 @@
 
 Eigene WebSocket-Verbindung in eigenem Faden wie beim Live-Bild (livebild.py): nur offen,
 solange jemand den Ton-Teil ansieht, 5 s Leerlauf -> zu (OBS wartet beim Beenden auf offene
-Verbindungen). Befehle aus dem Webserver gehen ueber eine Warteschlange an diesen Faden.
+Verbindungen). Fuer die Pegelanzeige kommt eine zweite dazu (OBS schickt alle 50 ms die Pegel), nur solange
+/ton/pegel abgefragt wird. Befehle aus dem Webserver gehen ueber eine Warteschlange an diesen Faden.
 """
 
 from __future__ import annotations
 
 import logging
+import math
 import queue
 import threading
 import time
@@ -21,8 +23,12 @@ MIN_DB = -60.0        # darunter: -inf (OBS: -100 dB)
 
 
 class ObsTon:
-    def __init__(self, verbinden):
+    def __init__(self, verbinden, verbinden_pegel=None):
         self.verbinden = verbinden          # () -> obsws.ReqClient
+        self.verbinden_pegel = verbinden_pegel  # (melden) -> obsws.EventClient, meldet InputVolumeMeters
+        self._pegel_gefragt = float("-inf")
+        self._pegel_versuch = float("-inf")
+        self._pegel: dict[str, tuple[float, float]] = {}  # Name -> (Anteil 0..1, wann)
         self.lock = threading.Lock()
         self.ende = threading.Event()
         self._gefragt = 0.0
@@ -55,9 +61,54 @@ class ObsTon:
         self._auftraege.put((name, db, stumm))
         self.anfragen(self.gewuenscht or [name])
 
+    def pegel(self) -> dict[str, float]:
+        """Pegel der gewuenschten Quellen (0 = -60 dB, 1 = 0 dB; nach Lautstaerke, stumm = 0)."""
+        jetzt = time.monotonic()
+        with self.lock:
+            self._pegel_gefragt = jetzt
+            return {n: 0.0 if self.stand.get(n, {}).get("stumm") else round(self._pegel[n][0], 3)
+                    for n in self.gewuenscht if n in self._pegel and jetzt - self._pegel[n][1] < 1.0}
+
+    def _pegel_melden(self, eingaben: list[dict]) -> None:
+        jetzt = time.monotonic()
+        with self.lock:
+            for e in eingaben:
+                n = e.get("inputName")
+                if n not in self.gewuenscht:
+                    continue
+                # je Tonkanal [Mittel, Spitze, Spitze vor dem Regler]
+                spitze = max((k[1] for k in e.get("inputLevelsMul") or [] if len(k) > 1), default=0.0)
+                a = max(0.0, min(1.0, 1 + 20 * math.log10(spitze) / -MIN_DB)) if spitze > 0 else 0.0
+                alt, wann = self._pegel.get(n, (0.0, jetzt))
+                self._pegel[n] = (max(a, alt - (jetzt - wann) * 1.5), jetzt)  # faellt sanft: kurze Spitzen gehen nicht verloren
+
+    def _pegel_pruefen(self, pegel_client):
+        """Pegel-Verbindung oeffnen, solange jemand hinsieht, sonst schliessen."""
+        jetzt = time.monotonic()
+        faden = getattr(pegel_client, "worker", None)
+        tot = faden is not None and not faden.is_alive()
+        if pegel_client is not None and (tot or jetzt - self._pegel_gefragt > LEERLAUF_S):
+            self._pegel_schliessen(pegel_client)
+            pegel_client = None
+        if pegel_client is None and self.verbinden_pegel and jetzt - self._pegel_gefragt <= LEERLAUF_S and jetzt - self._pegel_versuch > 2:
+            self._pegel_versuch = jetzt
+            try:
+                pegel_client = self.verbinden_pegel(self._pegel_melden)
+            except Exception as fehler:
+                log.debug("OBS-Pegel: %s", fehler)
+        return pegel_client
+
+    @staticmethod
+    def _pegel_schliessen(client) -> None:
+        if client is not None:
+            try:
+                client.base_client.ws.close()
+            except Exception:
+                pass
+
     # --- Faden -------------------------------------------------------------------
     def _lauf(self) -> None:
-        client = None
+        client = pegel_client = None
         try:
             while not self.ende.is_set():
                 with self.lock:
@@ -83,14 +134,18 @@ class ObsTon:
                         m = client.send("GetInputMute", {"inputName": n}, raw=True) or {}
                         with self.lock:
                             self.stand[n] = {"db": float(v.get("inputVolumeDb", -100.0)), "stumm": bool(m.get("inputMuted"))}
+                    pegel_client = self._pegel_pruefen(pegel_client)
                 except Exception as fehler:
                     log.debug("OBS-Ton: %s", fehler)
                     self._schliessen(client)
-                    client, self.verbunden = None, False
+                    self._pegel_schliessen(pegel_client)
+                    client = pegel_client = None
+                    self.verbunden = False
                     self.ende.wait(2.0)
                     continue
                 self.ende.wait(TAKT_S)
         finally:
+            self._pegel_schliessen(pegel_client)
             self._schliessen(client)
             self.verbunden = False
 

@@ -615,6 +615,38 @@ pruefe(mischer.Mischer(mk, tmp / "m4.json").obs_quellen == ["Focusrite"], "Auswa
 time.sleep(1.2)
 pruefe(ObsClient.offen == 0, "Verbindung nach Leerlauf zu")
 
+print("6a. Pegel der OBS-Quellen")
+
+
+class PegelClient:
+    offen = 0
+
+    def __init__(self, melden):
+        PegelClient.offen += 1
+        self.melden = melden
+        self.worker = SimpleNamespace(is_alive=lambda: True)
+        self.base_client = SimpleNamespace(ws=SimpleNamespace(close=self.zu))
+
+    def zu(self):
+        PegelClient.offen -= 1
+
+
+pc = []
+ot2 = obs_ton.ObsTon(ObsClient, lambda melden: pc.append(PegelClient(melden)) or pc[-1])
+m4b = mischer.Mischer(SimpleNamespace(pult=None, verbunden=False, automatisch=False, kanaele=[]), tmp / "m4.json", obs=ot2)
+m4b.schnappschuss(); m4b.pegel_stand(); time.sleep(0.3); m4b.schnappschuss()
+pruefe(PegelClient.offen == 1, "Pegel-Verbindung nur bei Bedarf offen")
+laut = [{"inputName": "Focusrite", "inputLevelsMul": [[0.01, 0.1, 0.1], [0.01, 0.05, 0.05]]}, {"inputName": "Desktop-Audio", "inputLevelsMul": [[1, 1, 1]]}]
+pc[0].melden(laut)
+p = m4b.pegel_stand()
+pruefe(p["pegel"] is None and list(p["obs"]) == ["Focusrite"] and abs(p["obs"]["Focusrite"] - 40 / 60) < 0.01, f"-20 dB = 2/3 der Skala, auch ohne Pult ({p['obs']})")
+pc[0].melden([{"inputName": "Focusrite", "inputLevelsMul": []}])
+pruefe(0.5 < m4b.pegel_stand()["obs"]["Focusrite"] <= 0.67, "faellt sanft ab")
+ot2.stand["Focusrite"]["stumm"] = True
+pruefe(m4b.pegel_stand()["obs"]["Focusrite"] == 0.0, "stumm = kein Pegel")
+time.sleep(1.4)
+pruefe(PegelClient.offen == 0 and ObsClient.offen == 0, "ohne Zuschauer beide Verbindungen zu")
+
 print("6b. Ansichten (Layout) und EQ-Vorlagen – kein Szenenspeicher")
 m4.befehl({"aktion": "ton_ansicht_merken", "name": "Band", "daten": {"reihe": ["Kanzel", "Focusrite"], "aus": ["Altar"], "breite": "4"}})
 pruefe(m4.schnappschuss()["ansichten"]["Band"] == {"reihe": ["Kanzel", "Focusrite"], "aus": ["Altar"], "breite": "4"}, "Ansicht gemerkt")
@@ -677,7 +709,7 @@ print("8. Pegelanzeige")
 import mischpult
 _pp = Pult(); _pm = mischer.Mischer(SimpleNamespace(pult=_pp, verbunden=True, automatisch=False, kanaele=[]), tmp / "pegel.json")
 _pm._anmelden()
-pruefe(_pm.pegel_stand() == {"pegel": None, "max": 32} and _pp.lang == [mischer.PEGEL_ANFRAGE], "erste Abholung fragt beim Pult an, noch keine Pegel")
+pruefe(_pm.pegel_stand() == {"pegel": None, "max": 32, "obs": {}} and _pp.lang == [mischer.PEGEL_ANFRAGE], "erste Abholung fragt beim Pult an, noch keine Pegel")
 _pm.pegel_stand()
 pruefe(len(_pp.lang) == 1, "nicht bei jeder Abholung neu anfragen")
 _meldung = bytes([0xF0, 0x43, 0x10, 0x3E, 0x0D, 0x21, 0, 0, 0] + [x for n in range(32) for x in (min(32, n), 0)] + [0xF7])
