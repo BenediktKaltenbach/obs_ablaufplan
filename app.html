@@ -157,6 +157,7 @@ body.breit #kopf .teilen { display: block; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 6px 0 12px; }
 .chips button.an { background: var(--blau); border-color: var(--blau); color: #fff; }
 .on.teils { background: linear-gradient(100deg, #1d5a36 50%, #2a1717 50%); color: #fff; }
+@media (min-width: 1000px) { #streifen { gap: 4px; } .streifen .name { font-size: 12px; } .streifen button { padding-left: 2px; padding-right: 2px; } }
 .streifen.gruppen-streifen { background: #1b2533; }
 .menue-zeile button { padding: 6px 10px; }
 .menue-zeile input { width: 22px; height: 22px; }
@@ -291,7 +292,7 @@ input[type=text], input[type=number] { font: inherit; background: #151a22; color
     </div>
 
     <div class="ueber" id="detail">
-      <div class="titel"><button id="detail-zu">‹</button><b id="detail-name"></b><button class="on" id="detail-on">ON</button></div>
+      <div class="titel"><button id="detail-zu">‹</button><b id="detail-name"></b><button id="detail-laut" data-param="fader" title="Großer Dreher rechts regelt die Lautstärke (Fader); nochmal antippen: zurück zum EQ">🔊</button><button class="on" id="detail-on">ON</button></div>
       <div class="inhalt">
         <div id="detail-obs">
           <div class="zeile"><button data-param="obs_vol">Lautstärke</button></div>
@@ -323,8 +324,8 @@ input[type=text], input[type=number] { font: inherit; background: #151a22; color
         <details class="abschnitt" data-a="kanaele" open>
           <summary>Kanäle und Reihenfolge<span class="sum-info" id="sum-kanaele"></span></summary>
           <div class="rumpf">
-            <div class="zeile wahl" id="breite-wahl"><button data-b="auto">Auto</button><button data-b="2">2</button><button data-b="3">3</button><button data-b="4">4</button><button data-b="5">5</button></div>
-            <div class="klein" style="margin-top:6px">So viele stehen nebeneinander (Auto = je nach Breite, mindestens 3). Am Griff ⠿ ziehen = Reihenfolge, „Zeigen“ antippen = ein-/ausblenden.
+            <div class="zeile wahl" id="breite-wahl"><button data-b="auto">Auto</button><button data-b="2" data-fuer="schmal">2</button><button data-b="3" data-fuer="schmal">3</button><button data-b="4" data-fuer="schmal">4</button><button data-b="5" data-fuer="schmal">5</button><button data-b="8" data-fuer="breit">8</button><button data-b="12" data-fuer="breit">12</button><button data-b="16" data-fuer="breit">16</button><button data-b="24" data-fuer="breit">24</button></div>
+            <div class="klein" style="margin-top:6px">So viele stehen nebeneinander (Auto = je nach Breite, mindestens 3; im breiten Browserfenster am PC so viele wie passen). Am Griff ⠿ ziehen = Reihenfolge, „Zeigen“ antippen = ein-/ausblenden.
               Die Kästen zeigen, was zusammen auf einer Seite steht. Gilt für dieses Gerät.</div>
             <div id="menue-liste"></div>
           </div>
@@ -527,7 +528,7 @@ if (!DEMO && window.RegieApp?.demoMerken) setTimeout(async () => {
 }, 8000);
 // Die App merkt sich von selbst, was offen und ausgewaehlt ist (localStorage). Eine Kopie liegt im Plugin: Oeffnet man
 // die App ueber eine andere Adresse oder ein neues Geraet, faengt sie mit der zuletzt benutzten Ansicht an.
-const STAND = ["appTeil", "appNeben", "appTeilen", "appGewichte", "tonKanaele", "tonBreite", "tonAuswahl", "tonAb", "tonGrob", "tonDetail", "tonMenueAuf", "sbSpalten", "ablauf-reiter", "liveBild", "liveFps", "vorBild"];
+const STAND = ["appTeil", "appNeben", "appTeilen", "appGewichte", "tonKanaele", "tonBreite", "tonBreiteBreit", "tonAuswahl", "tonAb", "tonGrob", "tonDetail", "tonMenueAuf", "sbSpalten", "ablauf-reiter", "liveBild", "liveFps", "vorBild"];
 const standFrisch = localStorage.getItem("appTeil") == null;
 let standGesendet = null;
 const standJetzt = () => Object.fromEntries(STAND.map((s) => [s, localStorage.getItem(s)]).filter(([, w]) => w != null));
@@ -756,14 +757,22 @@ function tonMerken() {
   localStorage.setItem("tonAuswahl", JSON.stringify(auswahl)); localStorage.setItem("tonAb", ab);
   localStorage.setItem("tonGrob", grob ? "1" : "0"); localStorage.setItem("tonDetail", $("detail").classList.contains("offen") ? "1" : "0");
 }
-const einst = () => JSON.parse(localStorage.getItem("tonKanaele") || '{"reihe":[],"aus":[]}');
-const einstSpeichern = (e) => localStorage.setItem("tonKanaele", JSON.stringify(e));
+// Nutzer (23.12.2026): Raum (Gruppe) und PC stehen standardmaessig ganz vorne. Eine Reihenfolge von frueher
+// (ohne "vorne") gilt fuer die beiden nicht; wer danach selbst umsortiert, dessen Reihenfolge bleibt.
+const VORNE = ["👥 Raum", "PC"];
+const einst = () => {
+  const e = JSON.parse(localStorage.getItem("tonKanaele") || '{"reihe":[],"aus":[]}');
+  if (!e.vorne) e.reihe = e.reihe.filter((n) => !VORNE.includes(n));
+  return e;
+};
+const einstSpeichern = (e) => localStorage.setItem("tonKanaele", JSON.stringify({ ...e, vorne: 1 }));
+
+const rang = (e, k) => { const i = e.reihe.indexOf(k.name), v = VORNE.indexOf(k.name); return i >= 0 ? i : v >= 0 ? v - VORNE.length : 1000 + ton.kanaele.indexOf(k); };
 
 function sichtbare() {
   if (!ton) return [];
   const e = einst(), alle = ton.kanaele;
-  const rang = (k) => { const i = e.reihe.indexOf(k.name); return i < 0 ? 1000 + alle.indexOf(k) : i; };
-  return alle.filter((k) => !e.aus.includes(k.name)).sort((a, b) => rang(a) - rang(b));
+  return alle.filter((k) => !e.aus.includes(k.name)).sort((a, b) => rang(e, a) - rang(e, b));
 }
 function wert(k, p) {
   if (istGruppe(k)) {  // ON: alle/keiner/teils (0.5); Fader: der hoechste
@@ -777,10 +786,15 @@ function wert(k, p) {
   return w === undefined ? null : w;
 }
 // Nutzer (23.12.2026): Standard mindestens 3 nebeneinander; geblaettert wird seitenweise (die Seiten zeigt das Menue)
+// Breites Fenster (PC-Browser, 23.12.2026): eigene Einstellung, Auto zeigt so viele Kanaele wie nebeneinander passen
+// (nach der Fensterbreite: auch neben Ablauf und SongBeamer; schmaler als 46 px wird kein Streifen)
+const tonBreit = () => innerWidth >= 1000;
+const breiteSch = () => tonBreit() ? "tonBreiteBreit" : "tonBreite";
 function anzahl() {
-  const b = localStorage.getItem("tonBreite") || "auto";
-  if (b !== "auto") return +b;
+  const b = localStorage.getItem(breiteSch()) || "auto";
   const w = $("streifen").clientWidth || (innerWidth - 84);
+  if (tonBreit()) return Math.max(3, b === "auto" ? Math.min(Math.floor(w / 62), Math.max(6, sichtbare().length)) : Math.min(+b, Math.floor(w / 46)));
+  if (b !== "auto") return +b;
   return Math.max(3, Math.min(8, Math.floor(w / 92)));
 }
 
@@ -1129,6 +1143,12 @@ function detailZeichnen() {
     b.textContent = `${PARAM[b.dataset.param].name} ${PARAM[b.dataset.param].text(wert(k, b.dataset.param))}`;
     b.onclick = () => waehle(k.name, b.dataset.param);
   });
+  // Lautstaerke auf dem grossen Dreher, ohne die EQ-Seite zu verlassen (Nutzer, 23.12.2026); nochmal tippen: zurueck
+  const laut = $("detail-laut");
+  laut.hidden = istObs(k);
+  laut.textContent = "🔊 " + PARAM.fader.text(wert(k, "fader")).replace("≈ ", "");
+  if (auswahl.param !== "fader") laut._davor = auswahl.param;
+  laut.onclick = () => waehle(k.name, auswahl.param === "fader" ? laut._davor || "low_g" : "fader");
   $("hoer-info").textContent = ton.abhoeren?.art === "eingang"
     ? `Du hörst live (ohne die YouTube-Verzögerung), was vom Pult in den Stream geht${ton.abhoeren.quelle ? ` („${ton.abhoeren.quelle}“)` : ""}, so laut wie in OBS eingestellt. Nicht dabei: Glocken, Videos und OBS-Filter wie die Rauschunterdrückung.`
     : "Du hörst live (ohne die YouTube-Verzögerung), was OBS in den Stream schickt – alle Quellen zusammen, nicht nur diese.";
@@ -1314,10 +1334,7 @@ $("menue-zu").onclick = () => { $("ton-menue").classList.remove("offen"); tonZei
 function menueZeichnen() {
   if (!ton || ton.laedt) return;
   const e = einst(), n = anzahl();
-  const alle = [...ton.kanaele].sort((a, b) => {
-    const ia = e.reihe.indexOf(a.name), ib = e.reihe.indexOf(b.name);
-    return (ia < 0 ? 1000 + ton.kanaele.indexOf(a) : ia) - (ib < 0 ? 1000 + ton.kanaele.indexOf(b) : ib);
-  });
+  const alle = [...ton.kanaele].sort((a, b) => rang(e, a) - rang(e, b));
   const l = $("menue-liste"), listenStand = JSON.stringify([alle.map((k) => [k.name, k.kanal, k.nr]), e, n]);
   $("sum-kanaele").textContent = `${alle.filter((k) => !e.aus.includes(k.name)).length} gezeigt · ${n} nebeneinander`;
   // nur neu bauen, wenn sich etwas aendert und nicht gerade gezogen wird (nicht unter dem Finger)
@@ -1340,10 +1357,11 @@ function menueZeichnen() {
     }
     seitenMarken();
   }
-  const b = localStorage.getItem("tonBreite") || "auto";
+  const b = localStorage.getItem(breiteSch()) || "auto", breit = tonBreit();
   document.querySelectorAll("#breite-wahl button").forEach((x) => {
+    x.hidden = !!x.dataset.fuer && (x.dataset.fuer === "breit") !== breit;
     x.classList.toggle("an", x.dataset.b === b);
-    x.onclick = () => { localStorage.setItem("tonBreite", x.dataset.b); menueZeichnen(); tonZeichnen(); };
+    x.onclick = () => { localStorage.setItem(breiteSch(), x.dataset.b); menueZeichnen(); tonZeichnen(); };
   });
   speicherZeichnen(); szenenZeichnen(); gruppenZeichnen(); menueKurz();
   const rg = $("raum-gelernt"), le = ton.lern_ergebnis;

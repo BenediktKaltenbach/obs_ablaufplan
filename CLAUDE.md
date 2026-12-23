@@ -295,6 +295,12 @@ Der Nutzer startet `einrichten.cmd`, oder du führst die Schritte selbst aus. De
       (localStorage + Stand), Doppeltippen = gleich breit.
       Ablauf-Kopf (23.12.2026): alle drei Schalter „automatisch/von Hand“; was fehlt, steht einheitlich darunter
       („OBS/SongBeamer/Pult nicht verbunden“, `verbindungZeile`). Ton: Knopf „EQ ›“ statt „EQ · Details ›“.
+      Raum und PC (Nutzer, 23.12.2026): „Raum(alle)“ gibt es nicht mehr, dafür Raum 1–3 (Kanal 27, 28, 29) einzeln und
+      die Gruppe „Raum“. Vorher schaltete die Automatik nur Kanal 27; 29 steht am Pult für sich. „PC“ (25-26) ist ein
+      festes Stereopaar: `Mischer._nr` bedient so ein Paar (ungerade + nächster) über den ersten Kanal. Beide stehen in der
+      App standardmäßig vorne (`VORNE`). Fenster ab 1000 px: mehr Kanäle nebeneinander (`tonBreiteBreit`, Auto = alle, die
+      passen). EQ-Seite: 🔊 legt den großen Dreher auf den Fader, nochmal = zurück zum EQ.
+      Autostart am Kirchenrechner eingerichtet (23.12.2026); `--mit-obs` gilt nicht, wenn er da ist (`autostart_eingerichtet`).
       Android-App `android/` (WebView-Hülle ohne AndroidX, `RegieApp`-Brücke: version/adresse/setzeAdresse/
       adresseAendern), gebaut von GitHub Actions nach `apk/Regie.apk` + `apk/version.json` (Commit vom Bot →
       vor dem nächsten Push `git pull`). Schlüssel nur als GitHub-Secrets (`ANDROID_SCHLUESSEL`

@@ -75,7 +75,7 @@ BEKANNT = {"fader": ("43103e7f011c00", 0), "on": ("43103e7f011a00", 0), "pan": (
 NUR_PC = {"pan", "att", *(f"{b}_{x}" for b in BAENDER for x in "gfq"), "eq_on"}
 Q_ERLAUBT = {"low": [*range(41), 41, 44], "lomid": [*range(41)], "himid": [*range(41)], "high": [*range(41), 42, 43]}  # 41/42 Shelf, 44 HPF, 43 LPF
 NACHFRAGE_S = 0.25
-STAND_SCHLUESSEL = {"appTeil", "appNeben", "appTeilen", "tonKanaele", "tonBreite", "tonAuswahl", "tonAb", "tonGrob", "tonDetail",
+STAND_SCHLUESSEL = {"appTeil", "appNeben", "appTeilen", "tonKanaele", "tonBreite", "tonBreiteBreit", "tonAuswahl", "tonAb", "tonGrob", "tonDetail",
                     "ablauf-reiter", "liveBild", "liveFps", "vorBild"}
 SUCH_ELEMENTE = range(0x00, 0x80)   # Parameter Request ueber alle Elemente ...
 SUCH_PARAMETER = range(0x00, 0x10)  # ... und Parameter-Bytes eines Kanals (2048 Anfragen, ~5 s, nur einmal)
@@ -876,8 +876,14 @@ class Mischer:
 
     @staticmethod
     def _nr(k: dict) -> int | None:
+        """Pult-Kanal eines Eintrags. Ein Stereopaar („25-26“, am Pult fest gekoppelt: ungerade + naechster)
+        wird ueber seinen ersten Kanal bedient; andere Bereiche haben keinen einzelnen Kanal."""
+        text = str(k.get("kanal", "")).strip()
+        paar = re.fullmatch(r"(\d+)\s*(?:-|–|/|bis)\s*(\d+)", text)
+        if paar and int(paar[1]) % 2 == 1 and int(paar[2]) == int(paar[1]) + 1:
+            text = paar[1]
         try:
-            n = int(str(k.get("kanal", "")).strip())
+            n = int(text)
         except ValueError:
             return None
         return n if 1 <= n <= 32 else None

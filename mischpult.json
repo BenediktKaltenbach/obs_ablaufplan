@@ -64,9 +64,23 @@
    "fader_normal": 96
   },
   {
-   "name": "Raum(alle)",
-   "kanal": "27-29",
+   "name": "Raum 1",
+   "kanal": "27",
    "midi": "cc:2:66",
+   "fader": "cc:2:3",
+   "fader_normal": null
+  },
+  {
+   "name": "Raum 2",
+   "kanal": "28",
+   "midi": "cc:2:67",
+   "fader": "cc:2:4",
+   "fader_normal": null
+  },
+  {
+   "name": "Raum 3",
+   "kanal": "29",
+   "midi": "cc:2:68",
    "fader": "cc:2:5",
    "fader_normal": 52
   },
@@ -158,7 +172,9 @@
   },
   "liturgie": {
    "an": [
-    "Raum(alle)"
+    "Raum 1",
+    "Raum 2",
+    "Raum 3"
    ],
    "aus": []
   },
@@ -176,13 +192,17 @@
   },
   "abendmahl": {
    "an": [
-    "Raum(alle)"
+    "Raum 1",
+    "Raum 2",
+    "Raum 3"
    ],
    "aus": []
   },
   "k_instrumental": {
    "an": [
-    "Raum(alle)",
+    "Raum 1",
+    "Raum 2",
+    "Raum 3",
     "Kanal1"
    ],
    "aus": []
@@ -193,11 +213,18 @@
    ],
    "aus": [
     "Pult",
-    "Raum(alle)"
+    "Raum 1",
+    "Raum 2",
+    "Raum 3"
    ]
   }
  },
  "gruppen": {
+  "Raum": [
+   "Raum 1",
+   "Raum 2",
+   "Raum 3"
+  ],
   "Musik": [
    "Kanal1",
    "Kanal2"

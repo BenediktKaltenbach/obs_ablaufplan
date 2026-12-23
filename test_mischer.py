@@ -278,6 +278,9 @@ _mk = lambda pult, kan=mk.kanaele: SimpleNamespace(pult=pult, verbunden=True, au
 _kan = [{"name": "PC", "kanal": "25-26"}, {"name": "Raum", "kanal": "27 – 29"}, {"name": "Band", "kanal": "1, 3/4"},
         {"name": "Alt", "kanal": "", "midi": "cc:2:71", "fader": "cc:2:6"}, {"name": "Leer", "kanal": "Stereo"}]
 pruefe(mischer.Mischer(_mk(Pult(), _kan), tmp / "b.json")._belegte_kanaele() == {1, 3, 4, 25, 26, 27, 28, 29, 30, 32}, "Bereiche und gelernte Tasten sind belegt")
+# Stereopaar wird ueber den ersten Kanal bedient, andere Bereiche nicht
+pruefe([mischer.Mischer._nr({"kanal": x}) for x in ("25-26", "25 – 26", "25/26", "27-29", "26-27", "7", "", "31-32", "33-34")]
+       == [25, 25, 25, None, None, 7, None, 31, None], "Stereopaar 25-26 ist Kanal 25, 27-29 nicht")
 sim3 = SimPult()
 m6 = mischer.Mischer(_mk(sim3, _kan), tmp / "m6.json"); m6._anmelden(); m6.adressen_suchen()
 pruefe({rueckwaerts()[(c, n)][0] for c, n, _ in sim3.kurz} == {31}, "Suche nimmt nur den wirklich freien Kanal 31")
@@ -415,9 +418,9 @@ pruefe(not m11.szene_laden(100) and sp.programm is None, "ungueltige Nummer: nic
 m11.befehl({"aktion": "ton_setzen_mehrere", "werte": [{"kanal": 17, "param": "on", "wert": 1}, {"kanal": 11, "param": "fader", "wert": 700}, {"quatsch": 1}]})
 st = m11.schnappschuss()
 pruefe(st["kanaele"][0]["werte"]["on"] == 1 and st["kanaele"][1]["werte"]["fader"] == 700 and st["gruppen"] == {"Band": ["Pult", "Orgel"]}, "Gruppe: mehrere Werte auf einmal")
-m11.befehl({"aktion": "ton_app_stand", "daten": {"tonAb": "3", "boese": "x", "tonBreite": 5}})
+m11.befehl({"aktion": "ton_app_stand", "daten": {"tonAb": "3", "boese": "x", "tonBreite": 5, "tonBreiteBreit": "12"}})
 neu = mischer.Mischer(mks, tmp / "sz.json")
-pruefe(neu.app_stand == {"tonAb": "3"} and neu.szenen == {5: "Konzert"}, "Ansicht und Szenennamen gespeichert, Unbekanntes verworfen")
+pruefe(neu.app_stand == {"tonAb": "3", "tonBreiteBreit": "12"} and neu.szenen == {5: "Konzert"}, "Ansicht und Szenennamen gespeichert, Unbekanntes verworfen")
 
 print("5. SongBeamer-Teil")
 songs = tmp / "Songs"
