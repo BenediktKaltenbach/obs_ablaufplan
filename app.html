@@ -835,7 +835,8 @@ function tonZeichnen() {
   ab = Math.max(0, Math.min(Math.floor(ab / n), Math.ceil(liste.length / n) - 1)) * n;  // immer ganze Seiten
   const zeigen = liste.slice(ab, ab + n);
   const s = $("streifen");
-  s.style.gridTemplateColumns = `repeat(${n}, minmax(0, 1fr))`;
+  // passt alles auf eine Seite, teilen sich die vorhandenen Kanaele die ganze Breite (Nutzer, 23.12.2026)
+  s.style.gridTemplateColumns = `repeat(${Math.min(n, Math.max(3, liste.length))}, minmax(0, 1fr))`;
   if (!liste.length) {
     s.dataset.sch = "";
     s.innerHTML = '<div class="klein" style="grid-column:1/-1;padding:20px;text-align:center">Noch keine Kanäle. Unten rechts ☰ → Kanal hinzufügen (oder im Dock-Reiter Mikros).</div>';
@@ -1633,6 +1634,14 @@ function abhoerenStopp() {
 }
 $("hoer-stopp").onclick = () => { abhoerenStopp(); if (ton) tonZeichnenSanft(); };
 addEventListener("resize", () => ton && tonZeichnen());
+// Spalten verschoben (oder Teil zu-/abgeschaltet): schon waehrend des Ziehens neu aufteilen
+let streifenBreite = 0;
+new ResizeObserver(() => {
+  const w = $("streifen").clientWidth;
+  if (!w || w === streifenBreite) return;
+  streifenBreite = w;
+  if (ton && !ton.laedt) tonZeichnen();
+}).observe($("streifen"));
 
 // ======================= SongBeamer =======================
 let sb = null, sbUhr = null, sbAlteSeite = null;
