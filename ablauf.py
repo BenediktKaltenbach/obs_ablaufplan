@@ -3189,7 +3189,21 @@ class Ablauf:
         except Exception:
             offen = []
         ist = {str(e["datei"]).casefold() for e in offen if e.get("typ") == "lied" and e.get("datei")}
-        if soll and len(soll & ist) * 2 >= len(soll):
+        def naehe(lieder: set[str]) -> float:
+            return len(lieder & ist) / max(1, len(lieder | ist))
+
+        # Zwei Gottesdienste am selben Tag teilen sich oft Lieder (24.12.2026: „Stille Nacht“, „O du fröhliche“):
+        # Passt der offene Plan besser zu einer anderen .col von heute, ist er deren Plan und wird ersetzt.
+        anderer = False
+        for k in datiert:
+            if k == col:
+                continue
+            try:
+                lieder = {str(e["datei"]).casefold() for e in sbplan.lese_col(k) if e.get("typ") == "lied" and e.get("datei")}
+            except Exception:
+                continue
+            anderer = anderer or naehe(lieder) > naehe(soll)
+        if soll and not anderer and len(soll & ist) * 2 >= len(soll):
             return {"col": "", "grund": f"SongBeamer hat den Plan schon ({len(soll & ist)} von {len(soll)} Liedern aus {col.name})"}
         return {"col": str(col), "grund": f"Plan für heute: {col.name}"}
 

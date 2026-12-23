@@ -11,6 +11,7 @@ Beenden: ueber das Bedienfeld, Strg+C, oder mit OBS (nur wenn mit --mit-obs gest
 from __future__ import annotations
 
 import logging
+import os
 import sys
 import threading
 import time
@@ -46,7 +47,9 @@ def protokoll_einrichten(datei) -> None:
 
 def main() -> None:
     argumente = [a for a in sys.argv[1:] if not a.startswith("--")]
-    mit_obs = "--mit-obs" in sys.argv  # vom OBS-Skript gestartet: endet, wenn OBS weg ist
+    # Vom OBS-Skript gestartet: endet, wenn OBS weg ist - ausser der eigenstaendige Autostart ist eingerichtet.
+    # Beim Anmelden starten OBS und Autostart gleichzeitig; gewinnt OBS, soll das Plugin trotzdem weiterlaufen.
+    mit_obs = "--mit-obs" in sys.argv and not autostart_eingerichtet()
     e = lade_einstellungen(argumente[0] if argumente else None)
     protokoll_einrichten(e.protokoll)
     try:
@@ -54,6 +57,12 @@ def main() -> None:
     except Exception:  # ohne Konsole sonst unsichtbar
         log.exception("Liedfilter abgestuerzt")
         raise
+
+
+def autostart_eingerichtet() -> bool:
+    """Regie-Plugin.lnk im Autostart (autostart_einrichten.ps1)."""
+    a = os.environ.get("APPDATA", "")
+    return bool(a) and (Path(a) / "Microsoft/Windows/Start Menu/Programs/Startup/Regie-Plugin.lnk").is_file()
 
 
 def _lauf(e, mit_obs: bool) -> None:

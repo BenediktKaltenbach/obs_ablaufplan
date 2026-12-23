@@ -76,6 +76,16 @@ pruefe("schon offen: kein Ersetzen", r["col"] == "" and "schon" in r["grund"], r
 offen[:] = [{"typ": "lied", "datei": str(songs / "Lied D.sng")}]
 pruefe("anderer Gottesdienst offen: ersetzen", a.tagesplan(heute)["col"] == str(eigen))
 
+# zwei Gottesdienste an einem Tag mit gemeinsamen Liedern
+frueh = col(songs / "261224 Christvesperle.col", ["Lied A", "Lied B", "Lied C", "Lied D"])
+offen[:] = [{"typ": "lied", "datei": str(songs / f"Lied {x}.sng")} for x in "ABCD"]
+a.datei = "261224 Christvesperle.docx"
+pruefe("erster Gottesdienst: sein Plan ist offen, bleibt", a.tagesplan(heute)["col"] == "")
+a.datei = "Christvesper.docx"
+r = a.tagesplan(heute)
+pruefe("zweiter Gottesdienst: gemeinsame Lieder reichen nicht, Plan wird gewechselt", r["col"] == str(eigen), r)
+frueh.unlink()
+
 # Autostart: sichert den bisherigen Plan, gibt die .col als Argument
 os.environ["APPDATA"] = str(tmp / "appdata")
 auto = tmp / "appdata" / "SongBeamer" / "Autosave.col"
