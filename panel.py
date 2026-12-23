@@ -77,7 +77,7 @@ class Panel:
 
 
 COOKIE = "lf_handy"
-GESCHUETZT_JSON = ("/status", "/ablauf/status", "/ablauf/medien", "/ablauf/lieder", "/ablauf/kamerabild", "/ablauf/livebild",
+GESCHUETZT_JSON = ("/status", "/ablauf/status", "/ablauf/medien", "/ablauf/lieder", "/ablauf/kamerabild", "/ablauf/medienbild", "/ablauf/livebild",
                    "/ton/status", "/ton/pegel", "/sb/status", "/sb/hintergrund", "/ton/abhoeren")  # ohne Anmeldung: 401 statt Login-Seite
 
 
@@ -217,6 +217,14 @@ def starte_panel(port: int, warten_s: float = 10, fern=None) -> Panel | None:
                 q = parse_qs(urlsplit(self.path).query).get("q", [""])[0][:100]
                 liste = panel.ablauf.medien_auswahl(q) if panel.ablauf else {"eintraege": [], "gesamt": 0}
                 self._antwort(200, json.dumps(liste, ensure_ascii=False).encode())
+            elif pfad == "/ablauf/medienbild":  # Vorschaubild in der Medien-Auswahl der App
+                from urllib.parse import parse_qs, urlsplit
+                q = parse_qs(urlsplit(self.path).query).get("pfad", [""])[0][:1000]
+                daten = panel.ablauf.medien_bild(q) if panel.ablauf else None
+                if daten:
+                    self._antwort(200, daten, "image/jpeg")
+                else:
+                    self._antwort(404)
             elif pfad == "/ablauf/kamerabild":  # Standbild fuer "Nahaufnahme einstellen"
                 from urllib.parse import parse_qs, urlsplit
                 szene = parse_qs(urlsplit(self.path).query).get("szene", [""])[0][:200]
@@ -300,6 +308,12 @@ def starte_panel(port: int, warten_s: float = 10, fern=None) -> Panel | None:
                 text = obs_starten()
                 if panel.ablauf is not None:
                     panel.ablauf.obs_start_text = (text, time.time())
+            elif aktion == "sb_starten":  # auch vom Handy: SongBeamer war zu oder ist abgestuerzt
+                from songbeamer_starten import jetzt_starten
+                text = jetzt_starten()
+                log.info("SongBeamer starten: %s", text)
+                if panel.ablauf is not None:
+                    panel.ablauf.sb_start_text = (text, time.time())
             elif aktion.startswith("fern_"):
                 if panel.fern is not None:
                     panel.fern.befehl(befehl)
@@ -310,6 +324,9 @@ def starte_panel(port: int, warten_s: float = 10, fern=None) -> Panel | None:
                 if aktion == "sb_hinzufuegen":  # nur Lieder aus der Liedsuche: Pfad zurueck auf diesen Rechner
                     datei = panel.ablauf.lied_datei(str(befehl.get("pfad", ""))) if panel.ablauf else None
                     befehl = {"aktion": aktion, "datei": str(datei) if datei else ""}
+                elif aktion == "sb_medium":  # Bild/PowerPoint aus der Medien-Auswahl: zeigen oder anhaengen
+                    datei = panel.ablauf.medien_datei(str(befehl.get("pfad", ""))) if panel.ablauf else None
+                    befehl = {"aktion": aktion, "datei": str(datei) if datei else "", "zeigen": bool(befehl.get("zeigen"))}
                 if panel.sbteil is not None:
                     panel.sbteil.befehl(befehl)
             elif str(befehl.get("aktion", "")).startswith(("ablauf_", "mikro_")):  # Ablauf-Dock (mit Mikros)

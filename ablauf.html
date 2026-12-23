@@ -732,9 +732,14 @@ function katFarben(s) {
 function verbindungZeile(s) {
   const weg = [];
   if (!s.verbunden) weg.push("OBS");
-  if (s.songbeamer && !s.songbeamer.verbunden) weg.push("SongBeamer");
+  const sbAus = s.songbeamer && s.songbeamer.laeuft === false;
+  if (s.songbeamer && !s.songbeamer.verbunden && !sbAus) weg.push("SongBeamer");
   if (s.mikros && !s.mikros.verbunden) weg.push("Pult");
-  return weg.length ? `<div class="zeile verbindung">${weg.map(w => `<span class="marke rot">${w} nicht verbunden</span>`).join(" ")}</div>` : "";
+  const marken = weg.map(w => `<span class="marke rot">${w} nicht verbunden</span>`);
+  // SongBeamer zu: starten koennen, auch vom Handy (wie „OBS starten“)
+  if (sbAus) marken.push(`<span class="marke rot">SongBeamer läuft nicht</span>${s.sb_start ? ` <span class="leise">${esc(s.sb_start)}</span>`
+    : ` <button class="klein" data-aktion="sb_starten">SongBeamer starten</button>`}`);
+  return marken.length ? `<div class="zeile verbindung">${marken.join(" ")}</div>` : "";
 }
 
 function zeichnen(s) {
@@ -770,7 +775,7 @@ function zeichnen(s) {
       ${s.verbunden ? `<span class="leise">Live: <b>${esc(s.live || "–")}</b></span>` : ""}
     </div>
     ${verbindungZeile(s)}
-    ${s.songbeamer && s.songbeamer.verbunden ? `<div class="zeile leise">SongBeamer: ${s.songbeamer.hintergrund ? "nur Hintergrund (H)" : s.songbeamer.schwarz ? "Schwarz"
+    ${s.songbeamer && s.songbeamer.verbunden && s.songbeamer.laeuft !== false ? `<div class="zeile leise">SongBeamer: ${s.songbeamer.hintergrund ? "nur Hintergrund (H)" : s.songbeamer.schwarz ? "Schwarz"
         : s.songbeamer.datei ? esc(s.songbeamer.datei) + (s.songbeamer.seite ? " · Folie " + s.songbeamer.seite : "") : "–"}
         ${s.songbeamer.meldet ? "" : HANDY ? `<span class="marke gelb">meldet nichts – SongBeamer neu starten</span>`
           : `<span class="marke gelb">meldet nichts – „Netzwerk“ an? Sonst SongBeamer neu starten</span>
@@ -1078,6 +1083,7 @@ document.addEventListener("click", ev => {
     mkNeuName = mkNeuKanal = "";
   }
   else if (el.dataset.aktion === "obs_starten") { el.disabled = true; el.textContent = "Startet …"; befehl({ aktion: "obs_starten" }); }
+  else if (el.dataset.aktion === "sb_starten") { el.disabled = true; el.textContent = "Startet …"; befehl({ aktion: "sb_starten" }); }
   else if (el.dataset.aktion === "mk_lernen") befehl({ aktion: "mikro_lernen", name: el.dataset.name });
   else if (el.dataset.aktion === "mk_lernen_abbrechen") befehl({ aktion: "mikro_lernen_abbrechen" });
   else if (el.dataset.aktion === "mk_weg") {
@@ -1268,7 +1274,7 @@ async function holen() {
     const minute = new Date().getMinutes();
     if (s.verbunden || s.laedt) getrenntSeit = 0; else getrenntSeit = getrenntSeit || Date.now();
     s.lange_getrennt = !!getrenntSeit && Date.now() - getrenntSeit > 15000;
-    const kennung = s.laedt ? "laedt" : `${s.version}|${minute}|${s.begonnen}|${!!s.meldung}|${JSON.stringify(s.songbeamer)}|${s.cue}|${s.verbunden}|${s.lange_getrennt}|${s.obs_laeuft}|${s.obs_start}|${s.stream_ende_in}|${s.stream_start_um}|${s.stream_start_aus}|${JSON.stringify(s.sendung)}|${JSON.stringify(s.mikros)}|${s.einstellungen_dock}|${JSON.stringify(s.handy)}|${JSON.stringify(s.kategorien)}`;
+    const kennung = s.laedt ? "laedt" : `${s.version}|${minute}|${s.begonnen}|${!!s.meldung}|${JSON.stringify(s.songbeamer)}|${s.cue}|${s.verbunden}|${s.lange_getrennt}|${s.obs_laeuft}|${s.obs_start}|${s.sb_start}|${s.stream_ende_in}|${s.stream_start_um}|${s.stream_start_aus}|${JSON.stringify(s.sendung)}|${JSON.stringify(s.mikros)}|${s.einstellungen_dock}|${JSON.stringify(s.handy)}|${JSON.stringify(s.kategorien)}`;
     if (kennung !== gezeichnet) {
       gezeichnet = kennung; zeichnen(s);
       if (neuFokus && $(fokus.id)) $(fokus.id).focus({ preventScroll: true });

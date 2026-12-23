@@ -64,6 +64,10 @@ function script_load(settings)
         return
     end
     f:close()
+    -- Eigener Name im Task-Manager, wenn das Plugin seine Kopie schon angelegt hat (regie_exe.py)
+    local regie = o .. ".venv\\Scripts\\Regie-Plugin.exe"
+    local g = io.open(regie, "r")
+    if g ~= nil then g:close(); python = regie end
     -- Laeuft schon einer (Skript neu geladen oder eigenstaendig per Autostart), beendet sich der neue sofort.
     -- start "" /B: im Hintergrund, OBS wartet nicht darauf
     os.execute('start "" /B "' .. python .. '" "' .. o .. 'liedfilter.py" --mit-obs')

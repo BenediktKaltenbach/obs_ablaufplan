@@ -230,7 +230,9 @@ input[type=text], input[type=number] { font: inherit; background: #151a22; color
 .plan-zeile.fehlt { opacity: .4; }
 .plan-zeile .typ { font-size: 11px; color: var(--leise); width: 46px; flex: none; }
 /* Lied hinzufuegen (Nutzer, 23.12.2026): klein unten im Plan, Suche mit 2x2-Karten wie im Assistenten */
-#sb-plus { display: block; margin: 6px auto 10px; padding: 6px 14px; font-size: 13px; color: var(--leise); background: none; border: 1px dashed var(--linie); }
+#sb-plus-zeile { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+#sb-treffer .karte img { width: 100%; aspect-ratio: 16/9; object-fit: cover; border-radius: 4px; background: #000; margin-top: 4px; }
+#sb-plus, .sb-plus { display: block; margin: 6px 0 10px; padding: 6px 14px; font-size: 13px; color: var(--leise); background: none; border: 1px dashed var(--linie); }
 #sb-suche { display: none; flex-direction: column; min-height: 0; flex: 1; padding: 0 8px 8px; }
 #sb-plan.suchen #sb-suche { display: flex; } #sb-plan.suchen #sb-plan-liste { display: none; }
 #sb-suche input { width: 100%; font-size: 16px; padding: 9px 10px; margin-bottom: 6px; box-sizing: border-box; }
@@ -1602,16 +1604,27 @@ addEventListener("resize", () => ton && tonZeichnen());
 
 // ======================= SongBeamer =======================
 let sb = null, sbUhr = null, sbAlteSeite = null;
+// SongBeamer starten (Nutzer, 23.12.2026), wie „OBS starten“: auch vom Handy
+let sbStartetBis = 0, sbHinweisAlt = null;
+$("sb-hinweis").addEventListener("click", (e) => {
+  if (e.target.id !== "sb-starten") return;
+  sbStartetBis = Date.now() + 30000; e.target.disabled = true; e.target.textContent = "Startet …";
+  befehl({ aktion: "sb_starten" });
+});
 async function sbHolen() {
   clearTimeout(sbUhr);
   if (!sieht(2) || document.hidden) return;
   try {
     const d = await holeJson("/sb/status");
     if (d) { sb = d; sbZeichnen(); if (!DEMO && d.bild && d.bild !== localStorage.getItem("demo:sbbild-k")) sbBildMerken(d.bild); }
-    $("sb-hinweis").innerHTML = d && !d.verbunden ? '<div class="hinweis rot">SongBeamer nicht verbunden – läuft SongBeamer?</div>'
+    const startet = Date.now() < sbStartetBis;
+    const h = d && d.laeuft === false
+      ? `<div class="hinweis rot">SongBeamer läuft nicht. <button id="sb-starten"${startet ? " disabled" : ""}>${startet ? "Startet …" : "SongBeamer starten"}</button></div>`
+      : d && !d.verbunden ? '<div class="hinweis rot">SongBeamer nicht verbunden – läuft SongBeamer?</div>'
       : d && d.meldet === false ? '<div class="hinweis">SongBeamer meldet nichts – SongBeamer neu starten</div>' : "";
+    if (sbHinweisAlt !== h) { sbHinweisAlt = h; $("sb-hinweis").innerHTML = h; }  // nicht jede Sekunde neu (Knopf)
   } catch (_) {
-    $("sb-hinweis").innerHTML = '<div class="hinweis rot">Keine Verbindung zum Regie-Plugin – ich versuche es weiter …</div>';
+    sbHinweisAlt = ""; $("sb-hinweis").innerHTML = '<div class="hinweis rot">Keine Verbindung zum Regie-Plugin – ich versuche es weiter …</div>';
   }
   sbUhr = setTimeout(sbHolen, 1000);
 }
@@ -1706,26 +1719,65 @@ $("sb-plan-zu").onclick = () => {
 };
 // Lied hinten an den SongBeamer-Plan haengen: SongBeamer-Befehl AddItemIfNotExists; die Plan-Datei fassen wir nicht an
 let sucheNr = 0, sucheUhr = null;
-function sucheAuf() {
+let sucheArt = "lied";
+function sucheAuf(art) {
+  sucheArt = art === "medien" ? "medien" : "lied";
   $("sb-plan").classList.add("suchen"); $("sb-plan-zu").textContent = "‹ Plan";
-  $("sb-suche-text").value = ""; $("sb-treffer").innerHTML = '<div class="mehr">Mindestens zwei Buchstaben eingeben.</div>';
+  $("sb-suche-text").value = "";
+  $("sb-suche-text").placeholder = sucheArt === "medien" ? "Bild, PowerPoint, Video suchen (Dateiname, Ordner)" : "Lied suchen (Titel, Nummer, Liederbuch, Text)";
+  $("sb-treffer").innerHTML = '<div class="mehr">Mindestens zwei Buchstaben eingeben.</div>';
+  if (sucheArt === "medien") sucheLaden();  // ohne Suchwort: erst was im Plan steht, dann die neuesten
   setTimeout(() => $("sb-suche-text").focus(), 50);
+}
+const MEDIEN_ZEICHEN = { bild: "🖼", praesentation: "📊", video: "🎬" };
+function medienKarten(d, ziel) {
+  ziel.innerHTML = d.eintraege.length ? "" : '<div class="mehr">Nichts gefunden.</div>';
+  for (const e of d.eintraege) {
+    const k = document.createElement("button"); k.className = "karte";
+    const b = document.createElement("b"); b.textContent = (MEDIEN_ZEICHEN[e.typ] || "📄") + " " + e.name.replace(/\.[^.]+$/, "");
+    const o = document.createElement("div"); o.className = "ord";
+    o.textContent = e.ordner + (e.quelle === "SongBeamer-Ablaufplan" ? " · im Plan" : "");
+    k.append(b, o);
+    if (e.typ === "bild") {
+      const img = document.createElement("img"); img.loading = "lazy"; img.alt = "";
+      img.src = "/ablauf/medienbild?pfad=" + encodeURIComponent(e.pfad); img.onerror = () => img.remove();
+      k.appendChild(img);
+    }
+    k.onclick = async () => {
+      const w = await frage(`„${e.name}“ (${e.ordner})`, [{ text: "Jetzt zeigen", wert: "zeigen" }, { text: "Hinten an den Plan", wert: "plan" }]);
+      if (!w) return;
+      befehl({ aktion: "sb_medium", pfad: e.pfad, zeigen: w === "zeigen" });
+      toast(w === "zeigen" ? `SongBeamer zeigt „${e.name}“` : `„${e.name}“ geht an den SongBeamer-Plan`);
+      $("sb-plan").classList.remove("suchen"); $("sb-plan-zu").textContent = "Zu";
+      if (w === "zeigen") $("sb-plan").classList.remove("offen");
+    };
+    ziel.appendChild(k);
+  }
+  if (d.gesamt > d.eintraege.length) ziel.insertAdjacentHTML("beforeend", `<div class="mehr">… und ${d.gesamt - d.eintraege.length} weitere – genauer suchen</div>`);
 }
 $("sb-suche-text").addEventListener("input", () => { clearTimeout(sucheUhr); sucheUhr = setTimeout(sucheLaden, 250); });
 async function sucheLaden() {
   const q = $("sb-suche-text").value.trim(), nr = ++sucheNr, ziel = $("sb-treffer");
+  if (sucheArt === "medien") {
+    let d = null;
+    try { d = await holeJson("/ablauf/medien?q=" + encodeURIComponent(q)); } catch (_) {}
+    if (nr !== sucheNr) return;
+    if (!d || !d.eintraege) { ziel.innerHTML = '<div class="mehr">Suche geht gerade nicht.</div>'; return; }
+    medienKarten(d, ziel); return;
+  }
   if (q.length < 2) { ziel.innerHTML = '<div class="mehr">Mindestens zwei Buchstaben eingeben.</div>'; return; }
   let d = null;
   try { d = await holeJson("/ablauf/lieder?q=" + encodeURIComponent(q)); } catch (_) {}
   if (nr !== sucheNr) return;
   if (!d || !d.eintraege) { ziel.innerHTML = '<div class="mehr">Suche geht gerade nicht.</div>'; return; }
-  ziel.innerHTML = d.eintraege.length ? "" : '<div class="mehr">Nichts gefunden.</div>';
+  ziel.innerHTML = d.eintraege.length ? (d.aehnlich ? '<div class="mehr">Nicht genau gefunden – ähnliche Lieder:</div>' : "")
+    : '<div class="mehr">Nichts gefunden.</div>';
   const drin = new Set((sb?.plan || []).map((e) => e.titel.toLowerCase()));
   for (const e of d.eintraege) {
     const schon = drin.has(e.name.toLowerCase());
     const k = document.createElement("button"); k.className = "karte" + (schon ? " drin" : "");
     const b = document.createElement("b"); b.textContent = e.name;
-    const o = document.createElement("div"); o.className = "ord"; o.textContent = e.ordner + (schon ? " · schon im Plan" : "");
+    const o = document.createElement("div"); o.className = "ord"; o.textContent = e.ordner + (e.anzahl ? ` · ${e.anzahl}× gesungen` : "") + (schon ? " · schon im Plan" : "");
     const v = document.createElement("div"); v.className = "vs"; v.textContent = (e.vorschau || [])[0] || "";
     k.append(b, o, v);
     k.onclick = async () => {
@@ -1781,8 +1833,12 @@ function planZeichnen() {
     };
     l.appendChild(z);
   }
+  const zeile = document.createElement("div"); zeile.id = "sb-plus-zeile";
   const plus = document.createElement("button"); plus.id = "sb-plus"; plus.textContent = "＋ Lied hinzufügen";
-  plus.onclick = sucheAuf; l.appendChild(plus);
+  plus.onclick = () => sucheAuf("lied");
+  const med = document.createElement("button"); med.className = "sb-plus"; med.textContent = "＋ Bild / PowerPoint";
+  med.onclick = () => sucheAuf("medien");  // Nutzer, 23.12.2026: Bilder und PowerPoints öffnen und zeigen
+  zeile.append(plus, med); l.appendChild(zeile);
 }
 
 // ======================= Startbildschirm =======================

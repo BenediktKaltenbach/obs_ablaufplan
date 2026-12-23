@@ -144,9 +144,19 @@ class SongBeamer:
             except Exception:
                 log.exception("SongBeamer: Fehler in Beobachter")
 
+    @staticmethod
+    def laeuft() -> bool:
+        """Laeuft SongBeamer? Seinen Befehls-Mailslot gibt es nur dann (nur oeffnen, nichts schreiben)."""
+        h = _k32.CreateFileW(BEFEHLE, 0x40000000, 3, None, 3, 0, None)
+        if h in (None, _UNGUELTIG):
+            return False
+        _k32.CloseHandle(h)
+        return True
+
     def zustand(self) -> dict:
+        laeuft = self.laeuft()
         with self.lock:
-            return {"verbunden": self.verbunden, "datei": PureWindowsPath(self.datei).name if self.datei else "",
+            return {"verbunden": self.verbunden, "laeuft": laeuft, "datei": PureWindowsPath(self.datei).name if self.datei else "",
                     "typ": self.typ, "seite": self.seite, "schwarz": self.schwarz, "hintergrund": self.hintergrund,
                     "meldet": self.zuletzt > 0}  # False: von SongBeamer kam noch keine einzige Meldung
 

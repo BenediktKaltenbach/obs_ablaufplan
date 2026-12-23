@@ -481,6 +481,15 @@ s = t.schnappschuss()
 pruefe([p["titel"] for p in s["plan"]] == ["Testlied", "Bild", "Neues Lied"] and not s["plan"][2]["neu"],
        "steht es in der Plan-Datei: nicht doppelt")
 plan.pop()
+# Bild/PowerPoint aus der App: zeigen = LoadItem (nicht in den Plan), anhaengen = AddItemIfNotExists + sofort in der Liste
+sb.gesendet.clear()
+t.befehl({"aktion": "sb_medium", "datei": r"C:\M\Krippe.jpg", "zeigen": True})
+t.befehl({"aktion": "sb_medium", "datei": r"C:\M\Folien.pptx", "zeigen": False})
+t.befehl({"aktion": "sb_medium", "datei": "", "zeigen": True})
+pruefe(sb.gesendet == [("LoadItem", r"C:\M\Krippe.jpg"), ("AddItemIfNotExists", r"C:\M\Folien.pptx")],
+       f"Medium zeigen/anhaengen ({sb.gesendet})")
+pruefe([(p["titel"], p["typ"]) for p in t.schnappschuss()["plan"]][-1] == ("Folien", "praesentation"), "PowerPoint sofort in der Liste")
+t._dazu.clear()
 sb.z["datei"] = "x.jpg"
 pruefe(sbteil.SbTeil(sb).schnappschuss()["folien"] == [], "Bild: keine Folien")
 pruefe(sbteil.SbTeil(None).schnappschuss()["verbunden"] is False, "ohne SongBeamer")

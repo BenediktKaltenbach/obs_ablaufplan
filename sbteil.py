@@ -130,7 +130,7 @@ class SbTeil:
             dazu = list(self._dazu)
         for d, _ in dazu:
             plan.append({"nr": len(plan), "caption": Path(d).stem, "caption_anzeige": Path(d).stem, "datei": d,
-                         "datei_roh": d, "existiert": Path(d).is_file(), "typ": "lied", "vers_order": None,
+                         "datei_roh": d, "existiert": Path(d).is_file(), "typ": sbplan.typ_von(d), "vers_order": None,
                          "vers_stop": None, "farbe": None, "diashow_dateien": [], "neu": True})
         return plan
 
@@ -163,7 +163,7 @@ class SbTeil:
             except OSError:
                 pass
         return {
-            "verbunden": bool(z.get("verbunden")), "meldet": bool(z.get("meldet", True)),
+            "verbunden": bool(z.get("verbunden")), "meldet": bool(z.get("meldet", True)), "laeuft": z.get("laeuft", True),
             "bild": kennung,  # leer = kein Hintergrund; sonst /sb/hintergrund?k=<kennung>
             "seite": z.get("seite"), "schwarz": bool(z.get("schwarz")), "hintergrund": bool(z.get("hintergrund")),
             "titel": titel, "aktuell": aktuell, "folien": folien,
@@ -187,7 +187,10 @@ class SbTeil:
             if e is None or not e["existiert"] or not e["datei"]:
                 return False
             return sb.senden("LoadItem", e["datei"])
-        if a == "sb_hinzufuegen":  # Lied hinten an den SongBeamer-Plan (SongBeamer-Befehl, Plan-Datei bleibt unberuehrt)
+        if a == "sb_medium" and b.get("zeigen"):  # Bild/PowerPoint sofort zeigen (wie Antippen im Plan)
+            datei = str(b.get("datei") or "")
+            return bool(datei) and sb.senden("LoadItem", datei)
+        if a in ("sb_hinzufuegen", "sb_medium"):  # hinten an den SongBeamer-Plan (Befehl, Plan-Datei bleibt unberuehrt)
             datei = str(b.get("datei") or "")
             if not datei:
                 return False

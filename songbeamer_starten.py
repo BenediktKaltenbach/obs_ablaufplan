@@ -100,6 +100,21 @@ def einstellungen() -> dict:
         return {}
 
 
+def jetzt_starten() -> str:
+    """Vom Regie-Plugin (Knopf „SongBeamer starten“): ohne Warten, Netzwerk-Knopf vorher an. Gibt einen Satz zurueck."""
+    e = einstellungen()
+    programm = Path(e.get("programm", STANDARD_PROGRAMM))
+    if songbeamer_laeuft():
+        return "SongBeamer läuft schon."
+    if not programm.is_file():
+        return f"SongBeamer nicht gefunden ({programm})."
+    if e.get("netzwerk_einschalten", True):
+        netzwerk_einschalten(Path(os.environ["APPDATA"]) / "SongBeamer" / "SBConfig.sfs4")
+    subprocess.Popen([str(programm)], cwd=programm.parent, close_fds=True,
+                     creationflags=subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP)
+    return "SongBeamer startet …"
+
+
 def main() -> int:
     e = einstellungen()
     programm = Path(e.get("programm", STANDARD_PROGRAMM))

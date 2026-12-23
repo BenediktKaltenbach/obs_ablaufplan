@@ -252,6 +252,23 @@ Der Nutzer startet `einrichten.cmd`, oder du führst die Schritte selbst aus. De
       Android-Startseite (23.12.2026): „Im WLAN suchen“ (`RegieApp.suchen`, Java: eigenes /24 auf Port 8766, Kennung
       `/app/apk-version` ohne Anmeldung) → `suchErgebnis`; beim ersten Start und wenn die gemerkte Adresse 2× nicht
       antwortet. Adresse von Hand nur noch aufklappbar. Danach fragt die App nur nach dem Code.
+      „SongBeamer starten“ (23.12.2026, wie „OBS starten“, auch vom Handy): `SongBeamer.laeuft()` = SongBeamers
+      Befehls-Mailslot existiert („verbunden“ heißt nur: unser Mailslot steht); `sb_starten` →
+      `songbeamer_starten.jetzt_starten()` (Netzwerk-Knopf vorher an, ohne Warten).
+      SongBeamer-Plan per Fernbefehl ersetzen geht NICHT (getestet 23.12.2026): `LoadItem` mit einer .col meldet
+      SongBeamer als „geladen … (sonstiges)“, tut aber nichts (kein Dialog, Plan unverändert); `ReloadIfFilename`
+      ebenso. Löschen/Umsortieren im Plan daher nicht gebaut. Ungetestet: SongBeamer.exe mit .col als Argument starten.
+      Liedsuche (`Ablauf.lieder_suche`, `test_suche.py`, Nutzer 23.12.2026): ganzes Titelwort > Wortanfang > Teilwort >
+      Ordner > nur im Liedtext; Nummern exakt; Lied-Statistik (Anzahl, zuletzt) hebt; gleiche Datei im gleichen Ordner
+      nur einmal; ohne Treffer ähnliche Wörter (Tippfehler, `aehnlich`). App zeigt „12× gesungen“.
+      Bild/PowerPoint in der App (Nutzer, 23.12.2026): „＋ Bild / PowerPoint“ → `/ablauf/medien` (wie Bildauswahl im
+      Dock, Plugin-Ordner ausgenommen), Bilder mit Vorschau `/ablauf/medienbild`; „Jetzt zeigen“ = `LoadItem`,
+      „Hinten an den Plan“ = `AddItemIfNotExists` (`sb_medium`, Pfad nur über `Ablauf.medien_datei`).
+      Symbol unten rechts (`symbolleiste.py`, ctypes, Nutzer 23.12.2026): Zustand, Regie im Browser, Protokoll,
+      Beenden mit Rückfrage. Eigener Prozessname: `regie_exe.py` kopiert den venv-Starter nach
+      `.venv\Scripts\Regie-Plugin.exe` (Versionsangaben + `regie.ico` aus `symbol_bauen.py`); Autostart und OBS-Skript
+      nehmen ihn, wenn vorhanden. Von Claude gestartete Plugins hängen im Job des Befehlsfensters und sterben mit ihm
+      (23.12.2026 passiert) → über `Invoke-CimMethod Win32_Process Create` starten.
       Spaltenbreiten (Tablet/Browser, geteilt): Griff an der linken Kante jedes Teils, Gewichte `appGewichte`
       (localStorage + Stand), Doppeltippen = gleich breit.
       Ablauf-Kopf (23.12.2026): alle drei Schalter „automatisch/von Hand“; was fehlt, steht einheitlich darunter

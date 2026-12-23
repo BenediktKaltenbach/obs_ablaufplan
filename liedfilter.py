@@ -74,6 +74,22 @@ def _lauf(e, mit_obs: bool) -> None:
     ende = panel.ende if panel else threading.Event()
     if panel:
         panel.eigenstaendig = not mit_obs
+    symbol = None
+    if panel:  # Symbol unten rechts (Nutzer, 23.12.2026): man sieht, dass es laeuft; oeffnen/beenden
+        import symbolleiste
+
+        def zustand() -> str:
+            obs_z = "OBS verbunden" if getattr(sitzung_halter, "verbunden", False) else "wartet auf OBS"
+            sb_z = ("SongBeamer läuft" if songbeamer.laeuft() else "SongBeamer läuft nicht") if songbeamer else ""
+            return " · ".join(z for z in (obs_z, sb_z) if z)
+        sitzung_halter = None
+        symbol = symbolleiste.starten(adresse=f"http://127.0.0.1:{e.panel_port}/app", protokoll=e.protokoll,
+                                      beenden=ende.set, zustand=zustand)
+        try:  # Regie-Plugin.exe fuer den naechsten Start (eigener Name im Task-Manager)
+            import regie_exe
+            threading.Thread(target=regie_exe.bereitstellen, name="regie_exe", daemon=True).start()
+        except Exception as fehler:
+            log.info("Regie-Plugin.exe: %s", fehler)
     # Ablauf-Dock: sofort bedienbar, Lieder werden zugeordnet, sobald die Bibliothek geladen ist
     ablauf = Ablauf(e.ablauf_ordner, e.ablauf_stand, e.ablauf)
     ablauf.eigenstaendig = not mit_obs
@@ -146,6 +162,7 @@ def _lauf(e, mit_obs: bool) -> None:
                     "Whitelist mit 'python bibliothek.py' anlegen und 'ja' eintragen.")
     ocr = Texterkennung()
     sitzung = Sitzung(abgleich, e.verlauf_ordner)
+    sitzung_halter = sitzung  # Zustand fuers Symbol unten rechts
     ablauf.bereit(abgleich)
     # beim Laden eines Ablaufs die Bibliothek frisch lesen (neue Lieder ohne OBS-Neustart)
     ablauf.bibliothek_laden = lambda: Abgleich.aus_einstellungen(lade_bibliothek(e.bibliothek_ordner, e.whitelist), e)
@@ -234,6 +251,8 @@ def _lauf(e, mit_obs: bool) -> None:
             pass
         obs.schliessen()
     log.info("Beendet.")
+    if symbol is not None:
+        symbol.stoppen()
     # Bedienfeld als OBS-Dock eintragen - geht nur, solange OBS nicht laeuft
     if panel is not None:
         panel.server.shutdown()

@@ -23,6 +23,10 @@ if ($Zurueck) {
 
 $python = Join-Path $hier '.venv\Scripts\pythonw.exe'
 if (-not (Test-Path $python)) { Write-Error "$python fehlt - erst einrichten.cmd ausfuehren."; return }
+# Eigener Name im Task-Manager: Kopie des Starters als Regie-Plugin.exe (regie_exe.py)
+& (Join-Path $hier '.venv\Scripts\python.exe') (Join-Path $hier 'regie_exe.py') | Out-Null
+$regie = Join-Path $hier '.venv\Scripts\Regie-Plugin.exe'
+if (Test-Path $regie) { $python = $regie }
 
 $shell = New-Object -ComObject WScript.Shell
 $l = $shell.CreateShortcut($autostart)

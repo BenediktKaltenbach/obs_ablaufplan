@@ -48,6 +48,7 @@ from abgleich import normalisiere
 from songbeamer import ENDUNGEN, typ_von
 
 # Bilder/Praesentationen/Videos, die zu einem Ablaufpunkt gehoeren ("Medien")
+_PLUGIN_ORDNER = Path(__file__).resolve().parent
 MEDIEN_ENDUNGEN = ENDUNGEN["bild"] | ENDUNGEN["praesentation"] | ENDUNGEN["video"]
 MEDIEN_WORT_RE = re.compile(r"\b(bild|bilder|foto|fotos|powerpoint|ppt|pr(ä|ae)sentation|video|film|clip)\b", re.I)
 MEDIEN_FUELLWOERTER = {"eine", "einer", "einem", "einen", "dazu", "ueber", "über", "nach", "von", "mit", "und",
@@ -351,6 +352,7 @@ class Ablauf:
         self.obs_laeuft: bool | None = None   # None = unbekannt (mit OBS gestartet), False = OBS ist zu
         self.eigenstaendig = False            # per Autostart gestartet: Knopf „OBS starten“
         self.obs_start_text: tuple[str, float] | None = None
+        self.sb_start_text: tuple[str, float] | None = None
         self.meldung: dict | None = None
         self.version = 0
 
@@ -506,6 +508,52 @@ class Ablauf:
             if str(lied.datei).casefold() == ziel:
                 return lied.datei if lied.datei.is_file() else None
         return None
+
+    def medien_datei(self, pfad: str) -> Path | None:
+        """Bild/Praesentation/Video aus der Medien-Auswahl (Handy-App): nur mit Medien-Endung, vorhanden und
+        in den Medien-Ordnern oder im SongBeamer-Plan - nie beliebige Dateien."""
+        if not pfad:
+            return None
+        q = Path(self._lokal(str(pfad)))
+        if q.suffix.lower() not in MEDIEN_ENDUNGEN or not q.is_file():
+            return None
+        try:
+            r = q.resolve()
+        except OSError:
+            return None
+        if any(r.is_relative_to(o.resolve()) for o in self._auswahl_ordner()):
+            return q
+        try:
+            import sbplan
+            _, items = sbplan.aktueller_plan([self.ordner])
+            if any(str(it.get("datei", "")).casefold() == str(q).casefold() for it in items):
+                return q
+        except Exception:
+            pass
+        return None
+
+    def medien_bild(self, pfad: str, breite: int = 320) -> bytes | None:
+        """Kleines JPEG eines Bilds aus der Medien-Auswahl (Vorschau in der App), sonst None."""
+        q = self.medien_datei(pfad)
+        if q is None or typ_von(str(q)) != "bild":
+            return None
+        cache = self.__dict__.setdefault("_medien_bilder", {})
+        k = (str(q), q.stat().st_mtime, breite)
+        if k not in cache:
+            try:
+                import io
+                from PIL import Image
+                with Image.open(q) as b:
+                    b.thumbnail((breite, breite))
+                    aus = io.BytesIO()
+                    b.convert("RGB").save(aus, "JPEG", quality=75)
+                if len(cache) > 200:
+                    cache.clear()
+                cache[k] = aus.getvalue()
+            except Exception as fehler:
+                log.debug("Vorschaubild %s: %s", q, fehler)
+                return None
+        return cache[k]
 
     def _lokal(self, pfad: str) -> str:
         m = re.match(r"\{(\w+)\}/(.*)", pfad or "")
@@ -1242,7 +1290,8 @@ class Ablauf:
             if not basis or not Path(basis).is_dir():
                 continue
             for ordner, unter, namen in os.walk(basis):
-                unter[:] = [u for u in unter if u.lower() not in MEDIEN_ORDNER_AUSLASSEN]
+                unter[:] = [u for u in unter if u.lower() not in MEDIEN_ORDNER_AUSLASSEN
+                            and (Path(ordner) / u).resolve() != _PLUGIN_ORDNER]  # nie das Plugin selbst (Stream-Deck-Symbole)
                 for n in namen:
                     if Path(n).suffix.lower() in MEDIEN_ENDUNGEN:
                         pfad = Path(ordner) / n
@@ -1420,7 +1469,8 @@ class Ablauf:
         dateien = []
         for basis in self._auswahl_ordner():
             for ordner, unter, namen in os.walk(basis):
-                unter[:] = [u for u in unter if u.lower() not in MEDIEN_ORDNER_AUSLASSEN]
+                unter[:] = [u for u in unter if u.lower() not in MEDIEN_ORDNER_AUSLASSEN
+                            and (Path(ordner) / u).resolve() != _PLUGIN_ORDNER]  # nie das Plugin selbst (Stream-Deck-Symbole)
                 dateien += [Path(ordner) / n for n in namen if Path(n).suffix.lower() in MEDIEN_ENDUNGEN]
         for d in dateien:
             dazu(d, "Ordner")
@@ -3139,21 +3189,124 @@ class Ablauf:
         self.fragen_offen = True
         self._liste_speichern()
 
+    def _suchindex(self) -> list[tuple[str, set[str], str, str]] | None:
+        """Je Lied (wie bib.lieder): Titel+Dateiname, dessen Woerter, Ordner, ganzer Liedtext (normalisiert).
+        Einmal je geladener Bibliothek."""
+        ab = self._abgleich
+        if ab is None:
+            return None
+        if getattr(self, "_suchindex_von", None) is not ab:
+            texte: list[list[str]] = [[] for _ in ab.bib.lieder]
+            for f, i in enumerate(ab.folie_lied):
+                texte[i].append(ab.folien_text[f])
+            idx = []
+            for i, lied in enumerate(ab.bib.lieder):
+                titel = normalisiere(f"{ab.titel_norm[i]} {lied.datei.stem}")
+                idx.append((titel, set(titel.split()), normalisiere(lied.datei.parent.name), " ".join(texte[i])))
+            self._suchindex_daten, self._suchindex_von = idx, ab
+        return self._suchindex_daten
+
     def lieder_suche(self, suche: str, hoechstens: int = 20) -> dict:
-        """Lieder fuer die Suche am Starter (HTTP-Faden): alle Woerter im Titel oder Dateinamen."""
+        """Liedsuche (Starter, Assistent, App „＋ Lied hinzufügen“; HTTP-Faden). Jedes Wort muss irgendwo
+        vorkommen; Rangfolge (Nutzer, 23.12.2026: „Suche eher schlecht, Statistik mitbenutzen“):
+        ganzes Wort im Titel > Wortanfang im Titel > Teilwort > Ordner > nur im Liedtext; Nummern exakt
+        („187“ trifft nicht „1870“); dazu, wie oft und wie kuerzlich das Lied in alten SongBeamer-Plaenen
+        stand (Lied-Statistik). Ohne Treffer: aehnliche Woerter (Tippfehler)."""
+        import difflib
+        import math
         import liederindex
         worte = [w for w in normalisiere(suche).split() if w]
-        if not worte or self._abgleich is None:
+        idx = self._suchindex()
+        if not worte or idx is None:
             return {"eintraege": [], "gesamt": 0}
-        treffer = []
-        for i, lied in enumerate(self._abgleich.bib.lieder):
-            heu = normalisiere(f"{self._abgleich.titel_norm[i]} {lied.datei.stem} {lied.datei.parent.name}")
-            if all(w in heu for w in worte):
-                treffer.append(lied)
-        treffer.sort(key=lambda l: (len(l.datei.stem), l.datei.stem.casefold()))
-        aus = [{"name": _anzeige(l.datei.stem), "ordner": l.datei.parent.name, "pfad": self._portabel(str(l.datei)),
-                "vorschau": liederindex.vorschau(str(l.datei), strophen=1, zeilen=4)} for l in treffer[:hoechstens]]
-        return {"eintraege": aus, "gesamt": len(treffer)}
+        lieder = self._abgleich.bib.lieder
+        stat = (self._index_holen() or {}).get("dateien") or {}
+        songs = self._songs()
+        heute = datetime.date.today()
+
+        def statistik(lied) -> tuple[int, str]:
+            r = (liederindex.relativ(str(lied.datei), songs) or "").casefold()
+            s = stat.get(r) or {}
+            return int(s.get("anzahl", 0)), str(s.get("zuletzt", ""))
+
+        def wert(w: str, titel: str, woerter: set[str], ordner: str, text: str) -> float | None:
+            if w.isdigit():  # Liednummer: nur als ganze Zahl
+                return 12.0 if w in woerter else (3.0 if re.search(rf"\b{w}\b", ordner) else None)
+            if w in woerter:
+                return 10.0
+            if any(x.startswith(w) for x in woerter):
+                return 7.0
+            if w in titel:
+                return 4.0
+            if w in ordner:
+                return 2.0
+            if len(w) >= 3 and re.search(rf"\b{re.escape(w)}", text):
+                return 1.5
+            return None
+
+        def suchen(ws: list[str]) -> list[tuple[float, int]]:
+            treffer = []
+            for i, (titel, woerter, ordner, text) in enumerate(idx):
+                summe = 0.0
+                for w in ws:
+                    x = wert(w, titel, woerter, ordner, text)
+                    if x is None:
+                        break
+                    summe += x
+                else:
+                    if " ".join(ws) in titel:  # Wortfolge wie eingegeben
+                        summe += 3
+                    if titel.startswith(ws[0]):
+                        summe += 2
+                    treffer.append((summe, i))
+            return treffer
+
+        treffer = suchen(worte)
+        aehnlich = False
+        if not treffer:  # Tippfehler: jedes unbekannte Wort durch das aehnlichste Titelwort ersetzen
+            wortschatz = {x for _, woerter, _, _ in idx for x in woerter if len(x) >= 3}
+
+            def naechstes(w: str) -> str:
+                """Aehnlichstes Titelwort; vertauschte Buchstaben („zoin“) zaehlen fast wie richtig."""
+                best, bester = w, 0.74
+                sw = sorted(w)
+                for x in wortschatz:
+                    if abs(len(x) - len(w)) > 2:
+                        continue
+                    m = difflib.SequenceMatcher(None, w, x)
+                    if m.real_quick_ratio() < 0.6:
+                        continue
+                    r = max(m.ratio(), 0.95 * difflib.SequenceMatcher(None, sw, sorted(x)).ratio())
+                    if r > bester or (r == bester and len(x) < len(best)):
+                        best, bester = x, r
+                return best
+            ersatz = [w if w.isdigit() or w in wortschatz else naechstes(w) for w in worte]
+            if ersatz != worte:
+                treffer, aehnlich = suchen(ersatz), True
+        aus = []
+        for summe, i in treffer:
+            anzahl, zuletzt = statistik(lieder[i])
+            bonus = 3 * math.log2(1 + anzahl)
+            if zuletzt:
+                try:
+                    tage = (heute - datetime.date.fromisoformat(zuletzt[:10])).days
+                    bonus += 2 if tage < 365 else (1 if tage < 3 * 365 else 0)
+                except ValueError:
+                    pass
+            aus.append((summe + bonus, anzahl, zuletzt, lieder[i]))
+        aus.sort(key=lambda x: (-x[0], -x[1], len(x[3].datei.stem), x[3].datei.stem.casefold()))
+        gesehen, einmal = set(), []
+        for x in aus:  # gleiche Datei-Namen im gleichen Ordner (Kopien): nur die beste
+            k = (normalisiere(x[3].datei.stem), normalisiere(x[3].datei.parent.name))
+            if k not in gesehen:
+                gesehen.add(k)
+                einmal.append(x)
+        aus = einmal
+        return {"eintraege": [{"name": _anzeige(l.datei.stem), "ordner": l.datei.parent.name,
+                               "pfad": self._portabel(str(l.datei)), "anzahl": anzahl, "zuletzt": zuletzt,
+                               "vorschau": liederindex.vorschau(str(l.datei), strophen=1, zeilen=4)}
+                              for _, anzahl, zuletzt, l in aus[:hoechstens]],
+                "gesamt": len(aus), "aehnlich": aehnlich}
 
     def _szenen_tauschen(self, a: str, b: str) -> None:
         """Zwei Szenen ueberall tauschen (unter Sperre): Standard je Kategorie, Stichwort-Szenen und
@@ -3266,6 +3419,7 @@ class Ablauf:
                 "kameras": list(self.kameras), "live": self.live, "verbunden": self.verbunden,
                 "obs_laeuft": self.obs_laeuft, "eigenstaendig": self.eigenstaendig,
                 "obs_start": self.obs_start_text[0] if self.obs_start_text and time.time() - self.obs_start_text[1] < 30 else "",
+                "sb_start": self.sb_start_text[0] if self.sb_start_text and time.time() - self.sb_start_text[1] < 30 else "",
                 "liedbibliothek": self._abgleich is not None,
                 "dateien": self.dateien(), "ordner": str(self.ordner),
                 "listen": self.gespeicherte_listen(),
