@@ -56,6 +56,14 @@ ABFRAGE_ALLE_S = 20  # nur Sicherheitsnetz: Bewegungen am Pult kommen sofort. Me
 # Feste Adressen: Parameter -> (Kopf, Versatz), Wert = Rohwert + Versatz. Am 01V96 der Kirche abgefragt und
 # geprueft (22.12.2026): Werks-EQ liefert Rohwerte F 36/72/96/112 = 125 Hz/1/4/10 kHz (Index 31/67/91/107),
 # Q 23 = 0,7, 41 = Low-Shelf, 42 = High-Shelf, Gain/ATT in 0,1 dB. Niemand muss dafuer etwas drehen oder suchen.
+# Pegelanzeige je Kanal (Nutzer, 23.12.2026). Nach kryops/01v96-remote: Anfrage F0 43 30 3E 0D 21 00 00 00 00 20 F7
+# (32 Kanaele), danach schickt das Pult etwa 10 s lang laufend Pegel; Kanal n (0-31) steht im Byte 9 + 2n der
+# Meldung (mit F0 gezaehlt), Wert 0-32. Nur solange die App die Pegel abholt. AM PULT PRUEFEN.
+PEGEL_ANFRAGE = bytes.fromhex("F043303E0D210000000020F7")
+PEGEL_ERNEUERN_S = 8      # vor Ablauf der ~10 s neu anfragen
+PEGEL_FRISCH_S = 1.5      # aeltere Pegel gelten als weg
+PEGEL_ERSTES_BYTE = 9
+PEGEL_MAX = 32
 _EQ_KOPF = "43103e7f0120"
 BEKANNT = {"fader": ("43103e7f011c00", 0), "on": ("43103e7f011a00", 0), "pan": ("43103e7f011b00", 63), "att": ("43103e7f011d00", 0),
            "eq_on": (_EQ_KOPF + "0f", 0),
@@ -162,6 +170,9 @@ class Mischer:
         self.abfrage: dict | None = None  # Ergebnis der letzten Abfrage (fuers Menue)
         self._kopf_param = {v["kopf"]: k for k, v in self.vorlagen.items()}
         self._angemeldet = None
+        self.pegel: list[int] = []        # je Pult-Kanal 1-32 (Index 0 = Kanal 1)
+        self._pegel_zeit = 0.0
+        self._pegel_angefragt = 0.0
 
     # --- Datei -------------------------------------------------------------------
     def _laden(self) -> None:
@@ -211,6 +222,8 @@ class Mischer:
                     self._nachfragen(ziel[0], teil)
                 else:
                     self._setze_roh(ziel[0], ziel[1], wert)
+        elif schluessel == "pegel":
+            self._pegel_melden(roh)
         elif schluessel.startswith("sx:"):
             self._sysex_meldung(schluessel[3:], wert)
         elif schluessel.startswith("pc:"):
@@ -872,6 +885,26 @@ class Mischer:
     def _kanal_liste(self) -> list[dict]:
         m = self.mikros
         return list(getattr(m, "kanaele", []) or []) if m is not None else []
+
+    # --- Pegel -----------------------------------------------------------------------
+    def _pegel_melden(self, roh: bytes) -> None:
+        werte = [roh[i] for i in range(PEGEL_ERSTES_BYTE, len(roh) - 1, 2)][:32]
+        if werte:
+            self.pegel = [min(PEGEL_MAX, w) for w in werte]
+            self._pegel_zeit = time.monotonic()
+
+    def pegel_stand(self) -> dict:
+        """Fuer /ton/pegel (die App holt mehrmals je Sekunde): bei Bedarf beim Pult anfragen, letzte Pegel geben."""
+        jetzt = time.monotonic()
+        p = self.pult
+        if getattr(p, "aus", None) and jetzt - self._pegel_angefragt > PEGEL_ERNEUERN_S:
+            self._pegel_angefragt = jetzt
+            try:
+                p._sysex(PEGEL_ANFRAGE)
+            except Exception as fehler:
+                log.debug("Pegel-Anfrage: %s", fehler)
+        frisch = jetzt - self._pegel_zeit < PEGEL_FRISCH_S
+        return {"pegel": list(self.pegel) if frisch else None, "max": PEGEL_MAX}
 
     def schnappschuss(self) -> dict:
         self._anmelden()

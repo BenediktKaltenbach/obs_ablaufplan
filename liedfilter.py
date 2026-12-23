@@ -1,8 +1,11 @@
 """Liedfilter: blendet die Liedtext-Quelle in OBS nur fuer erlaubte Lieder ein.
 
-Start:   mit OBS ueber das Skript liedfilter_obs.lua (empfohlen)
-         oder von Hand: .venv\\Scripts\\python.exe liedfilter.py [einstellungen.toml]
-Beenden: mit OBS, ueber das Bedienfeld oder Strg+C (die Quelle wird dabei ausgeblendet)
+Start:   eigenstaendig per Autostart (autostart_einrichten.ps1, Nutzer 23.12.2026): laeuft unabhaengig von OBS,
+         verbindet sich, sobald OBS laeuft, und laeuft weiter, wenn OBS endet oder abstuerzt.
+         Oder mit OBS ueber das Skript liedfilter_obs.lua (--mit-obs: endet mit OBS). Laeuft schon eines,
+         beendet sich ein zweites sofort - beides zusammen ist also kein Problem.
+         Von Hand: .venv\\Scripts\\python.exe liedfilter.py [einstellungen.toml]
+Beenden: ueber das Bedienfeld, Strg+C, oder mit OBS (nur wenn mit --mit-obs gestartet)
 """
 
 from __future__ import annotations
@@ -69,8 +72,11 @@ def _lauf(e, mit_obs: bool) -> None:
             log.warning("Port %d ist belegt - es laeuft wohl schon ein Liedfilter. Beende.", e.panel_port)
             return
     ende = panel.ende if panel else threading.Event()
+    if panel:
+        panel.eigenstaendig = not mit_obs
     # Ablauf-Dock: sofort bedienbar, Lieder werden zugeordnet, sobald die Bibliothek geladen ist
     ablauf = Ablauf(e.ablauf_ordner, e.ablauf_stand, e.ablauf)
+    ablauf.eigenstaendig = not mit_obs
     if panel:
         panel.ablauf = ablauf
         try:  # Live-Bild fuers Handy (eigene Verbindung, nur solange jemand hinschaut)
@@ -151,10 +157,30 @@ def _lauf(e, mit_obs: bool) -> None:
 
     st = obs = None
     getrennt_seit = None  # nur mit --mit-obs: seit wann OBS nach einer Verbindung weg ist
+    war_verbunden = False  # eigenstaendig: nach dem Ende von OBS die Docks eintragen (einmal je OBS-Lauf)
+    letzter_fehler, fehler_um = "", 0.0
     try:
         while not ende.is_set():
+            # Eigenstaendig: OBS ist zu -> still warten (kein Verbindungsversuch, kein Protokoll alle 5 s)
+            if not mit_obs and not obs_laeuft():
+                ablauf.obs_zustand(False)
+                sitzung.verbunden = False
+                ablauf.getrennt()
+                if war_verbunden:
+                    war_verbunden = False
+                    log.info("OBS ist beendet - das Regie-Plugin laeuft weiter und wartet auf OBS.")
+                    if panel:
+                        try:
+                            dock_eintragen()  # geht nur, solange OBS nicht laeuft
+                        except OSError as fehler:
+                            log.warning("Dock nicht eingetragen: %s", fehler)
+                ende.wait(5)
+                continue
+            if not mit_obs:
+                ablauf.obs_zustand(True)
             try:
                 obs = Obs(e)
+                war_verbunden = True
                 st = Steuerung(abgleich, ocr, obs, obs, e, sitzung)
                 st.songbeamer, st.frei_typen = songbeamer, frei_typen
                 sitzung.verbunden = True
@@ -180,7 +206,9 @@ def _lauf(e, mit_obs: bool) -> None:
                 # nach Beginn des Herunterfahrens, und jede Verbindung in dieser Zeit ging in den
                 # OBS-Protokollen mit 15-120 s Haengen beim Stoppen des WebSocket-Servers einher.
                 pause = 15 if "code 207" in str(fehler).lower() else 5
-                log.warning("OBS-Verbindung: %s - neuer Versuch in %d s", fehler, pause)
+                if str(fehler) != letzter_fehler or time.monotonic() - fehler_um > 600:  # nicht alle 5 s dasselbe
+                    log.warning("OBS-Verbindung: %s - neuer Versuch in %d s", fehler, pause)
+                    letzter_fehler, fehler_um = str(fehler), time.monotonic()
                 if obs is not None:
                     obs.schliessen()
                     obs = st = None

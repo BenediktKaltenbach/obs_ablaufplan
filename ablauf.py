@@ -348,6 +348,9 @@ class Ablauf:
         self.kameras: list[str] = []
         self.live = ""
         self.verbunden = False
+        self.obs_laeuft: bool | None = None   # None = unbekannt (mit OBS gestartet), False = OBS ist zu
+        self.eigenstaendig = False            # per Autostart gestartet: Knopf „OBS starten“
+        self.obs_start_text: tuple[str, float] | None = None
         self.meldung: dict | None = None
         self.version = 0
 
@@ -2948,6 +2951,13 @@ class Ablauf:
             self.vorschau = ziel
             self._geaendert(speichern=False)
 
+    def obs_zustand(self, laeuft: bool) -> None:
+        """Eigenstaendiger Betrieb: ob OBS ueberhaupt laeuft (fuer den Hinweis mit „OBS starten“)."""
+        with self.lock:
+            if self.obs_laeuft != laeuft:
+                self.obs_laeuft = laeuft
+                self._geaendert(speichern=False)
+
     def getrennt(self) -> None:
         with self.lock:
             if self.verbunden:
@@ -3243,6 +3253,8 @@ class Ablauf:
                               **({k: index.get(k) for k in ("plaene", "ablaeufe", "erstellt")} if index else {})},
                 "standard_kameras": dict(self.standard_kameras),
                 "kameras": list(self.kameras), "live": self.live, "verbunden": self.verbunden,
+                "obs_laeuft": self.obs_laeuft, "eigenstaendig": self.eigenstaendig,
+                "obs_start": self.obs_start_text[0] if self.obs_start_text and time.time() - self.obs_start_text[1] < 30 else "",
                 "liedbibliothek": self._abgleich is not None,
                 "dateien": self.dateien(), "ordner": str(self.ordner),
                 "listen": self.gespeicherte_listen(),

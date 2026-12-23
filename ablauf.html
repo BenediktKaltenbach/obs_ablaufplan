@@ -770,7 +770,11 @@ function zeichnen(s) {
              (bleibt gespeichert).<br>2. Ist er schon an: SongBeamer schließen und neu starten.</div></details>`}</div>` : ""}
     </div>%%REITER%%`;
 
-  if (s.lange_getrennt) h += `<div class="hinweis rot"><b>OBS nicht verbunden.</b> Abhilfe in OBS:
+  // Eigenstaendig gestartet (Autostart) und OBS ist zu: starten koennen, auch vom Handy
+  if (!s.verbunden && s.obs_laeuft === false) h += `<div class="hinweis rot"><b>OBS läuft nicht.</b>
+    Alles andere (Ablauf, Ton, SongBeamer) geht weiter.${s.obs_start ? " " + esc(s.obs_start) : ""}
+    <button data-aktion="obs_starten" style="margin-left:8px">OBS starten</button></div>`;
+  else if (s.lange_getrennt) h += `<div class="hinweis rot"><b>OBS nicht verbunden.</b> Abhilfe in OBS:
     <b>Werkzeuge → WebSocket-Servereinstellungen</b> → Haken „WebSocket-Server aktivieren“ entfernen,
     <b>Übernehmen</b>, Haken wieder setzen, <b>OK</b>.<br>Passiert meist, wenn OBS gleich nach dem Schließen
     wieder gestartet wurde. Nächstes Mal etwa 45 Sekunden warten.</div>`;
@@ -1063,6 +1067,7 @@ document.addEventListener("click", ev => {
     befehl({ aktion: "mikro_kanal_neu", name: n, kanal: $("mk-neu-kanal").value.trim() });
     mkNeuName = mkNeuKanal = "";
   }
+  else if (el.dataset.aktion === "obs_starten") { el.disabled = true; el.textContent = "Startet …"; befehl({ aktion: "obs_starten" }); }
   else if (el.dataset.aktion === "mk_lernen") befehl({ aktion: "mikro_lernen", name: el.dataset.name });
   else if (el.dataset.aktion === "mk_lernen_abbrechen") befehl({ aktion: "mikro_lernen_abbrechen" });
   else if (el.dataset.aktion === "mk_weg") {
@@ -1253,7 +1258,7 @@ async function holen() {
     const minute = new Date().getMinutes();
     if (s.verbunden || s.laedt) getrenntSeit = 0; else getrenntSeit = getrenntSeit || Date.now();
     s.lange_getrennt = !!getrenntSeit && Date.now() - getrenntSeit > 15000;
-    const kennung = s.laedt ? "laedt" : `${s.version}|${minute}|${s.begonnen}|${!!s.meldung}|${JSON.stringify(s.songbeamer)}|${s.cue}|${s.verbunden}|${s.lange_getrennt}|${s.stream_ende_in}|${s.stream_start_um}|${s.stream_start_aus}|${JSON.stringify(s.sendung)}|${JSON.stringify(s.mikros)}|${s.einstellungen_dock}|${JSON.stringify(s.handy)}|${JSON.stringify(s.kategorien)}`;
+    const kennung = s.laedt ? "laedt" : `${s.version}|${minute}|${s.begonnen}|${!!s.meldung}|${JSON.stringify(s.songbeamer)}|${s.cue}|${s.verbunden}|${s.lange_getrennt}|${s.obs_laeuft}|${s.obs_start}|${s.stream_ende_in}|${s.stream_start_um}|${s.stream_start_aus}|${JSON.stringify(s.sendung)}|${JSON.stringify(s.mikros)}|${s.einstellungen_dock}|${JSON.stringify(s.handy)}|${JSON.stringify(s.kategorien)}`;
     if (kennung !== gezeichnet) {
       gezeichnet = kennung; zeichnen(s);
       if (neuFokus && $(fokus.id)) $(fokus.id).focus({ preventScroll: true });

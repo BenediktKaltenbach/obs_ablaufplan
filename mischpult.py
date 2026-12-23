@@ -104,6 +104,10 @@ def meldung_schluessel(daten: bytes) -> tuple[str, int] | None:
         return f"no:{kanal}:{daten[1]}", daten[2] if st >= 0x90 else 0
     if st == 0xF0 and len(daten) >= 9 and daten[1] == 0x43 and daten[-1] == 0xF7:
         inhalt = daten[1:-1]
+        # Pegelanzeige (Antwort auf die Meter-Anfrage, 43 1n 3E 0D 21 ...): ein fester Schluessel, sonst waere
+        # jede Meldung ein neuer (die Pegel stehen mitten in der Nachricht); ausgewertet in mischer.py
+        if len(inhalt) > 5 and inhalt[2] == 0x3E and inhalt[3] == 0x0D and inhalt[4] == 0x21:
+            return "pegel", 0
         if (inhalt[1] & 0xF0) == 0x10:  # Parameter Change (nicht Request/Bulk)
             w = inhalt[-4:]
             return "sx:" + inhalt[:-4].hex(), (w[0] << 21) | (w[1] << 14) | (w[2] << 7) | w[3]

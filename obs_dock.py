@@ -51,6 +51,45 @@ def obs_laeuft() -> bool:
         return True  # im Zweifel nichts anfassen
 
 
+def obs_programm() -> Path | None:
+    """obs64.exe: Installationsordner aus der Registry (Eintrag des OBS-Installers), sonst der Standardort."""
+    orte = []
+    try:
+        import winreg
+        for wurzel, schluessel in ((winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\OBS Studio"),
+                                   (winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\WOW6432Node\OBS Studio")):
+            try:
+                with winreg.OpenKey(wurzel, schluessel) as k:
+                    orte.append(Path(winreg.QueryValueEx(k, "")[0]))
+            except OSError:
+                pass
+    except ImportError:
+        pass
+    orte.append(Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "obs-studio")
+    for ort in orte:
+        exe = ort / "bin" / "64bit" / "obs64.exe"
+        if exe.is_file():
+            return exe
+    return None
+
+
+def obs_starten() -> str:
+    """OBS starten (eigenstaendiger Betrieb, Knopf „OBS starten“). Gibt einen Text fuer die Rueckmeldung."""
+    if obs_laeuft():
+        return "OBS läuft schon."
+    exe = obs_programm()
+    if exe is None:
+        return "OBS nicht gefunden (obs64.exe)."
+    try:  # OBS findet seine Dateien nur mit dem eigenen Ordner als Arbeitsordner; eigenes Fenster, nicht an uns gebunden
+        subprocess.Popen([str(exe)], cwd=str(exe.parent), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                         stderr=subprocess.DEVNULL, close_fds=True,
+                         creationflags=getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0))
+    except OSError as fehler:
+        return f"OBS ließ sich nicht starten: {fehler}"
+    log.info("OBS gestartet (%s)", exe)
+    return "OBS wird gestartet …"
+
+
 def konfig_datei() -> Path | None:
     basis = Path(os.environ.get("APPDATA", "")) / "obs-studio"
     for name in ("user.ini", "global.ini"):  # OBS ab 31 / aeltere Versionen

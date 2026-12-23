@@ -85,6 +85,12 @@ body.breit #kopf .teilen { display: block; }
 .fader .kappe::after { content: ""; position: absolute; left: 10%; right: 10%; top: 12px; height: 2px; background: #333; }
 .fader .skala { position: absolute; right: 3px; font-size: 9px; color: #5d6878; transform: translateY(50%); }
 .fader.unbekannt .kappe { opacity: .25; }
+/* Pegel neben der Schiene wie am Pult: Farbverlauf fest ueber die ganze Hoehe, oben deckt ein dunkler Teil ab */
+.fader .pegel { position: absolute; left: calc(50% - 17px); width: 8px; top: 10px; bottom: 10px; border-radius: 3px; display: none;
+  background: linear-gradient(to top, #2fbf5a 0 68%, #d9c23a 68% 88%, #e0453f 88% 100%); overflow: hidden; }
+#streifen.mit-pegel .fader .pegel { display: block; }
+.fader .pegel i { position: absolute; left: 0; right: 0; top: 0; height: 100%; background: #0b0e13; transition: height .1s linear; }
+.fader .pegel b { position: absolute; left: 0; right: 0; height: 2px; bottom: 0; background: #fff; opacity: .8; display: none; }
 .fader.zieht .kappe { background: linear-gradient(#fff, #c3ccd8); box-shadow: 0 0 0 2px var(--blau), 0 2px 6px #000a; }
 .fader.gewaehlt { outline: 2px solid var(--blau); }
 .wert { text-align: center; font-variant-numeric: tabular-nums; font-size: 13px; color: var(--leise); }
@@ -116,8 +122,14 @@ body.breit #kopf .teilen { display: block; }
 .ueber .inhalt { flex: 1; overflow: auto; padding: 8px; }
 #detail { right: 84px; }
 #teil1.detail-offen #ton-leiste { visibility: hidden; }  /* Feinregler bleibt sichtbar */
-#eq-kurve { width: 100%; height: 110px; background: #151a22; border-radius: 10px; display: block; }
-.eq-gitter { display: grid; grid-template-columns: 42px repeat(4, 1fr); gap: 4px; margin-top: 8px; align-items: center; }
+#eq-kurve { width: 100%; height: 190px; background: #151a22; border-radius: 10px; display: block; touch-action: none; }
+.eq-hilfe { font-size: 11px; color: var(--leise); text-align: center; margin: 4px 0 2px; }
+.eq-gitter .kopf.band { font-weight: 700; font-size: 12px; }
+.eq-gitter .kopf.b-low { color: #e8834f; } .eq-gitter .kopf.b-lomid { color: #d9c23a; }
+.eq-gitter .kopf.b-himid { color: #4cc27a; } .eq-gitter .kopf.b-high { color: #5aa0ea; }
+.eq-knoepfe { margin-top: 10px; }
+.eq-knoepfe button { padding: 9px 4px; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.eq-gitter { display: grid; grid-template-columns: 22px repeat(4, minmax(0, 1fr)); gap: 4px; margin-top: 6px; align-items: center; }
 .eq-gitter .kopf { font-size: 11px; color: var(--leise); text-align: center; }
 .eq-gitter button { padding: 8px 2px; font-size: 12px; font-variant-numeric: tabular-nums; }
 .eq-gitter button.gewaehlt, .zeile button.gewaehlt { outline: 2px solid var(--blau); background: #1d3350; }
@@ -249,9 +261,10 @@ input[type=text], input[type=number] { font: inherit; background: #151a22; color
           <div class="zeile"><button data-param="obs_vol">Lautstärke</button></div>
         </div>
         <div id="detail-pult">
-        <canvas id="eq-kurve" width="600" height="220"></canvas>
-        <div class="zeile"><button id="eq-on">EQ an</button><button data-param="att">ATT</button><button data-param="pan">Pan</button><button data-param="fader">Fader</button></div>
+        <canvas id="eq-kurve"></canvas>
+        <div class="eq-hilfe">Punkt ziehen: ↔ Frequenz · ↕ Verstärkung · zwei Finger auseinander/zusammen: Breite (Q)</div>
         <div class="eq-gitter" id="eq-gitter"></div>
+        <div class="zeile eq-knoepfe"><button id="eq-on">EQ an</button><button data-param="att">ATT</button><button data-param="pan">Pan</button></div>
         <div class="gruppe">
           <h4>EQ-Vorlagen</h4>
           <div class="klein">Den EQ dieses Kanals merken (z. B. „Sprache“) oder eine Vorlage auf diesen Kanal legen.</div>
@@ -434,6 +447,14 @@ async function demoAntwort(u, opt) {
     return new Response(blob, { status: 200, headers: { "Content-Type": blob.type, "X-Szene": encodeURIComponent(b.szene ? decodeURIComponent(b.szene) : "") } });
   }
   if (p === "/ton/abhoeren") return json({ fehler: "Im Demo gibt es keinen Ton." }, 503);
+  if (p === "/ton/pegel") {  // Demo: Kanaele mit ON und offenem Fader zappeln ein wenig
+    const t = demoObjekt("/ton/status"), pegel = Array(32).fill(0), z = Date.now() / 1000;
+    for (const k of t?.kanaele || []) {
+      const w = k.werte || {};
+      if (k.nr && w.on && w.fader > 0) pegel[k.nr - 1] = Math.round(Math.max(0, Math.min(30, w.fader / 50 + 4 * Math.sin(z * 3 + k.nr) + 3 * Math.random())));
+    }
+    return json({ pegel, max: 32 });
+  }
   if (p === "/app/apk-version") return json({});
   if (p === "/ton/status") return json(demoObjekt(p) || { verbunden: false, kanaele: [], gruppen: {} });
   if (p === "/sb/status") return json(demoObjekt(p) || { verbunden: false, folien: [], plan: [] });
@@ -563,7 +584,7 @@ function zeigeTeil(n) {
   document.querySelectorAll("#kopf button[data-teil]").forEach((b) => b.classList.toggle("an", sv.includes(+b.dataset.teil)));
   // Live-Bild im Ablauf nur laden, solange man es sieht (Netz fuer den Stream schonen)
   try { $("ablauf-rahmen").contentWindow.appSichtbar?.(sv.includes(0)); } catch (_) {}
-  if (sv.includes(1)) { tonHolen(); if (ton) requestAnimationFrame(tonZeichnen); }
+  if (sv.includes(1)) { tonHolen(); pegelHolen(); if (ton) requestAnimationFrame(tonZeichnen); }
   if (sv.includes(2)) sbHolen();
 }
 document.querySelectorAll("#kopf button[data-teil]").forEach((b) => b.onclick = () => {
@@ -750,7 +771,7 @@ function streifen(k0) {
   const name = document.createElement("div"); name.className = "name"; name.textContent = k.name; d.appendChild(name);
   const unter = document.createElement("div"); unter.className = "unter"; d.appendChild(unter);
   const f = document.createElement("div");
-  f.innerHTML = '<div class="schiene"></div><div class="fuell"></div><div class="kappe"></div>';
+  f.innerHTML = '<div class="pegel"><i></i><b></b></div><div class="schiene"></div><div class="fuell"></div><div class="kappe"></div>';
   const skala = istObs(k) ? [["0", 0], ["-10", -100], ["-20", -200], ["-30", -300], ["-40", -400], ["∞", -600]]
                           : [["+10", 1023], ["0", 823], ["-10", 623], ["-20", 423], ["-40", 223], ["∞", 0]];
   for (const [db, v] of skala) {
@@ -768,7 +789,7 @@ function streifen(k0) {
     auswahl = { name: k.name, param: auswahl?.name === k.name ? auswahl.param : istObs(k) ? "obs_vol" : "low_g" }; $("detail").classList.add("offen"); $("teil1").classList.add("detail-offen"); tonZeichnen(); };
   d.appendChild(eq);
   d._auffrischen = (neu) => {
-    k = neu;
+    k = neu; d._k = neu;
     d.className = "streifen" + (istGruppe(k) ? " gruppen-streifen" : "") + (auswahl && auswahl.name === k.name ? " gewaehlt" : "");
     unter.innerHTML = (istObs(k) ? `<span class="marke obs">OBS</span>${k.fehlt ? '<span class="marke stream">fehlt</span>' : ""}`
       : istGruppe(k) ? `<span class="marke">${mitglieder(k).length} Kanäle</span>`
@@ -788,6 +809,43 @@ function streifen(k0) {
     if (istObs(k)) { eq.textContent = hoer ? "■ Stopp" : "🎧 Abhören"; eq.classList.toggle("gewaehlt", !!hoer); }
   };
   return d;
+}
+
+// Pegel je Kanal (Nutzer, 23.12.2026): mehrmals je Sekunde, nur solange der Ton-Teil zu sehen ist.
+// Das Pult liefert 0-32 je Kanal; Gruppen zeigen den lautesten. Spitze bleibt 1 s stehen und faellt dann.
+let pegelLaeuft = false, pegelUhr = null;
+const pegelSpitze = {};
+async function pegelHolen() {
+  clearTimeout(pegelUhr);
+  if (pegelLaeuft) return;
+  if (!sieht(1) || document.hidden || !ton || ton.laedt) { pegelUhr = setTimeout(pegelHolen, 1000); return; }
+  pegelLaeuft = true;
+  let d = null;
+  try { d = await holeJson("/ton/pegel"); } catch (_) {}
+  pegelLaeuft = false;
+  pegelZeichnen(d && d.pegel ? d : null);
+  pegelUhr = setTimeout(pegelHolen, d && d.pegel ? 120 : 1500);
+}
+function pegelZeichnen(d) {
+  const s = $("streifen");
+  s.classList.toggle("mit-pegel", !!d);
+  if (!d) return;
+  const jetzt = Date.now(), von = (k) => !k ? null : istObs(k) ? null : istGruppe(k)
+    ? Math.max(0, ...mitglieder(k).map((m) => d.pegel[m.nr - 1] || 0)) : k.nr ? d.pegel[k.nr - 1] || 0 : null;
+  for (const st of s.children) {
+    const k = st._k, f = st.querySelector(".pegel");
+    if (!f) continue;
+    const v = von(k);
+    f.style.visibility = v == null ? "hidden" : "";
+    if (v == null) continue;
+    const a = Math.max(0, Math.min(1, v / (d.max || 32)));
+    f.firstElementChild.style.height = (1 - a) * 100 + "%";
+    const sp = pegelSpitze[k.name] ||= { a: 0, bis: 0 };
+    if (a >= sp.a) { sp.a = a; sp.bis = jetzt + 1000; } else if (jetzt > sp.bis) sp.a = Math.max(a, sp.a - 0.03);
+    const b = f.lastElementChild;
+    b.style.display = sp.a > 0.02 ? "block" : "none";
+    b.style.bottom = `calc(${sp.a * 100}% - 2px)`;
+  }
 }
 
 // Fader (Nutzer, 23.12.2026): Antippen waehlt nur aus (fuer den Feinregler). Wer die Kappe selbst anfasst, kann sie
@@ -1016,7 +1074,7 @@ function detailZeichnen() {
   // Gitter nur einmal bauen, danach nur Texte aendern (sonst geht ein Tipp waehrend der Abfrage verloren)
   const g = $("eq-gitter");
   if (!g.children.length) {
-    g.innerHTML = '<div></div>' + BAENDER.map(([, n]) => `<div class="kopf">${n}</div>`).join("");
+    g.innerHTML = '<div></div>' + BAENDER.map(([b, n]) => `<div class="kopf band b-${b}">${n}</div>`).join("");
     for (const [x, zeile] of [["g", "G"], ["f", "F"], ["q", "Q"]]) {
       const l = document.createElement("div"); l.className = "kopf"; l.textContent = zeile; g.appendChild(l);
       for (const [b] of BAENDER) {
@@ -1046,13 +1104,39 @@ async function raumSetzen(k, an) {
     [{ text: an ? "Ja, Raum + Stream" : "Ja, nur Stream", wert: true, farbe: an ? "#245c37" : "#5c3a10" }]);
   if (ok) befehl({ aktion: "ton_raum", kanal: k.nr, an });
 }
+// EQ-Kurve mit einem Punkt je Band (Nutzer, 23.12.2026): Punkt ziehen = Frequenz (links/rechts) und Verstaerkung
+// (hoch/runter), zwei Finger = Breite (Q). Gezeichnet in CSS-Pixeln, scharf auch auf dem Handy (devicePixelRatio).
+const BAND_FARBE = { low: "#e8834f", lomid: "#d9c23a", himid: "#4cc27a", high: "#5aa0ea" };
+const EQ_DB = 18;  // Anzeige und Gain-Grenze (+/-18 dB)
+function eqMasse() {
+  const c = $("eq-kurve"), W = c.clientWidth || 300, H = c.clientHeight || 190;
+  return { c, W, H, fx: (f) => Math.log(f / 20) / Math.log(1000) * W, gy: (db) => H / 2 - db / EQ_DB * (H / 2 - 14),
+           xf: (x) => 20 * Math.pow(1000, x / W), ydb: (y) => (H / 2 - y) / (H / 2 - 14) * EQ_DB };
+}
+function eqPunkte(k) {  // Lage der Punkte (nur Baender mit bekannter Frequenz und Verstaerkung)
+  const m = eqMasse();
+  return BAENDER.map(([b, n]) => {
+    const G = wert(k, b + "_g"), F = wert(k, b + "_f"), Q = wert(k, b + "_q");
+    if (G == null || F == null) return null;
+    const filter = Q === 43 || Q === 44;  // Hoch-/Tiefpass: keine Verstaerkung, Punkt auf der Mittellinie
+    return { b, n, x: m.fx(hz(F)), y: m.gy(filter ? 0 : G / 10), G, F, Q, filter };
+  }).filter(Boolean);
+}
 function kurve(k) {
-  const c = $("eq-kurve"), g = c.getContext("2d"), W = c.width, H = c.height;
+  const { c, W, H, fx, gy } = eqMasse(), dpr = window.devicePixelRatio || 1;
+  if (c.width !== Math.round(W * dpr) || c.height !== Math.round(H * dpr)) { c.width = Math.round(W * dpr); c.height = Math.round(H * dpr); }
+  const g = c.getContext("2d");
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
   g.clearRect(0, 0, W, H);
-  const fx = (f) => Math.log(f / 20) / Math.log(1000) * W, gy = (db) => H / 2 - db / 18 * (H / 2 - 8);
-  g.strokeStyle = "#2a3240"; g.lineWidth = 1; g.font = "16px system-ui"; g.fillStyle = "#5d6878";
-  for (const f of [100, 1000, 10000]) { g.beginPath(); g.moveTo(fx(f), 0); g.lineTo(fx(f), H); g.stroke(); g.fillText(f >= 1000 ? f / 1000 + "k" : f, fx(f) + 3, H - 4); }
-  for (const db of [-12, 0, 12]) { g.beginPath(); g.moveTo(0, gy(db)); g.lineTo(W, gy(db)); g.stroke(); }
+  g.strokeStyle = "#252d3a"; g.lineWidth = 1; g.font = "10px system-ui"; g.fillStyle = "#5d6878";
+  for (const f of [50, 100, 200, 500, 1000, 2000, 5000, 10000]) {
+    g.beginPath(); g.moveTo(fx(f), 0); g.lineTo(fx(f), H); g.stroke();
+    if ([100, 1000, 10000].includes(f)) g.fillText(f >= 1000 ? f / 1000 + "k" : f, fx(f) + 3, H - 4);
+  }
+  for (const db of [-12, -6, 0, 6, 12]) {
+    g.strokeStyle = db === 0 ? "#3a4556" : "#252d3a"; g.beginPath(); g.moveTo(0, gy(db)); g.lineTo(W, gy(db)); g.stroke();
+    if (db) g.fillText((db > 0 ? "+" : "") + db, 3, gy(db) - 2);
+  }
   // Filter je Band (RBJ): Glocke, Shelf (41/42), HPF (44), LPF (43); nur fuer bekannte Werte
   const fs = 48000, filter = [];
   for (const [b] of BAENDER) {
@@ -1060,13 +1144,13 @@ function kurve(k) {
     if (G == null || F == null || Qi == null) continue;
     const A = Math.pow(10, G / 10 / 40), w0 = 2 * Math.PI * hz(F) / fs, al = Math.sin(w0) / (2 * (Q_WERTE[Qi] || Math.SQRT1_2));
     if (Qi > 40) {
-      const c = Math.cos(w0), n = (...x) => { const a = x[3]; filter.push([x[0] / a, x[1] / a, x[2] / a, x[4] / a, x[5] / a]); };
-      if (Qi === 44) n((1 + c) / 2, -(1 + c), (1 + c) / 2, 1 + al, -2 * c, 1 - al);
-      else if (Qi === 43) n((1 - c) / 2, 1 - c, (1 - c) / 2, 1 + al, -2 * c, 1 - al);
+      const cs = Math.cos(w0), n = (...x) => { const a = x[3]; filter.push([x[0] / a, x[1] / a, x[2] / a, x[4] / a, x[5] / a]); };
+      if (Qi === 44) n((1 + cs) / 2, -(1 + cs), (1 + cs) / 2, 1 + al, -2 * cs, 1 - al);
+      else if (Qi === 43) n((1 - cs) / 2, 1 - cs, (1 - cs) / 2, 1 + al, -2 * cs, 1 - al);
       else {
         const s = Qi === 41 ? 1 : -1, w = 2 * Math.sqrt(A) * al;  // Low- bzw. High-Shelf
-        n(A * ((A + 1) - s * (A - 1) * c + w), s * 2 * A * ((A - 1) - s * (A + 1) * c), A * ((A + 1) - s * (A - 1) * c - w),
-          (A + 1) + s * (A - 1) * c + w, -s * 2 * ((A - 1) + s * (A + 1) * c), (A + 1) + s * (A - 1) * c - w);
+        n(A * ((A + 1) - s * (A - 1) * cs + w), s * 2 * A * ((A - 1) - s * (A + 1) * cs), A * ((A + 1) - s * (A - 1) * cs - w),
+          (A + 1) + s * (A - 1) * cs + w, -s * 2 * ((A - 1) + s * (A + 1) * cs), (A + 1) + s * (A - 1) * cs - w);
       }
       continue;
     }
@@ -1074,8 +1158,8 @@ function kurve(k) {
     filter.push([(1 + al * A) / a0, -2 * Math.cos(w0) / a0, (1 - al * A) / a0, -2 * Math.cos(w0) / a0, (1 - al / A) / a0]);
   }
   const an = wert(k, "eq_on") !== 0;
-  g.strokeStyle = an ? "#4a8fd8" : "#5d6878"; g.lineWidth = 3; g.beginPath();
-  for (let x = 0; x <= W; x += 3) {
+  const punkte = [];
+  for (let x = 0; x <= W; x += 2) {
     const f = 20 * Math.pow(1000, x / W), w = 2 * Math.PI * f / fs;
     let db = 0;
     for (const [b0, b1, b2, a1, a2] of filter) {
@@ -1083,11 +1167,76 @@ function kurve(k) {
       const [nr, ni] = re(b0, b1, b2), [dr, di] = re(1, a1, a2);
       db += 10 * Math.log10((nr * nr + ni * ni) / (dr * dr + di * di));
     }
-    x === 0 ? g.moveTo(x, gy(db)) : g.lineTo(x, gy(db));
+    punkte.push([x, gy(Math.max(-EQ_DB - 6, Math.min(EQ_DB + 6, db)))]);
   }
-  g.stroke();
-  if (!filter.length) { g.fillStyle = "#8c97a8"; g.fillText("EQ-Stand noch unbekannt – ☰ → Jetzt abfragen", 12, 24); }
+  if (filter.length) {  // Flaeche unter/ueber der Nulllinie, dann die Linie
+    g.beginPath(); g.moveTo(0, gy(0)); for (const [x, y] of punkte) g.lineTo(x, y); g.lineTo(W, gy(0)); g.closePath();
+    g.fillStyle = an ? "#4a8fd822" : "#5d687818"; g.fill();
+    g.strokeStyle = an ? "#4a8fd8" : "#5d6878"; g.lineWidth = 2.5; g.beginPath();
+    punkte.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); g.stroke();
+  } else { g.fillStyle = "#8c97a8"; g.font = "13px system-ui"; g.fillText("EQ-Stand noch unbekannt – ☰ → Verbindung zum Pult", 10, 22); }
+  const aktiv = auswahl?.param?.split("_")[0];
+  for (const p of eqPunkte(k)) {
+    const gross = p.b === aktiv || eqZug?.b === p.b;
+    g.beginPath(); g.arc(p.x, p.y, gross ? 13 : 10, 0, 2 * Math.PI);
+    g.fillStyle = BAND_FARBE[p.b] + (an ? "" : "88"); g.fill();
+    g.lineWidth = gross ? 3 : 1.5; g.strokeStyle = gross ? "#fff" : "#0b0e13"; g.stroke();
+    g.fillStyle = "#0b0e13"; g.font = "bold 10px system-ui"; g.textAlign = "center"; g.textBaseline = "middle";
+    g.fillText({ low: "L", lomid: "LM", himid: "HM", high: "H" }[p.b], p.x, p.y + 0.5);
+    g.textAlign = "start"; g.textBaseline = "alphabetic";
+  }
 }
+// Ziehen auf der Kurve: der naechste Punkt (bis 40 px) folgt dem Finger; mit zwei Fingern aendert der Abstand die Breite
+let eqZug = null;
+(function eqZiehen() {
+  const c = $("eq-kurve"), finger = new Map();
+  const lage = (e) => { const r = c.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+  const abstand = () => { const [a, b] = [...finger.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
+  c.addEventListener("pointerdown", (e) => {
+    const k = gewaehlt(); if (!k || istObs(k) || istGruppe(k)) return;
+    finger.set(e.pointerId, lage(e));
+    try { c.setPointerCapture(e.pointerId); } catch (_) {}
+    e.preventDefault();
+    if (finger.size === 1) {
+      const p0 = lage(e), naechster = eqPunkte(k).map((p) => [Math.hypot(p.x - p0.x, p.y - p0.y), p]).sort((a, b) => a[0] - b[0])[0];
+      if (!naechster || naechster[0] > 40) { eqZug = null; return; }
+      const p = naechster[1];
+      eqZug = { b: p.b, dx: p.x - p0.x, dy: p.y - p0.y, filter: p.filter };
+      waehle(k.name, p.b + "_g");
+    } else if (finger.size === 2) {  // zwei Finger: Breite des gezogenen bzw. zuletzt gewaehlten Bands
+      const b = eqZug?.b || (BAENDER.some(([x]) => auswahl?.param?.startsWith(x + "_")) ? auswahl.param.split("_")[0] : null);
+      if (b) eqZug = { ...(eqZug || { b, dx: 0, dy: 0 }), pinch: { d: abstand(), q: wert(k, b + "_q") } };
+    }
+  });
+  c.addEventListener("pointermove", (e) => {
+    if (!finger.has(e.pointerId)) return;
+    finger.set(e.pointerId, lage(e));
+    const k = gewaehlt(); if (!k || !eqZug) return;
+    const m = eqMasse(), b = eqZug.b;
+    if (finger.size >= 2 && eqZug.pinch) {
+      const q0 = eqZug.pinch.q;
+      if (q0 == null || q0 > 40) return;  // Shelf/Filter haben keine Breite
+      // weiter auseinander = breitere Glocke = groessere Nummer (Q_WERTE fallen); 8 Stufen je Verdopplung
+      const q = Math.max(0, Math.min(40, Math.round(q0 + Math.log2(abstand() / eqZug.pinch.d) * 8)));
+      if (q !== wert(k, b + "_q")) setze(k, b + "_q", q);
+      return;
+    }
+    if (finger.size !== 1) return;
+    const p = lage(e), x = Math.max(0, Math.min(m.W, p.x + eqZug.dx)), y = Math.max(0, Math.min(m.H, p.y + eqZug.dy));
+    const f = Math.max(0, Math.min(119, Math.round(12 * Math.log2(m.xf(x) / 21.2))));
+    if (f !== wert(k, b + "_f")) setze(k, b + "_f", f);
+    if (!eqZug.filter) {
+      const gn = Math.max(-180, Math.min(180, Math.round(m.ydb(y) * 2) * 5));  // 0,5-dB-Schritte wie am Pult
+      if (gn !== wert(k, b + "_g")) setze(k, b + "_g", gn);
+    }
+  });
+  const weg = (e) => {
+    finger.delete(e.pointerId);
+    if (eqZug?.pinch && finger.size < 2) delete eqZug.pinch;
+    if (!finger.size) { eqZug = null; tonZeichnenSanft(); }
+  };
+  c.addEventListener("pointerup", weg); c.addEventListener("pointercancel", weg);
+})();
 
 // Menue: Auswahl, Reihenfolge, neuer Kanal, Breite, Raum lernen
 $("ton-menue-knopf").onclick = () => { $("ton-menue").classList.add("offen"); menueZeichnen(); };
@@ -1577,7 +1726,7 @@ $("inst-spaeter").onclick = () => { $("installieren").classList.remove("offen");
 $("inst-nie").onclick = () => { $("installieren").classList.remove("offen"); localStorage.setItem("installHinweis", "nie"); };
 if (!DEMO) setTimeout(installHinweis, 2500);
 
-document.addEventListener("visibilitychange", () => { if (!document.hidden) { if (sieht(1)) tonHolen(); if (sieht(2)) sbHolen(); } });
+document.addEventListener("visibilitychange", () => { if (!document.hidden) { if (sieht(1)) { tonHolen(); pegelHolen(); } if (sieht(2)) sbHolen(); } });
 zeigeTeil(teil);
 </script>
 </body>

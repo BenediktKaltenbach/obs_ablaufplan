@@ -33,8 +33,9 @@ end
 
 local function beenden()
     -- Bittet einen laufenden Liedfilter, die Liedtexte auszublenden und sich zu beenden.
+    -- Wurde das Regie-Plugin eigenstaendig gestartet (Autostart), laeuft es weiter ("von": "obs").
     os.execute('curl.exe -s -m 3 -X POST -H "X-Liedfilter: 1" -H "Content-Type: application/json" ' ..
-               '-d "{\\"aktion\\":\\"beenden\\"}" http://127.0.0.1:8765/befehl >NUL 2>&1')
+               '-d "{\\"aktion\\":\\"beenden\\",\\"von\\":\\"obs\\"}" http://127.0.0.1:8765/befehl >NUL 2>&1')
 end
 
 local function ablauf_befehl(befehl)
@@ -63,7 +64,7 @@ function script_load(settings)
         return
     end
     f:close()
-    -- Laeuft schon einer (Skript neu geladen), wartet der neue, bis der alte beendet ist.
+    -- Laeuft schon einer (Skript neu geladen oder eigenstaendig per Autostart), beendet sich der neue sofort.
     -- start "" /B: im Hintergrund, OBS wartet nicht darauf
     os.execute('start "" /B "' .. python .. '" "' .. o .. 'liedfilter.py" --mit-obs')
     obs.script_log(obs.LOG_INFO, "Regie-Plugin gestartet (Protokoll: " .. o .. "liedfilter.log)")

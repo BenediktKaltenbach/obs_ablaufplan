@@ -615,6 +615,26 @@ _ot.stand["Pult"]["stumm"] = True
 pruefe(ab3._lautstaerke() == 0, "stumm in OBS: still")
 pruefe(list(ab2.hoeren()) == [] and "CABLE" in ab2.fehler, "Fehler kommt an, Hoerer endet")
 
+print("8. Pegelanzeige")
+import mischpult
+_pp = Pult(); _pm = mischer.Mischer(SimpleNamespace(pult=_pp, verbunden=True, automatisch=False, kanaele=[]), tmp / "pegel.json")
+_pm._anmelden()
+pruefe(_pm.pegel_stand() == {"pegel": None, "max": 32} and _pp.lang == [mischer.PEGEL_ANFRAGE], "erste Abholung fragt beim Pult an, noch keine Pegel")
+_pm.pegel_stand()
+pruefe(len(_pp.lang) == 1, "nicht bei jeder Abholung neu anfragen")
+_meldung = bytes([0xF0, 0x43, 0x10, 0x3E, 0x0D, 0x21, 0, 0, 0] + [x for n in range(32) for x in (min(32, n), 0)] + [0xF7])
+pruefe(mischpult.meldung_schluessel(_meldung) == ("pegel", 0), "Pegel-Meldung hat einen festen Schluessel (sonst waechst die Liste)")
+pruefe(mischpult.meldung_schluessel(bytes.fromhex("F043103E7F011C0010000000067FF7"))[0].startswith("sx:"), "Fader-Meldung bleibt Parameter Change")
+for b in _pp.beobachter:
+    b("pegel", 0, _meldung)
+_st = _pm.pegel_stand()["pegel"]
+pruefe(_st is not None and len(_st) == 32 and _st[0] == 0 and _st[5] == 5 and _st[31] == 31, "Pegel je Kanal gelesen")
+_pm._pegel_zeit -= 5
+pruefe(_pm.pegel_stand()["pegel"] is None, "alte Pegel gelten als weg")
+_pm._pegel_angefragt -= 10
+_pm.pegel_stand()
+pruefe(len(_pp.lang) == 2, "nach 8 s erneut angefragt (das Pult schickt nur ~10 s)")
+
 print()
 print("FEHLER:", FEHLER)
 sys.exit(1 if FEHLER else 0)

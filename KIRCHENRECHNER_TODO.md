@@ -341,6 +341,11 @@ App (Vollbild, iOS) braucht es HTTPS → Tailscale mit `*.ts.net`-Zertifikat ein
 
 - [ ] Ton-App (23.12.2026): Fader an der Kappe ziehen (am Handy mit dem Finger), Reihenfolge im Menü per Ziehen,
       Demo in der Android-App ohne WLAN (nach Update der APK erst ein paar Minuten verbunden lassen).
+- [ ] Pegelanzeige (23.12.2026): Zeigen die Balken neben den Fadern Bewegung, wenn jemand spricht? Passt die Höhe
+      ungefähr zur Pegelanzeige am Pult? (Sonst Byte-Lage `PEGEL_ERSTES_BYTE` in mischer.py prüfen, `midi_lauschen.py`.)
+- [ ] EQ-Punkte ziehen und mit zwei Fingern die Breite ändern – kommt es am Pult richtig an?
+- [ ] Eigenständig starten: `powershell -ExecutionPolicy Bypass -File C:\Liedfilter\autostart_einrichten.ps1`, abmelden/
+      anmelden, OBS schließen → Handy-App läuft weiter, „OBS starten“ im Ablauf startet OBS wieder.
 
 ## 7. Kategorien verfeinern (Wunsch vom 21.12.2026)
 - **Austeilung → Szene „Abendmahl“, immer.** Nicht das ganze Abendmahl (Einsetzungsworte usw.),

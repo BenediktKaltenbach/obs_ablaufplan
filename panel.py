@@ -72,12 +72,13 @@ class Panel:
         self.server: ThreadingHTTPServer | None = None
         self.einstellungen_gesehen = 0.0       # letzte Abfrage des sichtbaren Docks „Ablauf-Einstellungen“
         self.fern = None                       # Handy-Bedienung (fernbedienung.Fernbedienung)
+        self.eigenstaendig = False             # nicht von OBS gestartet (Autostart): endet nicht mit OBS
         self.zuletzt_abgefragt = time.monotonic()  # letzte Abfrage von /ablauf/status (Starter)
 
 
 COOKIE = "lf_handy"
 GESCHUETZT_JSON = ("/status", "/ablauf/status", "/ablauf/medien", "/ablauf/lieder", "/ablauf/kamerabild", "/ablauf/livebild",
-                   "/ton/status", "/sb/status", "/sb/hintergrund", "/ton/abhoeren")  # ohne Anmeldung: 401 statt Login-Seite
+                   "/ton/status", "/ton/pegel", "/sb/status", "/sb/hintergrund", "/ton/abhoeren")  # ohne Anmeldung: 401 statt Login-Seite
 
 
 def starte_panel(port: int, warten_s: float = 10, fern=None) -> Panel | None:
@@ -201,6 +202,9 @@ def starte_panel(port: int, warten_s: float = 10, fern=None) -> Panel | None:
                 if panel.abhoeren is not None:
                     stand["abhoeren"] = panel.abhoeren.info()
                 self._antwort(200, json.dumps(stand, ensure_ascii=False).encode())
+            elif pfad == "/ton/pegel":  # Pegelanzeige, mehrmals je Sekunde (klein halten)
+                stand = panel.mischer.pegel_stand() if panel.mischer else {"pegel": None}
+                self._antwort(200, json.dumps(stand).encode())
             elif pfad == "/ton/abhoeren":  # Stream-Ton roh (PCM 16 bit) bis die App aufhoert
                 self._abhoeren()
             elif pfad == "/sb/status":
@@ -286,9 +290,16 @@ def starte_panel(port: int, warten_s: float = 10, fern=None) -> Panel | None:
             if self._handy() and (aktion in ("beenden", "ablauf_col_ordner") or aktion.startswith("fern_")):
                 self._antwort(403)  # nur am Rechner selbst
                 return
-            if aktion == "beenden":
+            if aktion == "beenden" and befehl.get("von") == "obs" and panel.eigenstaendig:
+                log.info("OBS endet - das Regie-Plugin laeuft weiter (eigenstaendig gestartet)")
+            elif aktion == "beenden":
                 log.info("Beenden angefordert (Bedienfeld/OBS-Skript)")
                 panel.ende.set()
+            elif aktion == "obs_starten":  # auch vom Handy: OBS war zu oder ist abgestuerzt
+                from obs_dock import obs_starten
+                text = obs_starten()
+                if panel.ablauf is not None:
+                    panel.ablauf.obs_start_text = (text, time.time())
             elif aktion.startswith("fern_"):
                 if panel.fern is not None:
                     panel.fern.befehl(befehl)

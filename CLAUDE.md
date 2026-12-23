@@ -238,6 +238,10 @@ Der Nutzer startet `einrichten.cmd`, oder du führst die Schritte selbst aus. De
       (`demo:*` in localStorage, auch für den Ablauf-iframe) und beantwortet im Demo alles selbst; Befehle ändern nur
       die Kopie. Android: `demoMerken` hebt app/ablauf-Seite auf, `shouldInterceptRequest` liefert sie im Demo ohne Netz,
       Startseite „Demo ansehen“.
+      Pegel je Kanal (23.12.2026): `/ton/pegel`, Meter-Anfrage `F0 43 30 3E 0D 21 00 00 00 00 20 F7` (aus kryops), Pult
+      schickt ~10 s lang, alle 8 s neu angefragt, nur solange die App abholt; Kanal n = Byte 9+2n, 0–32 (`mischpult`:
+      fester Schlüssel „pegel“). Balken neben der Fader-Schiene mit Spitze. AM PULT PRÜFEN (Byte-Lage, Skala).
+      EQ-Seite (23.12.2026): Kurve 190 px, ein farbiger Punkt je Band zum Ziehen (↔ F, ↕ G in 0,5 dB), zwei Finger = Q.
       Android-App `android/` (WebView-Hülle ohne AndroidX, `RegieApp`-Brücke: version/adresse/setzeAdresse/
       adresseAendern), gebaut von GitHub Actions nach `apk/Regie.apk` + `apk/version.json` (Commit vom Bot →
       vor dem nächsten Push `git pull`). Schlüssel nur als GitHub-Secrets (`ANDROID_SCHLUESSEL`
@@ -252,6 +256,12 @@ Der Nutzer startet `einrichten.cmd`, oder du führst die Schritte selbst aus. De
       eigenen Pfad, öffnet `/assistent?starter=1`. Am Ende Übersicht mit „＋“ (Liedsuche `/ablauf/lieder`,
       Medien), `.col` neben die Ablauf-Datei (`col_text`, Überschrift-Zeilen ohne Datei – in SongBeamer
       noch ungeprüft, `KIRCHENRECHNER_TODO.md` 6e), „Ordner öffnen“. SongBeamer öffnet der Pfarrer selbst.
+  - **Eigenständiger Betrieb (Nutzer, 23.12.2026):** `autostart_einrichten.ps1` legt `Regie-Plugin.lnk` in den
+    Autostart (pythonw liedfilter.py ohne `--mit-obs`) und „Regie im Browser“ (`http://127.0.0.1:8765/app`) auf den
+    Desktop. Das Plugin wartet still, solange OBS nicht läuft (`obs_laeuft`), verbindet sich dann, trägt nach dem Ende
+    von OBS die Docks ein und läuft weiter. Das OBS-Skript darf bleiben: zweites Plugin endet sofort (Port belegt), sein
+    „beenden“ trägt `"von": "obs"` und wird im eigenständigen Betrieb ignoriert. „OBS starten“ (`obs_starten`, auch
+    vom Handy) im Hinweis „OBS läuft nicht“. Autostart nur am Kirchenrechner einrichten (über `run_in_terminal`).
   - **Offen:** eingerückte Unterpunkte im Ablauf (`gliederung.py`, `test_gliederung.py`, LLM
     entscheidet Punkt/Unterpunkte, Abendmahl immer alle). Ein Subagent hat angefangen; Dateien
     sind ungeprüft und nicht im Repo, noch nicht in `ablauf.py` eingebunden.

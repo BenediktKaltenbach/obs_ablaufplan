@@ -163,6 +163,22 @@ def main() -> int:
             pruefe(False, "Handy-Server aus")
         except OSError:
             pruefe(True, "Handy-Server aus")
+        print("10) Eigenstaendig (Autostart): endet nicht mit OBS")
+        p.eigenstaendig = True
+        befehl(lokal, {"aktion": "beenden", "von": "obs"})
+        pruefe(not p.ende.is_set(), "Beenden vom OBS-Skript: laeuft weiter")
+        import obs_dock
+        alt_laeuft = obs_dock.obs_laeuft
+        obs_dock.obs_laeuft = lambda: True
+        befehl(lokal, {"aktion": "obs_starten"})
+        pruefe(p.ablauf.obs_start_text and "schon" in p.ablauf.obs_start_text[0], "OBS starten, wenn es schon laeuft: nichts")
+        obs_dock.obs_laeuft = alt_laeuft
+        p.ablauf.obs_zustand(False)
+        st = status(lokal)[1]
+        pruefe(st["obs_laeuft"] is False and "schon" in st["obs_start"], "Dock sieht: OBS zu, Rueckmeldung")
+        p.eigenstaendig = False
+        befehl(lokal, {"aktion": "beenden", "von": "obs"})
+        pruefe(p.ende.is_set(), "mit OBS gestartet: Beenden vom OBS-Skript wirkt")
         p.server.shutdown()
         p.server.server_close()
     print("\nAlles in Ordnung" if not fehler else f"\n{fehler} FEHLER")
