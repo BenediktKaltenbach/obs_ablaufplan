@@ -48,6 +48,7 @@ $l.WorkingDirectory = $hier
 $l.IconLocation = (Join-Path $hier 'regie.ico')
 $l.Description = 'Regie: Ablauf, Ton, SongBeamer, Vorbereitung und Einstellungen'
 $l.Save()
+& (Join-Path $hier '.venv\Scripts\python.exe') (Join-Path $hier 'taskleiste.py') $fenster | Out-Null  # gleiche Kennung wie das Fenster
 Write-Host "Desktop:   $fenster"
 
 Set-Content -Path $desktop -Encoding ASCII -Value "[InternetShortcut]`r`nURL=http://127.0.0.1:8765/app`r`n"

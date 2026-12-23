@@ -135,7 +135,7 @@ def _verbinden(fenster, basis: str) -> None:
         time.sleep(0.7)
 
 
-def _dunkle_titelleiste() -> None:
+def _fenster_einrichten() -> None:
     u = ctypes.windll.user32
     u.FindWindowW.restype = ctypes.c_void_p
     h, an = u.FindWindowW(None, TITEL), ctypes.c_int(1)
@@ -143,6 +143,11 @@ def _dunkle_titelleiste() -> None:
         ctypes.windll.dwmapi.DwmSetWindowAttribute(ctypes.c_void_p(h), 20, ctypes.byref(an), 4)
         farbe = ctypes.c_int(0x30241D)  # 0x00BBGGRR von #1d2430
         ctypes.windll.dwmapi.DwmSetWindowAttribute(ctypes.c_void_p(h), 35, ctypes.byref(farbe), 4)
+        try:
+            import taskleiste
+            taskleiste.fenster(h, _starter("Regie.exe"))
+        except Exception as fehler:  # nur Symbol/Anheften betroffen
+            log.info("Taskleiste: %s", fehler)
 
 
 def _nach_vorne() -> None:
@@ -167,7 +172,7 @@ def main() -> int:
     logging.basicConfig(filename=DATEN / "programm.log", filemode="w", level=logging.INFO, encoding="utf-8",
                         format="%(asctime)s  %(message)s")
     try:
-        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("de.regie.programm")
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("de.regie.programm")  # = taskleiste.KENNUNG
         import webview
         try:
             lage = json.loads(FENSTER.read_text(encoding="utf-8"))
@@ -196,7 +201,7 @@ def main() -> int:
         f.events.maximized += merke(True)
         f.events.restored += merke(False)
         f.events.closing += merken
-        threading.Thread(target=lambda: (f.events.shown.wait(30), _dunkle_titelleiste(), _verbinden(f, basis)), daemon=True).start()
+        threading.Thread(target=lambda: (f.events.shown.wait(30), _fenster_einrichten(), _verbinden(f, basis)), daemon=True).start()
         webview.start(private_mode=False, storage_path=str(DATEN / "webview"), icon=str(HIER / "regie.ico"))
         return 0
     except Exception:
