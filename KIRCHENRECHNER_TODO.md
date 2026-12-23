@@ -346,6 +346,10 @@ App (Vollbild, iOS) braucht es HTTPS → Tailscale mit `*.ts.net`-Zertifikat ein
 - [ ] EQ-Punkte ziehen und mit zwei Fingern die Breite ändern – kommt es am Pult richtig an?
 - [ ] Eigenständig starten: `powershell -ExecutionPolicy Bypass -File C:\Liedfilter\autostart_einrichten.ps1`, abmelden/
       anmelden, OBS schließen → Handy-App läuft weiter, „OBS starten“ im Ablauf startet OBS wieder.
+- [ ] Gain (23.12.2026): Die 16 GAIN-Regler am 01V96 sind analog und schicken nichts über MIDI – abfragen geht nicht.
+      Ersatz über die Pegel: Am Pult unter METER nachsehen, wo gemessen wird (PRE EQ / PRE FADER / POST ON). Steht
+      es auf PRE EQ, zeigt der Pegel direkt, ob der Gain zu hoch ist (Balken oft ganz oben/OVER) oder zu niedrig
+      (beim Sprechen kaum Ausschlag). Dann kann die App davor warnen.
 
 ## 7. Kategorien verfeinern (Wunsch vom 21.12.2026)
 - **Austeilung → Szene „Abendmahl“, immer.** Nicht das ganze Abendmahl (Einsetzungsworte usw.),
