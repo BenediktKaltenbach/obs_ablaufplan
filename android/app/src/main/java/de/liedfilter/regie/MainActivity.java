@@ -137,41 +137,103 @@ public class MainActivity extends Activity {
         web.loadUrl("http://" + prefs.getString("adresse", "") + "/app");
     }
 
-    /** Eigene WLAN-Netze als "192.168.178." (IPv4, privat); WLAN/LAN zuerst, mobile Daten nur, wenn nichts anderes. */
+    /** Netze, die in Kirchen und zu Hause ueblich sind (Fritz!Box, Gastnetz, Telekom ...): zweite Runde der Suche. */
+    private static final String[] UEBLICH = {"192.168.178.", "192.168.179.", "192.168.0.", "192.168.1.", "192.168.2.", "192.168.188."};
+
+    /** Netze "192.168.178.", in denen das Handy per WLAN/LAN steckt (auch groessere als 256 Adressen, hoechstens 4x).
+     *  Mobilfunk und VPN zaehlen nicht: dort wird nie gesucht. */
     private java.util.List<String> eigeneNetze() {
-        java.util.List<String> wlan = new java.util.ArrayList<>(), andere = new java.util.ArrayList<>();
+        java.util.List<String> netze = new java.util.ArrayList<>();
         try {
             for (java.net.NetworkInterface n : java.util.Collections.list(java.net.NetworkInterface.getNetworkInterfaces())) {
-                if (!n.isUp() || n.isLoopback()) continue;
-                for (java.net.InetAddress a : java.util.Collections.list(n.getInetAddresses())) {
+                if (!n.isUp() || n.isLoopback() || n.getName().matches("(v4-)?(rmnet|ccmni|pdp|clat|wwan|tun|ppp|dummy).*")) continue;
+                for (java.net.InterfaceAddress ia : n.getInterfaceAddresses()) {
+                    java.net.InetAddress a = ia.getAddress();
                     if (!(a instanceof java.net.Inet4Address) || !a.isSiteLocalAddress()) continue;
-                    String ip = a.getHostAddress(), netz = ip.substring(0, ip.lastIndexOf('.') + 1);
-                    java.util.List<String> ziel = n.getName().startsWith("wlan") || n.getName().startsWith("eth") ? wlan : andere;
-                    if (!ziel.contains(netz)) ziel.add(netz);
+                    byte[] b = a.getAddress();
+                    int teile = 1 << Math.max(0, Math.min(2, 24 - ia.getNetworkPrefixLength()));
+                    int dritte = b[2] & 0xFF, erste = dritte - dritte % teile;
+                    String vorn = (b[0] & 0xFF) + "." + (b[1] & 0xFF) + ".";
+                    if (!netze.contains(vorn + dritte + ".")) netze.add(vorn + dritte + ".");
+                    for (int i = 0; i < teile; i++)
+                        if (!netze.contains(vorn + (erste + i) + ".")) netze.add(vorn + (erste + i) + ".");
                 }
             }
         } catch (Exception ignored) {
         }
-        return wlan.isEmpty() ? andere : wlan;
+        return netze;
     }
 
-    /** Antwortet unter der Adresse das Regie-Plugin? (/app/apk-version gibt es ohne Anmeldung) */
-    private boolean istPlugin(String adr) {
+    /** Was ist unter der Adresse? {"ok", Rechnername} | {"zeit"} niemand da | {"zu"} Rechner da, Plugin nicht |
+     *  {"anderes"} etwas anderes. (/app/apk-version gibt es ohne Anmeldung) */
+    private String[] nachsehen(String adr, int verbindenMs) {
         java.net.HttpURLConnection c = null;
         try {
             c = (java.net.HttpURLConnection) new java.net.URL("http://" + adr + "/app/apk-version").openConnection();
-            c.setConnectTimeout(800);
-            c.setReadTimeout(1500);
-            if (c.getResponseCode() != 200) return false;
-            byte[] b = new byte[300];
-            int n = c.getInputStream().read(b);
-            String s = n > 0 ? new String(b, 0, n, StandardCharsets.UTF_8) : "";
-            return s.contains("\"version\"") && s.contains("\"datum\"");
+            c.setConnectTimeout(verbindenMs);
+            c.setReadTimeout(2500);
+            c.setInstanceFollowRedirects(false);
+            if (c.getResponseCode() != 200) return new String[]{"anderes", ""};
+            byte[] b = new byte[1000];
+            int n = 0, r;
+            java.io.InputStream ein = c.getInputStream();
+            while (n < b.length && (r = ein.read(b, n, b.length - n)) > 0) n += r;
+            org.json.JSONObject o = new org.json.JSONObject(new String(b, 0, n, StandardCharsets.UTF_8));
+            if (!o.has("version") || !o.has("datum")) return new String[]{"anderes", ""};
+            return new String[]{"ok", o.optString("rechner", "")};
+        } catch (java.net.ConnectException e) {
+            return new String[]{String.valueOf(e.getMessage()).contains("ECONNREFUSED") ? "zu" : "zeit", ""};
+        } catch (java.io.IOException e) {
+            return new String[]{"zeit", ""};
         } catch (Exception e) {
-            return false;
+            return new String[]{"anderes", ""};
         } finally {
             if (c != null) c.disconnect();
         }
+    }
+
+    private static String saubereAdresse(String a) {
+        a = a.trim().replaceFirst("^https?://", "").replaceFirst("/.*$", "");
+        return a.isEmpty() || a.contains(":") ? a : a + ":8766";
+    }
+
+    /** Funktion der Startseite aufrufen - nur wenn sie noch zu sehen ist. */
+    private void anSeite(String js) {
+        runOnUiThread(() -> {
+            String u = web.getUrl();
+            if (u != null && u.startsWith(START)) web.evaluateJavascript(js, null);
+        });
+    }
+
+    private volatile int suchNr = 0;
+
+    /** Alle Adressen der Netze ansehen; Treffer und Fortschritt gehen sofort an die Startseite. */
+    private int durchsuchen(java.util.List<String> netze, int nr, int runde) {
+        java.util.concurrent.atomic.AtomicInteger fertig = new java.util.concurrent.atomic.AtomicInteger();
+        java.util.concurrent.atomic.AtomicInteger treffer = new java.util.concurrent.atomic.AtomicInteger();
+        int gesamt = netze.size() * 254;
+        java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(64);
+        for (String netz : netze)
+            for (int i = 1; i < 255; i++) {
+                final String adr = netz + i + ":8766";
+                pool.execute(() -> {
+                    if (nr != suchNr) return;
+                    String[] e = nachsehen(adr, 900);
+                    if (nr != suchNr) return;
+                    if ("ok".equals(e[0])) {
+                        treffer.incrementAndGet();
+                        anSeite("suchTreffer(" + org.json.JSONObject.quote(adr) + "," + org.json.JSONObject.quote(e[1]) + ")");
+                    }
+                    int n = fertig.incrementAndGet();
+                    if (n % 16 == 0) anSeite("suchFortschritt(" + (100 * n / gesamt) + "," + runde + ")");
+                });
+            }
+        pool.shutdown();
+        try {
+            pool.awaitTermination(60, java.util.concurrent.TimeUnit.SECONDS);
+        } catch (InterruptedException ignored) {
+        }
+        return treffer.get();
     }
 
     /** Fuer die Startseite (Adresse) und die App-Seite (Version fuer den Update-Hinweis). */
@@ -182,37 +244,43 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public String adresse() { return prefs.getString("adresse", ""); }
 
+        /** Adresse merken und die App oeffnen. (Nicht ueber die Startseite: loadUrl mit nur anderem #... laedt sie
+         *  nicht neu - bis 23.12.2026 tat „Verbinden“ deshalb sichtbar nichts und die alte Adresse blieb.) */
         @JavascriptInterface
-        public void setzeAdresse(String a) {
-            a = a.trim().replaceFirst("^https?://", "").replaceFirst("/.*$", "");
-            if (!a.isEmpty() && !a.contains(":")) a = a + ":8766";
+        public void verbinde(String adr) {
+            String a = saubereAdresse(adr);
+            if (a.isEmpty()) return;
+            suchNr++;  // laufende Suche beenden
             prefs.edit().putString("adresse", a).apply();
-            runOnUiThread(MainActivity.this::laden);
+            runOnUiThread(MainActivity.this::appOeffnen);
         }
 
-        /** Regie-Plugin im eigenen WLAN suchen (Port 8766, alle Adressen des Netzes); Ergebnis an suchErgebnis(). */
+        /** Eine Adresse ansehen; Antwort an pruefErgebnis(adresse, was, rechnername). */
+        @JavascriptInterface
+        public void pruefen(String adr) {
+            String a = saubereAdresse(adr);
+            new Thread(() -> {
+                String[] e = nachsehen(a, 3000);
+                anSeite("pruefErgebnis(" + org.json.JSONObject.quote(a) + ",'" + e[0] + "'," + org.json.JSONObject.quote(e[1]) + ")");
+            }).start();
+        }
+
+        /** Regie-Plugin suchen: erst alle Adressen der eigenen Netze, ohne Treffer auch die ueblichen anderen Netze
+         *  und das der letzten Adresse. Meldet suchTreffer/suchFortschritt und am Ende suchEnde(netze). */
         @JavascriptInterface
         public void suchen() {
+            final int nr = ++suchNr;
             new Thread(() -> {
                 java.util.List<String> netze = eigeneNetze();
-                java.util.List<String> gefunden = java.util.Collections.synchronizedList(new java.util.ArrayList<>());
-                java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(48);
-                for (String netz : netze)
-                    for (int i = 1; i < 255; i++) {
-                        final String adr = netz + i + ":8766";
-                        pool.execute(() -> { if (istPlugin(adr)) gefunden.add(adr); });
-                    }
-                pool.shutdown();
-                try {
-                    pool.awaitTermination(25, java.util.concurrent.TimeUnit.SECONDS);
-                } catch (InterruptedException ignored) {
+                if (!netze.isEmpty() && durchsuchen(netze, nr, 1) == 0 && nr == suchNr) {
+                    java.util.List<String> andere = new java.util.ArrayList<>();
+                    String alt = prefs.getString("adresse", "");
+                    if (alt.matches("(10|192\\.168|172\\.(1[6-9]|2\\d|3[01]))\\..*")) andere.add(alt.substring(0, alt.lastIndexOf('.') + 1));
+                    for (String n : UEBLICH) if (!andere.contains(n)) andere.add(n);
+                    andere.removeAll(netze);
+                    durchsuchen(andere, nr, 2);
                 }
-                StringBuilder js = new StringBuilder("window.suchErgebnis && suchErgebnis([");
-                synchronized (gefunden) {
-                    for (int i = 0; i < gefunden.size(); i++) js.append(i > 0 ? "," : "").append('"').append(gefunden.get(i)).append('"');
-                }
-                js.append("], ").append(netze.isEmpty() ? "false" : "true").append(")");
-                runOnUiThread(() -> web.evaluateJavascript(js.toString(), null));
+                if (nr == suchNr) anSeite("suchEnde(" + org.json.JSONObject.quote(android.text.TextUtils.join(", ", netze)) + ")");
             }).start();
         }
 

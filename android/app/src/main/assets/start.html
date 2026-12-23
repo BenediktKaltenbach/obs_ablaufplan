@@ -8,21 +8,25 @@
  button.zweit { background: #3a4556; }
  .leise { color: #9aa3b2; font-size: 15px; }
  .rot { background: #5a1e22; padding: 10px 12px; border-radius: 10px; margin: 14px 0; }
+ .status { background: #1d2430; border-radius: 10px; padding: 12px; margin: 14px 0 0; }
+ .status.rot { background: #5a1e22; } .status.gut { background: #1f4d30; }
+ .status progress { width: 100%; height: 8px; margin-top: 10px; accent-color: #4cc27a; }
+ button:disabled { opacity: .6; }
+ button.treffer { background: #1f4d30; text-align: left; } button.treffer small { display: block; opacity: .75; font-size: 14px; }
  details { margin-top: 22px; } summary { color: #9aa3b2; font-size: 15px; }
 </style></head><body>
 <h1>Regie</h1>
 <p class="leise">Ablauf, Ton und SongBeamer im Gottesdienst.</p>
-<div id="verbinde" class="leise" hidden></div>
-<div id="fehler" class="rot" hidden></div>
-<!-- Suche im WLAN (Nutzer, 23.12.2026): keine Adresse tippen, nur noch den Code -->
-<div id="suche-text" class="leise" hidden></div>
+<!-- Ein Feld sagt immer, was gerade passiert (Nutzer, 23.12.2026: „kein Feedback, ob was passiert“) -->
+<div id="status" class="status" role="status" hidden><span id="status-text"></span><progress id="balken" max="100" value="0" hidden></progress></div>
 <div id="treffer"></div>
 <button id="suchen">Im WLAN suchen</button>
-<p class="leise">Das Handy muss im Kirchen-WLAN sein und im Ablauf die <b>Handy-Bedienung</b> an. Danach fragt die App nur noch nach dem Code.</p>
+<p class="leise">Das Handy muss im selben Netz sein wie der Rechner, und im Ablauf muss die <b>Handy-Bedienung</b> an sein. Danach fragt die App nur noch nach dem Code.</p>
 <details id="hand"><summary>Adresse selbst eingeben</summary>
  <input id="adr" inputmode="url" autocapitalize="off" autocorrect="off" placeholder="192.168.178.35:8766" style="margin-top:10px">
  <p class="leise">Steht im OBS-Dock „Ablauf“ unter Handy-Bedienung (unter dem QR-Code).</p>
  <button id="los" class="zweit">Verbinden</button>
+ <div id="hand-status" class="status" role="status" hidden></div>
 </details>
 <div id="demo-block" hidden>
  <button id="demo" class="zweit">Demo ansehen</button>
@@ -33,74 +37,95 @@ const $ = (id) => document.getElementById(id);
 const a = window.RegieApp ? RegieApp.adresse() : "";
 $("adr").value = a;
 const h = decodeURIComponent(location.hash);
-let versuche = 0, sucht = false, gesucht = false;
+let sucht = false, treffer = [], fertig = false, wieder = null, handAdr = null;
+
+function status(text, art = "", balken = null) {
+  $("status").hidden = false; $("status").className = "status " + art;
+  $("status-text").textContent = text;
+  $("balken").hidden = balken == null; if (balken != null) $("balken").value = balken;
+}
+const wer = (adr, name) => name ? `${name} (${adr.replace(/:8766$/, "")})` : adr.replace(/:8766$/, "");
+function verbinde(adr, name) {
+  if (fertig) return;
+  fertig = true; clearTimeout(wieder);
+  document.querySelectorAll("button").forEach((b) => { b.disabled = true; });
+  status(`Verbinde mit ${wer(adr, name)} …`, "gut");
+  RegieApp.verbinde(adr);
+  setTimeout(() => {  // immer noch hier: die Seite kam nicht
+    fertig = false; document.querySelectorAll("button").forEach((b) => { b.disabled = false; });
+    status(`${wer(adr, name)} antwortet, aber die Seite lädt nicht. Bitte nochmal antippen oder neu suchen.`, "rot");
+  }, 12000);
+}
 
 function suchen() {
-  if (sucht || !window.RegieApp || !RegieApp.suchen) return;
-  sucht = gesucht = true;
-  $("suchen").disabled = true; $("suchen").textContent = "Suche im WLAN …";
-  $("suche-text").hidden = false; $("suche-text").textContent = "Schaue im WLAN nach dem Regie-Plugin (ein paar Sekunden) …";
+  if (sucht || fertig || !window.RegieApp) return;
+  sucht = true; treffer = []; clearTimeout(wieder);
+  $("suchen").disabled = true; $("suchen").textContent = "Suche läuft …";
   $("treffer").innerHTML = "";
+  status("Schaue alle Geräte im WLAN durch …", "", 0);
   RegieApp.suchen();
 }
-// Antwort der App (MainActivity.suchen): Liste "ip:8766"; netz = false, wenn das Handy in keinem WLAN ist
-window.suchErgebnis = (liste, netz) => {
+// Meldungen der App (MainActivity.suchen)
+window.suchFortschritt = (p, runde) => {
+  if (!sucht || fertig || treffer.length) return;
+  status(runde === 1 ? "Schaue alle Geräte im WLAN durch …" : "Im eigenen WLAN nichts gefunden – schaue in anderen üblichen Netzen …", "", p);
+};
+window.suchTreffer = (adr, name) => {
+  if (!sucht || fertig || treffer.some((x) => x.adr === adr)) return;
+  treffer.push({ adr, name });
+  status(treffer.length === 1 ? `Gefunden: ${wer(adr, name)}. Schaue noch, ob es weitere gibt …` : `${treffer.length} Rechner gefunden – antippen:`, "gut");
+  const b = document.createElement("button"); b.className = "treffer";
+  b.textContent = name || adr;
+  const k = document.createElement("small"); k.textContent = adr + (adr === a ? " · zuletzt benutzt" : ""); b.appendChild(k);
+  b.onclick = () => verbinde(adr, name);
+  $("treffer").appendChild(b);
+};
+window.suchEnde = (netze) => {
+  if (!sucht) return;
   sucht = false;
-  $("suchen").disabled = false; $("suchen").textContent = "Nochmal suchen";
-  const t = $("suche-text");
-  if (liste.length === 1) {
-    t.textContent = `Gefunden: ${liste[0]}`;
-    if (liste[0] !== a) RegieApp.setzeAdresse(liste[0]);  // laedt neu und verbindet
-    else if (!versuche) RegieApp.oeffnen();
+  $("suchen").disabled = fertig; $("suchen").textContent = "Nochmal suchen";
+  if (fertig) return;
+  if (treffer.length === 1) { verbinde(treffer[0].adr, treffer[0].name); return; }
+  if (treffer.length > 1) { status(`${treffer.length} Rechner gefunden – welcher?`, "gut"); return; }
+  status(netze ? `Kein Regie-Plugin gefunden. Durchsucht: ${netze.replace(/\.(?=,|$)/g, ".x")} und übliche andere Netze. Läuft es, ist die Handy-Bedienung an, und ist das Handy im selben Netz?`
+               : "Das Handy ist in keinem WLAN. Bitte mit dem Kirchen-WLAN verbinden.", "rot");
+  if (a) wieder = setTimeout(() => RegieApp.pruefen(a), 5000);  // z. B. Rechner startet gerade
+};
+
+// Zuletzt benutzte Adresse: einmal ansehen, sonst gleich suchen (anderes WLAN, anderer Rechner, neue Adresse)
+window.pruefErgebnis = (adr, was, name) => {
+  if (fertig) return;
+  if (adr === handAdr) {  // „Verbinden“ von Hand
+    handAdr = null; $("los").disabled = false; $("los").textContent = "Verbinden";
+    const s = $("hand-status");
+    if (was === "ok") { s.className = "status gut"; s.textContent = "Gefunden – öffne …"; verbinde(adr, name); return; }
+    s.className = "status rot";
+    s.textContent = was === "zu" ? `Der Rechner ${adr} ist da, aber das Regie-Plugin antwortet nicht. Läuft es, und ist die Handy-Bedienung an?`
+      : was === "anderes" ? `Unter ${adr} antwortet etwas anderes, nicht das Regie-Plugin.`
+      : `Unter ${adr} antwortet niemand. Stimmt die Adresse, und ist das Handy im selben Netz?`;
     return;
   }
-  if (liste.length > 1) {
-    t.textContent = "Mehrere Regie-Plugins im WLAN – welches?";
-    for (const x of liste) {
-      const b = document.createElement("button"); b.className = "zweit"; b.textContent = x;
-      b.onclick = () => RegieApp.setzeAdresse(x);
-      $("treffer").appendChild(b);
-    }
-    return;
-  }
-  t.textContent = netz ? "Im WLAN kein Regie-Plugin gefunden. Ist die Handy-Bedienung im Ablauf an und das Handy im Kirchen-WLAN?"
-                       : "Das Handy ist in keinem WLAN. Bitte mit dem Kirchen-WLAN verbinden.";
+  if (sucht) return;
+  if (was === "ok") { verbinde(adr, name); return; }
+  if (treffer.length) return;
+  if (!pruefErgebnis.gesucht) { pruefErgebnis.gesucht = true; suchen(); return; }
+  wieder = setTimeout(() => RegieApp.pruefen(a), 5000);  // leise weiter versuchen, der Text der Suche bleibt stehen
 };
 $("suchen").onclick = suchen;
-
-// Mit Adresse: selbst pruefen, ob das Plugin antwortet (nach OBS-Neustart dauert das ~30 s), dann oeffnen.
-// Antwortet es zweimal nicht, im WLAN suchen (neue Adresse, anderes WLAN).
-function fehlerZeigen() {
-  const f = $("fehler");
-  f.hidden = false;
-  f.textContent = `Keine Verbindung zu ${a || "dem Regie-Plugin"} – ich versuche es weiter … Läuft das Regie-Plugin mit der Handy-Bedienung, und ist das Handy im Kirchen-WLAN?`;
-}
-async function verbinden() {
-  if (!a || !window.RegieApp || h === "#aendern") return;
-  const v = $("verbinde");
-  v.hidden = false;
-  v.textContent = `Verbinde mit ${a} …` + (versuche ? ` (Versuch ${versuche + 1})` : "");
-  const ab = new AbortController(), t = setTimeout(() => ab.abort(), 4000);
-  try {
-    await fetch(`http://${a}/app/apk-version?t=${Date.now()}`, { mode: "no-cors", cache: "no-store", signal: ab.signal });
-    clearTimeout(t);
-    RegieApp.oeffnen();
-  } catch (_) {
-    clearTimeout(t);
-    versuche++;
-    fehlerZeigen();
-    if (versuche >= 2 && !gesucht) suchen();
-    setTimeout(verbinden, 3000);
-  }
-}
-if (h.startsWith("#fehler=")) { fehlerZeigen(); versuche = 1; setTimeout(verbinden, 3000); }
-else verbinden();
-if (!a && h !== "#aendern") suchen();  // erster Start: gleich suchen
-if (h === "#aendern") $("hand").open = true;
+if (h === "#aendern") { $("hand").open = true; status("Neuen Rechner suchen oder die Adresse unten eingeben."); }
+else if (a && window.RegieApp) { status(`Verbinde mit ${wer(a)} (zuletzt benutzt) …`); RegieApp.pruefen(a); }
+else suchen();  // erster Start: gleich suchen
 
 $("los").onclick = () => {
-  const v = $("adr").value.trim();
-  if (v && window.RegieApp) RegieApp.setzeAdresse(v);
+  const s = $("hand-status");
+  let v = $("adr").value.trim().replace(/^https?:\/\//, "").replace(/\/.*$/, "");
+  s.hidden = false;
+  if (!v) { s.className = "status rot"; s.textContent = "Bitte zuerst die Adresse eingeben."; return; }
+  if (!v.includes(":")) v += ":8766";
+  handAdr = v;
+  $("los").disabled = true; $("los").textContent = "Prüfe …";
+  s.className = "status"; s.textContent = `Schaue nach, ob unter ${v} das Regie-Plugin antwortet …`;
+  if (window.RegieApp) RegieApp.pruefen(v);
 };
 // Demo: ohne Verbindung den letzten Stand zeigen (z. B. zum Herzeigen); schaltet nichts
 const demoStand = window.RegieApp && RegieApp.demoDa ? RegieApp.demoDa() : "";

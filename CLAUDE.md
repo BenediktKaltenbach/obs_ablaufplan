@@ -249,9 +249,12 @@ Der Nutzer startet `einrichten.cmd`, oder du führst die Schritte selbst aus. De
       Ergebnis nicht gesehen: Bildschirm war gesperrt, Autosave.col blieb unverändert).
       SongBeamer schreibt Autosave.col erst später: `SbTeil._dazu` hängt hinzugefügte Lieder selbst hinten an (mit
       Folien, „· neu“), bis sie in der Datei stehen (höchstens 6 h).
-      Android-Startseite (23.12.2026): „Im WLAN suchen“ (`RegieApp.suchen`, Java: eigenes /24 auf Port 8766, Kennung
-      `/app/apk-version` ohne Anmeldung) → `suchErgebnis`; beim ersten Start und wenn die gemerkte Adresse 2× nicht
-      antwortet. Adresse von Hand nur noch aufklappbar. Danach fragt die App nur nach dem Code.
+      Android-Startseite (23.12.2026): Suche (`RegieApp.suchen`, Java) geht durch alle Adressen der eigenen WLAN-Netze
+      (nie Mobilfunk/VPN), ohne Treffer auch durch übliche andere Netze und das der letzten Adresse. Treffer kommen einzeln mit
+      Rechnername (`suchTreffer`, `rechner` in `/app/apk-version`), dazu `suchFortschritt`/`suchEnde`; genau einer → verbinden,
+      mehrere → Auswahl. Gemerkte Adresse antwortet nicht → sofort suchen. „Verbinden“ prüft erst (`pruefen` →
+      `pruefErgebnis`: ok/zeit/zu/anderes) und sagt, woran es liegt. Falle: `loadUrl` mit nur anderem `#…` lädt die
+      Startseite nicht neu – deshalb `verbinde()` direkt zur App.
       „SongBeamer starten“ (23.12.2026, wie „OBS starten“, auch vom Handy): `SongBeamer.laeuft()` = SongBeamers
       Befehls-Mailslot existiert („verbunden“ heißt nur: unser Mailslot steht); `sb_starten` →
       `songbeamer_starten.jetzt_starten()` (Netzwerk-Knopf vorher an, ohne Warten).
@@ -301,7 +304,7 @@ Der Nutzer startet `einrichten.cmd`, oder du führst die Schritte selbst aus. De
       App standardmäßig vorne (`VORNE`). Fenster ab 1000 px: mehr Kanäle nebeneinander (`tonBreiteBreit`, Auto = alle, die
       passen). EQ-Seite: 🔊 legt den großen Dreher auf den Fader, nochmal = zurück zum EQ.
       Autostart am Kirchenrechner eingerichtet (23.12.2026); `--mit-obs` gilt nicht, wenn er da ist (`autostart_eingerichtet`).
-      Android-App `android/` (WebView-Hülle ohne AndroidX, `RegieApp`-Brücke: version/adresse/setzeAdresse/
+      Android-App `android/` (WebView-Hülle ohne AndroidX, `RegieApp`-Brücke: version/adresse/verbinde/pruefen/suchen/
       adresseAendern), gebaut von GitHub Actions nach `apk/Regie.apk` + `apk/version.json` (Commit vom Bot →
       vor dem nächsten Push `git pull`). Schlüssel nur als GitHub-Secrets (`ANDROID_SCHLUESSEL`
       base64, `ANDROID_PASSWORT`), Sicherung am Laptop `Dokumente/SongBeamer/Regie-Android-Schluessel` – nie ins

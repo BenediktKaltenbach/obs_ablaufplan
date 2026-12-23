@@ -19,6 +19,7 @@ Handy-Bedienung sind gesperrt.
 from __future__ import annotations
 
 import json
+import platform
 import logging
 import socket
 import threading
@@ -157,7 +158,8 @@ def starte_panel(port: int, warten_s: float = 10, fern=None) -> Panel | None:
                 self._antwort(200, APK.read_bytes(), "application/vnd.android.package-archive",
                               kopf={"Content-Disposition": 'attachment; filename="Regie.apk"'})
             elif pfad == "/app/apk-version":
-                self._antwort(200, json.dumps(apk_version()).encode())
+                # "rechner": damit die Suche der App Namen statt nur Adressen zeigt (Kirchenrechner, Laptop)
+                self._antwort(200, json.dumps({**apk_version(), "rechner": platform.node()}).encode())
             else:
                 datei, art = APP_DATEIEN[pfad]
                 self._antwort(200, datei.read_bytes(), art)
