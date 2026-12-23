@@ -266,6 +266,9 @@ def _lauf(e, mit_obs: bool) -> None:
         symbol.stoppen()
     # Bedienfeld als OBS-Dock eintragen - geht nur, solange OBS nicht laeuft
     if panel is not None:
+        if panel.server6 is not None:
+            panel.server6.shutdown()
+            panel.server6.server_close()
         panel.server.shutdown()
         panel.server.server_close()  # Port frei fuer einen neu gestarteten Liedfilter
         if panel.fern is not None:

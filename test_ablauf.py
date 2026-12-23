@@ -532,6 +532,43 @@ def main() -> None:
         pruefe(a.cue_plan()[0] == "ende" and a.aktuell == e_i, "H von Hand in SongBeamer: naechster Weiter macht Schwarz")
         a.sb_meldung("Presenter_Black", "")
         pruefe(a.aktuell == e_i + 1, "B von Hand nach H: naechster Punkt")
+        # H, dann am Handy wieder eine Folie: Weiter blaettert (beendet nicht den Punkt). Das Testlied hat nur
+        # eine Folie: hier so tun, als waeren es drei
+        anzahl = 3
+        a._folien_anzahl, a._naechste_folie = (lambda *_: 3), (lambda *_: None)
+        a.befehl({"aktion": "ablauf_jetzt", "index": e_i, "nr": a.nr})
+        sb.z = dict(sb.z, datei=Path(sb.geladen).name, seite=1, schwarz=False)
+        a.sb_meldung("Presenter_SetPage", "1")
+        a.sb_meldung("Presenter_BGOnly", "")
+        a.sb_meldung("Presenter_SetPage", "1")
+        pruefe(a.cue_plan()[0] == "folie" and a.aktuell == e_i, f"H, dann wieder eine Folie: Weiter blaettert ({a.cue_plan()})")
+        # Lied vorher ganz durchgeklickt (Probe), danach wieder Folie 1: nicht „zu Ende“
+        titel = P[e_i]["titel"][0]
+        a.lied_erkannt(titel, anzahl, anzahl)
+        a.lied_erkannt(titel, 1, anzahl)
+        pruefe(a._lied_fertig is None and a.cue_plan()[0] == "folie", "nochmal von vorne: Weiter blaettert")
+        # steht vom Proben noch auf der letzten Folie, Punkt frisch angewaehlt: von vorne
+        sb.z = dict(sb.z, seite=anzahl)
+        a.lied_erkannt(titel, anzahl, anzahl)
+        a.befehl({"aktion": "ablauf_jetzt", "index": e_i, "nr": a.nr})
+        sb.gesendet.clear()
+        pruefe(a.cue_plan()[0] == "lied_vorne" and a.cue_taste_text() == "Lied von\nvorne ▶", f"letzte Folie vom Proben: von vorne ({a.cue_plan()})")
+        a.befehl({"aktion": "ablauf_cue", "nr": a.nr})
+        sb.z = dict(sb.z, seite=1)
+        pruefe(sb.gesendet == ["Presenter_SetPage"] and a.cue_plan()[0] == "folie" and a.aktuell == e_i, "zeigt Folie 1, dann normal weiter")
+        del a._folien_anzahl, a._naechste_folie
+        # Instrumental: nie ein Lied
+        q = P[e_i]; text, kat, sbz = q["text"], q["kategorie"], q.get("sb")
+        q["text"] = text + " (Instrumental, 1 Strophe)"
+        pruefe(a._lied_datei(q) is None and not a._ist_lied_des_punkts(q, Path(sb.geladen).name) and not a._ist_liedpunkt(q)
+               and not a.schnappschuss()["punkte"][e_i]["lied"] and all(x["index"] != e_i for x in a.plan_lieder()),
+               "Instrumental: kein Lied verknuepft")
+        a._pruefen_jetzt()
+        pruefe(not P[e_i].get("sb") and not P[e_i].get("warnungen"), "Instrumental: auch keine Warnung, dass es fehlt")
+        q["lied"] = str(sb.geladen)
+        pruefe(not a._ohne_lied(q), "von Hand gewaehlte Datei bleibt")
+        q.pop("lied"); q["text"], q["kategorie"], q["sb"] = text, kat, sbz
+        a._pruefen_jetzt()
         ps_i = idx["Psalm 24 (EG 712)"]
         sb.gesendet.clear()
         a.befehl({"aktion": "ablauf_jetzt", "index": ps_i, "nr": a.nr})

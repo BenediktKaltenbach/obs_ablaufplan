@@ -652,14 +652,29 @@ class Ablauf:
             with self.lock:
                 self._index_laeuft = False
 
+    def _ohne_lied(self, p: dict) -> bool:
+        """Instrumentalstueck („Oh, du fröhliche (Instrumental)“ oder Kategorie Instrumental): kein Liedtext, also nie
+        ein Lied verknuepfen, oeffnen oder vermissen (Nutzer, 23.12.2026) - ausser es wurde hier von Hand gewaehlt."""
+        if p.get("lied"):
+            return False
+        if re.search(r"\binstrumental\b", p.get("text", ""), re.I):
+            return True
+        return any(k["key"] == p.get("kategorie") and k["label"].strip().lower().startswith("instrumental") for k in self.kategorien)
+
+    def _titel_von(self, p: dict) -> list[str]:
+        return [] if self._ohne_lied(p) else p["titel"]
+
+    def _sb_von(self, p: dict) -> dict | None:
+        return None if self._ohne_lied(p) else p.get("sb")
+
     def _ist_liedpunkt(self, p: dict) -> bool:
-        return bool(p["titel"]) and not p.get("anfang") and (
+        return bool(self._titel_von(p)) and not p.get("anfang") and (
             p["kategorie"] in ("lied", "") or bool(PSALM_ODER_NUMMER_RE.search(p["text"])))
 
     def _kandidaten(self, p: dict) -> list[dict]:
         """Moegliche Lieddateien fuer einen Liedpunkt, beste zuerst (liederindex.kandidaten)."""
         import liederindex
-        dateien = sorted({d for t in p["titel"] for d in self._titel_dateien.get(t, [])})
+        dateien = sorted({d for t in self._titel_von(p) for d in self._titel_dateien.get(t, [])})
         if not dateien:
             return []
         index = self._index_holen()
@@ -1672,7 +1687,7 @@ class Ablauf:
     def _lied_datei(self, p: dict) -> str | None:
         """Die .sng-Datei, die SongBeamer fuer diesen Punkt oeffnen soll (oder None). Steht das
         Lied im SongBeamer-Ablaufplan, genau diese Datei (nicht der beste Treffer)."""
-        sb = p.get("sb")
+        sb = self._sb_von(p)
         if sb and sb.get("datei") and Path(sb["datei"]).is_file():
             return sb["datei"]
         gewaehlt = self._gewaehlt(p)  # im Fragen-Kasten / am Starter gewaehlt: kein Raten
@@ -1682,7 +1697,7 @@ class Ablauf:
             # Es gibt einen SongBeamer-Ablaufplan, aber das Lied steht nicht darin: das hat meist
             # einen Grund (bewusst weggelassen, anderes Stueck) - dann nichts Geratenes oeffnen.
             return None
-        if not p["titel"]:
+        if not self._titel_von(p):
             return None
         if p["kategorie"] not in ("lied", "") and not PSALM_ODER_NUMMER_RE.search(p["text"]):
             # z. B. "Glaubensbekenntnis": gibt es auch als Lied, ist hier aber Liturgie.
@@ -1709,11 +1724,11 @@ class Ablauf:
         """Zeigt/oeffnet SongBeamer (Dateiname) das Lied dieses Punkts?"""
         if not dateiname:
             return False
-        sb = p.get("sb")
+        sb = self._sb_von(p)
         if sb and sb.get("datei") and Path(sb["datei"]).name.lower() == dateiname.lower():
             return True
         titel = self._datei_titel.get(dateiname.lower(), "")
-        return bool(titel) and titel in p["titel"]
+        return bool(titel) and titel in self._titel_von(p)
 
     def _strophen(self, p: dict) -> dict | None:
         """Strophenfolge eines Liedpunkts (siehe strophen.py): None ohne .sng.
@@ -1721,7 +1736,7 @@ class Ablauf:
         (nur solche, die es in SongBeamers Folge gibt); soll_teil = Index in namen je Folie."""
         import sbplan
         import strophen as st
-        sb = p.get("sb") or {}
+        sb = self._sb_von(p) or {}
         pfad = sb.get("datei") or self._lied_datei(p)
         if not pfad or Path(pfad).suffix.lower() != ".sng":
             return None
@@ -1825,7 +1840,7 @@ class Ablauf:
         import sbplan
         with self.lock:
             nr = self.nr
-            punkte = [(p["text"], p["kategorie"], bool(p["titel"]), bool(p.get("anfang"))) for p in self.punkte]
+            punkte = [(p["text"], p["kategorie"], bool(p["titel"]), bool(p.get("anfang")) or self._ohne_lied(p)) for p in self.punkte]
             gewaehlt = [bool(self._gewaehlt(p)) for p in self.punkte]
         col, items = sbplan.aktueller_plan([self.ordner])
         lieder = [e for e in items if e.get("typ") == "lied"]
@@ -1917,11 +1932,11 @@ class Ablauf:
         je Punkt mit Lied: index, text, titel (normalisierte Titel), datei (.sng, die geoeffnet
         wuerde, oder ""), erledigt, aktuell."""
         with self.lock:
-            return [{"index": i, "text": p["text"], "titel": list(p["titel"]),
+            return [{"index": i, "text": p["text"], "titel": list(self._titel_von(p)),
                      "datei": self._lied_datei(p) or "", "erledigt": bool(p["erledigt"]),
                      "aktuell": i == self.aktuell, "warnungen": self._offene_warnungen(p),
-                     "aus_songbeamer_plan": bool(p.get("sb"))}
-                    for i, p in enumerate(self.punkte) if p["titel"] or p.get("sb")]
+                     "aus_songbeamer_plan": bool(self._sb_von(p))}
+                    for i, p in enumerate(self.punkte) if self._titel_von(p) or self._sb_von(p)]
 
     def _naechstes_vorbereiten(self, ab: int) -> None:
         """Punkt ohne eigenes Lied/Bild (z. B. Lesung) ist dran und SongBeamer zeigt nichts
@@ -2099,15 +2114,17 @@ class Ablauf:
             # letzte Folie gesehen? Dann schaltet die naechste Leerfolie/Schwarz weiter
             if self._lied_fertig and self._lied_fertig != titel_norm:
                 self._lied_fertig = None
-            if folie is not None and folien and folie >= folien:
-                self._lied_fertig = titel_norm
-            if self.aktuell is not None and self.punkte and titel_norm in self.punkte[self.aktuell]["titel"]:
+            if folie is not None and folien:
+                # wieder eine fruehere Folie (Lied laeuft nochmal): nicht mehr „zu Ende“ - sonst nahm der erste
+                # Weiter-Druck den Text weg und der zweite sprang zum naechsten Punkt (23.12.2026)
+                self._lied_fertig = titel_norm if folie >= folien else None
+            if self.aktuell is not None and self.punkte and titel_norm in self._titel_von(self.punkte[self.aktuell]):
                 self._begonnen_bei = self.aktuell  # Text des Lieds ist zu sehen: Lied hat begonnen
             if not self.automatik or not self.punkte or not self.begonnen():
                 return
             for j in range(self.aktuell or 0, len(self.punkte)):
                 p = self.punkte[j]
-                if titel_norm in p["titel"]:
+                if titel_norm in self._titel_von(p):
                     if j == self.aktuell:
                         return
                     if p["erledigt"]:
@@ -2150,6 +2167,11 @@ class Ablauf:
             # Vor dem ersten Liedtext pruefen: Hat SongBeamer wirklich das Lied dieses Punkts offen
             # (und nicht schwarz)? Sonst wurde dort inzwischen etwas anderes geladen - dann das
             # richtige Lied neu laden und gleich zeigen, statt den Punkt zu ueberspringen.
+            # ... oder das Lied steht noch vom Proben auf der letzten Folie: von vorne
+            am_ende = (lied_des_punkts and z["typ"] == "lied" and self._begonnen_bei != self.aktuell
+                       and 1 < (self._folien_anzahl(p, z["datei"]) or 0) <= (z.get("seite") or 0))
+            if z["verbunden"] and am_ende and not z["schwarz"]:
+                return "lied_vorne", f"{Path(z['datei']).stem} von vorne zeigen"
             if z["verbunden"] and self._begonnen_bei != self.aktuell \
                     and (not lied_des_punkts or z["schwarz"] or z["typ"] != "lied"):
                 soll = self._lied_datei(p)
@@ -2166,7 +2188,7 @@ class Ablauf:
                 seite = self._sb_seite(z)
                 anzahl = self._folien_anzahl(p, z["datei"])
                 if (anzahl and seite and seite >= anzahl) or (
-                        self._lied_fertig and (self._lied_fertig == titel or self._lied_fertig in p["titel"])):
+                        self._lied_fertig and (self._lied_fertig == titel or self._lied_fertig in self._titel_von(p))):
                     return "abblenden", "Lied zu Ende: Text weg (nur Hintergrund)"
                 if nf is not None:
                     teil = nf["teil"] + (f" ({nf['k']}/{nf['n']})" if nf["n"] > 1 else "")
@@ -2209,6 +2231,8 @@ class Ablauf:
             return "Text\nweg (H)"
         if art == "lied_neu":
             return "Lied neu\nladen ▶"
+        if art == "lied_vorne":
+            return "Lied von\nvorne ▶"
         if art in ("medium_zeigen", "medium_naechstes"):
             woerter = {"bild": "Bild", "praesentation": "PPT", "video": "Video"}
             p = self.punkte[self.aktuell]
@@ -2287,6 +2311,12 @@ class Ablauf:
             sb.senden("LoadItem", soll)
             self._gezaehlt = (Path(soll).name.lower(), 1)
             sb.senden("Presenter_NextPage")  # SongBeamer arbeitet die Befehle der Reihe nach ab
+        elif art == "lied_vorne":
+            self._lied_fertig = None
+            self._begonnen_bei = self.aktuell
+            self._soll_pos = self._soll_fuer = None
+            self._gezaehlt = (sb.zustand()["datei"].lower(), 1)
+            sb.senden("Presenter_SetPage", "1")
         elif art == "folie":
             z = sb.zustand()
             seite = self._sb_seite(z) or 0
@@ -2318,9 +2348,18 @@ class Ablauf:
         with self.lock:
             if aktion == "Presenter_SetPage" and param.isdigit():
                 self._seite_gemeldet(int(param))
+            if aktion in ("Presenter_SetPage", "LoadItem") and self._abgeblendet:
+                self._abgeblendet = None  # nach H wieder eine Folie/ein anderes Lied: Weiter blaettert, statt zu beenden
+                self._geaendert(speichern=False)
             if not self.songbeamer_koppeln() or self.aktuell is None or not self.punkte:
                 return
             p = self.punkte[self.aktuell]
+            if aktion == "Presenter_SetPage" and param.isdigit() and self.songbeamer is not None:
+                name = self.songbeamer.zustand()["datei"]
+                if self._ist_lied_des_punkts(p, name):
+                    self._begonnen_bei = self.aktuell  # am Handy/in SongBeamer geblaettert: Lied hat begonnen
+                    if int(param) < (self._folien_anzahl(p, name) or 0):
+                        self._lied_fertig = None
             datei = self.songbeamer.zustand()["datei"].lower() if self.songbeamer is not None else ""
             if aktion == "Presenter_BGOnly" and self._ist_lied_des_punkts(p, datei):
                 self._abgeblendet = datei
@@ -2370,7 +2409,7 @@ class Ablauf:
 
     def _folge_anzeige(self, p: dict, i: int) -> dict | None:
         """Fuer das Dock: Strophenfolge eines Liedpunkts (unter Sperre)."""
-        if not (p["titel"] or p.get("sb")):
+        if not (self._titel_von(p) or self._sb_von(p)):
             return None
         s = self._strophen(p)
         if s is None:
@@ -2424,7 +2463,7 @@ class Ablauf:
                 return  # nur Hintergrund (H): Text ist weg, der Punkt endet erst mit Schwarz (B)
             fertig, self._lied_fertig = self._lied_fertig, None
             if (not fertig or not self.automatik or self.aktuell is None or not self.begonnen()
-                    or fertig not in self.punkte[self.aktuell]["titel"]):
+                    or fertig not in self._titel_von(self.punkte[self.aktuell])):
                 return
             log.info("ABLAUF: Lied zu Ende (letzte Folie, dann Schwarz)")
             self.weiter()
@@ -3462,12 +3501,12 @@ class Ablauf:
                        "mikros_eigen": p.get("mikros") is not None,
                        "anfang": bool(p.get("anfang")), "erledigt": p["erledigt"], "eigen": bool(p.get("eigen")),
                        "notiz": p.get("notiz") or [], "kategorie_ki": bool(p.get("kategorie_ki")) and not p.get("kategorie_hand"),
-                       "lied": bool(p["titel"]) or bool(p.get("sb")),
+                       "lied": bool(self._titel_von(p)) or bool(self._sb_von(p)),
                        "warnungen": self._offene_warnungen(p),
                        "warnungen_quittiert": len(p.get("warnungen") or []) - len(self._offene_warnungen(p)),
                        "sb": ({"name": _anzeige(Path(p["sb"]["datei"]).stem), "caption": p["sb"]["caption"],
                                "strophen": ", ".join(p["sb"]["vers_order"] or []), "stop": p["sb"]["vers_stop"]}
-                              if p.get("sb") else None),
+                              if self._sb_von(p) else None),
                        "medien": [{"name": Path(m["datei"]).name, "typ": typ_von(m["datei"]),
                                    "vorschlag": bool(m.get("vorschlag")), "pfad": m["datei"]}
                                   for m in p.get("medien", [])],

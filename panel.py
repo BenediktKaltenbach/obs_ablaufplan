@@ -60,6 +60,10 @@ class _Server(ThreadingHTTPServer):
         super().server_bind()
 
 
+class _Server6(_Server):
+    address_family = socket.AF_INET6
+
+
 class Panel:
     def __init__(self):
         self.sitzung: Sitzung | None = None   # None = Liedfilter laedt noch
@@ -71,6 +75,7 @@ class Panel:
         self.abhoeren = None                  # Stream-Ton am Handy (abhoeren.Abhoeren)
         self.ende = threading.Event()         # Befehl "beenden" (z. B. vom OBS-Skript)
         self.server: ThreadingHTTPServer | None = None
+        self.server6: ThreadingHTTPServer | None = None  # dieselben Seiten auf ::1
         self.einstellungen_gesehen = 0.0       # letzte Abfrage des sichtbaren Docks „Ablauf-Einstellungen“
         self.fern = None                       # Handy-Bedienung (fernbedienung.Fernbedienung)
         self.eigenstaendig = False             # nicht von OBS gestartet (Autostart): endet nicht mit OBS
@@ -317,6 +322,8 @@ def starte_panel(port: int, warten_s: float = 10, fern=None) -> Panel | None:
             if self._handy() and (aktion in ("beenden", "ablauf_col_ordner") or aktion.startswith("fern_")):
                 self._antwort(403)  # nur am Rechner selbst
                 return
+            if aktion.startswith(("ablauf_cue", "ablauf_weiter", "ablauf_zurueck", "ablauf_jetzt", "sb_")):
+                log.info("BEDIENUNG (%s): %s", "Handy" if self._handy() else "PC", aktion)  # wer hat was gedrueckt?
             if aktion == "beenden" and befehl.get("von") == "obs" and panel.eigenstaendig:
                 log.info("OBS endet - das Regie-Plugin laeuft weiter (eigenstaendig gestartet)")
             elif aktion == "beenden":
@@ -425,6 +432,14 @@ def starte_panel(port: int, warten_s: float = 10, fern=None) -> Panel | None:
                 return None
             time.sleep(1)
     panel.server.daemon_threads = True
+    # „localhost“ heisst zuerst ::1: Lauscht dort niemand, wartet mancher Browser (OBS-Dock, CEF 103) bei jeder
+    # Verbindung bis zu 2 s, bevor er 127.0.0.1 nimmt - Knoepfe wirkten dann verzoegert (23.12.2026)
+    try:
+        panel.server6 = _Server6(("::1", port), Handler)
+        panel.server6.daemon_threads = True
+        threading.Thread(target=panel.server6.serve_forever, name="panel6", daemon=True).start()
+    except OSError as fehler:
+        log.debug("Bedienfeld auf ::1 nicht moeglich: %s", fehler)
     threading.Thread(target=panel.server.serve_forever, name="panel", daemon=True).start()
     log.info("Bedienfeld: http://localhost:%d", port)
     if fern is not None:

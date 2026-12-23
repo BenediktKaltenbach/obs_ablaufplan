@@ -303,6 +303,11 @@ Der Nutzer startet `einrichten.cmd`, oder du führst die Schritte selbst aus. De
       festes Stereopaar: `Mischer._nr` bedient so ein Paar (ungerade + nächster) über den ersten Kanal. Beide stehen in der
       App standardmäßig vorne (`VORNE`). Fenster ab 1000 px: mehr Kanäle nebeneinander (`tonBreiteBreit`, Auto = alle, die
       passen). EQ-Seite: 🔊 legt den großen Dreher auf den Fader, nochmal = zurück zum EQ.
+      Instrumentalstücke (Text „instrumental“ oder Kategorie Instrumental) bekommen nie ein Lied (`_ohne_lied`, `_titel_von`,
+      `_sb_von`; Nutzer, 23.12.2026), außer von Hand gewählt. Weiter-Knopf: „zu Ende“ (`_lied_fertig`) und H
+      (`_abgeblendet`) gelten nicht mehr, sobald wieder eine frühere bzw. irgendeine Folie kommt; steht das Lied vom Proben auf
+      der letzten Folie, beginnt es von vorne (`lied_vorne`). Bedienfeld lauscht auch auf ::1 (OBS-Dock nutzt „localhost“).
+      Protokoll: „BEDIENUNG (PC|Handy): …“.
       Pegel der OBS-Regler: `ObsTon.pegel` über `InputVolumeMeters` (eigene Verbindung, nur solange `/ton/pegel` abgefragt
       wird), nach Lautstärke und stumm, Skala −60…0 dB wie der Regler.
       Autostart am Kirchenrechner eingerichtet (23.12.2026); `--mit-obs` gilt nicht, wenn er da ist (`autostart_eingerichtet`).
