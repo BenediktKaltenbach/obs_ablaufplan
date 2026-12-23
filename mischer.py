@@ -28,6 +28,7 @@ das Kanal-Byte der Parameter-Change-Meldung ersetzt wird. AM PULT PRUEFEN.
 from __future__ import annotations
 
 import json
+import os
 import logging
 import re
 import threading
@@ -139,6 +140,11 @@ class Mischer:
         self.app_stand: dict[str, str] = {}  # zuletzt benutzte Ansicht der App (fuer neue Geraete/Adressen)
         self.ansichten: dict[str, dict] = {}   # Name -> {"reihe": [...], "aus": [...], "breite": "auto"}
         self.eq_vorlagen: dict[str, dict] = {}  # Name -> {"eq_on": 1, "low_g": ..., ...}
+        # EQ-Vorlagen gelten ueberall (Nutzer, 23.12.2026): alle Kanaele, alle Geraete und - ueber den gemeinsamen
+        # Ordner (OneDrive <Ablauf-Ordner>\Regie-Plugin\eq_vorlagen.json) - alle Rechner. Ohne ihn: nur mischer.json.
+        self.gemeinsam = None  # Funktion -> Path | None (Ablauf.gemeinsam), von liedfilter.py gesetzt
+        self._eq_mtime: float | None = None
+        self._eq_geprueft = 0.0
         self.datei = Path(datei) if datei else Path(__file__).with_name("mischer.json")
         self.lock = threading.RLock()
         self.werte: dict[int, dict[str, int]] = {}      # Pult-Kanal -> Parameter -> Wert
@@ -728,14 +734,73 @@ class Mischer:
                 self.version += 1
 
     # --- EQ-Vorlagen (z. B. "Sprache"): EQ eines Kanals merken, auf einen Kanal anwenden ---------
+    def _eq_datei(self) -> Path | None:
+        try:
+            o = self.gemeinsam() if self.gemeinsam else None
+        except Exception:
+            o = None
+        return Path(o) / "eq_vorlagen.json" if o else None
+
+    def eq_abgleichen(self, sofort: bool = False) -> None:
+        """Gemeinsame Datei lesen, wenn ein anderer Rechner sie geaendert hat (hoechstens alle 5 s).
+        Gibt es sie noch nicht, kommen die hier gemerkten Vorlagen hinein."""
+        jetzt = time.monotonic()
+        if not sofort and jetzt - self._eq_geprueft < 5:
+            return
+        self._eq_geprueft = jetzt
+        d = self._eq_datei()
+        if d is None:
+            return
+        try:
+            mtime = d.stat().st_mtime
+        except OSError:
+            if self.eq_vorlagen:
+                self._eq_schreiben()
+            return
+        if mtime == self._eq_mtime:
+            return
+        try:
+            roh = json.loads(d.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as fehler:
+            log.warning("Mischer: %s nicht lesbar: %s", d, fehler)
+            return
+        neu = {str(k): {p: int(w) for p, w in v.items() if p in EQ_PARAMS}
+               for k, v in roh.get("vorlagen", {}).items() if isinstance(v, dict)}
+        with self.lock:
+            self._eq_mtime = mtime
+            if neu != self.eq_vorlagen:
+                self.eq_vorlagen = neu
+                self.version += 1
+        self._speichern()  # lokale Kopie, falls der gemeinsame Ordner mal fehlt
+
+    def _eq_schreiben(self) -> None:
+        d = self._eq_datei()
+        if d is None:
+            return
+        try:
+            tmp = d.with_suffix(".tmp")
+            tmp.write_text(json.dumps({"version": 1, "vorlagen": self.eq_vorlagen}, ensure_ascii=False, indent=1),
+                           encoding="utf-8")
+            os.replace(tmp, d)
+            self._eq_mtime = d.stat().st_mtime
+        except OSError as fehler:
+            log.warning("Mischer: %s nicht gespeichert: %s", d, fehler)
+
+    def _eq_aendern(self, aenderung) -> None:
+        """Erst den Stand der anderen Rechner holen, dann aendern, dann beide Dateien schreiben."""
+        self.eq_abgleichen(sofort=True)
+        with self.lock:
+            aenderung(self.eq_vorlagen)
+            self.version += 1
+        self._eq_schreiben()
+        self._speichern()
+
     def eq_merken(self, name: str, kanal: int) -> int:
         with self.lock:
             w = {p: v for p, v in self.werte.get(kanal, {}).items() if p in EQ_PARAMS}
-            if len(w) < len(EQ_PARAMS):
-                return 0  # unvollstaendig: lieber nichts merken als eine halbe Vorlage
-            self.eq_vorlagen[name] = w
-            self.version += 1
-        self._speichern()
+        if len(w) < len(EQ_PARAMS):
+            return 0  # unvollstaendig: lieber nichts merken als eine halbe Vorlage
+        self._eq_aendern(lambda v: v.__setitem__(name, w))
         return len(w)
 
     def eq_anwenden(self, name: str, kanal: int) -> int:
@@ -787,10 +852,8 @@ class Mischer:
                 self._melden(f"EQ „{name}“ auf Kanal {kanal}: {n} Werte geändert" if n else f"EQ stand schon auf „{name}“")
             return
         if a == "ton_eq_loeschen":
-            with self.lock:
-                self.eq_vorlagen.pop(str(b.get("name", "")), None)
-                self.version += 1
-            self._speichern()
+            name = str(b.get("name", ""))
+            self._eq_aendern(lambda v: v.pop(name, None))
             return
         if a == "ton_obs_quelle":  # OBS-Audioquelle als Kanal zeigen / weglassen
             name = str(b.get("name", ""))[:200]
@@ -919,6 +982,7 @@ class Mischer:
 
     def schnappschuss(self) -> dict:
         self._anmelden()
+        self.eq_abgleichen()
         if getattr(self.mikros, "verbunden", False):
             self.bei_bedarf_abfragen()
         m = self.mikros

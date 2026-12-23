@@ -135,7 +135,8 @@ body.breit #kopf .teilen { display: block; }
 .ueber .titel { display: flex; align-items: center; gap: 8px; padding: 8px; background: var(--flaeche); border-bottom: 1px solid var(--linie); }
 .ueber .titel b { flex: 1; }
 .ueber .inhalt { flex: 1; overflow: auto; padding: 8px; }
-#detail { right: 84px; }
+/* Detailseite erst unter dem Hinweis (Pult/OBS fehlt): sonst schaute sein Ende rechts neben ihr heraus (23.12.2026) */
+#detail { right: 84px; top: var(--hinweis-h, 0px); }
 #teil1.detail-offen #ton-leiste { visibility: hidden; }  /* Feinregler bleibt sichtbar */
 #eq-kurve { width: 100%; height: 190px; background: #151a22; border-radius: 10px; display: block; touch-action: none; }
 .eq-hilfe { font-size: 11px; color: var(--leise); text-align: center; margin: 4px 0 2px; }
@@ -163,13 +164,13 @@ body.breit #kopf .teilen { display: block; }
 .menue-zeile button { padding: 6px 10px; }
 .menue-zeile input { width: 22px; height: 22px; }
 /* Menue: aufklappbare Abschnitte */
-#ton-menue details.abschnitt { background: var(--flaeche); border: 1px solid var(--linie); border-radius: 12px; margin-bottom: 8px; }
-#ton-menue details.abschnitt > summary { list-style: none; padding: 13px 12px; font-weight: 700; cursor: pointer; display: flex; gap: 8px; align-items: center; }
-#ton-menue details.abschnitt > summary::-webkit-details-marker { display: none; }
-#ton-menue details.abschnitt > summary::after { content: "›"; color: var(--leise); font-size: 20px; line-height: 1; transition: transform .15s; }
-#ton-menue details.abschnitt[open] > summary::after { transform: rotate(90deg); }
-#ton-menue details.abschnitt > summary .sum-info { flex: 1; text-align: right; font-weight: 400; font-size: 12px; color: var(--leise); }
-#ton-menue details.abschnitt > .rumpf { padding: 0 12px 12px; }
+:is(#ton-menue, #detail) details.abschnitt { background: var(--flaeche); border: 1px solid var(--linie); border-radius: 12px; margin-bottom: 8px; }
+:is(#ton-menue, #detail) details.abschnitt > summary { list-style: none; padding: 13px 12px; font-weight: 700; cursor: pointer; display: flex; gap: 8px; align-items: center; }
+:is(#ton-menue, #detail) details.abschnitt > summary::-webkit-details-marker { display: none; }
+:is(#ton-menue, #detail) details.abschnitt > summary::after { content: "›"; color: var(--leise); font-size: 20px; line-height: 1; transition: transform .15s; }
+:is(#ton-menue, #detail) details.abschnitt[open] > summary::after { transform: rotate(90deg); }
+:is(#ton-menue, #detail) details.abschnitt > summary .sum-info { flex: 1; text-align: right; font-weight: 400; font-size: 12px; color: var(--leise); }
+:is(#ton-menue, #detail) details.abschnitt > .rumpf { padding: 0 12px 12px; }
 #ton-menue .unter-titel { margin: 14px 0 4px; font-size: 13px; color: var(--leise); font-weight: 600; }
 /* Kanal-Liste: ziehen am Griff, Seiten als Kaesten */
 #menue-liste { margin-top: 8px; }
@@ -303,12 +304,14 @@ input[type=text], input[type=number] { font: inherit; background: #151a22; color
         <div class="eq-hilfe">Punkt ziehen: ↔ Frequenz · ↕ Verstärkung · zwei Finger auseinander/zusammen: Breite (Q)</div>
         <div class="eq-gitter" id="eq-gitter"></div>
         <div class="zeile eq-knoepfe"><button id="eq-on">EQ an</button><button data-param="att">ATT</button><button data-param="pan">Pan</button></div>
-        <div class="gruppe">
-          <h4>EQ-Vorlagen</h4>
-          <div class="klein">Den EQ dieses Kanals merken (z. B. „Sprache“) oder eine Vorlage auf diesen Kanal legen.</div>
+        <details class="abschnitt" id="eq-vorlagen-block" style="margin-top:12px">
+          <summary>EQ-Vorlagen <span class="sum-info" id="eq-vorlagen-info"></span></summary>
+          <div class="rumpf">
+          <div class="klein">Für alle Kanäle und Rechner.</div>
           <div id="eq-vorlagen"></div>
-          <div class="zeile"><input type="text" id="eq-name" placeholder="Name, z. B. Sprache"><button id="eq-merken" style="flex:none">EQ merken</button></div>
-        </div>
+          <div class="zeile"><input type="text" id="eq-name" placeholder="Name" maxlength="20" style="flex:none; width:7.5em"><button id="eq-merken">EQ merken</button></div>
+          </div>
+        </details>
         <div class="gruppe">
           <h4>Wohin geht der Kanal?</h4>
           <div class="zeile wahl"><button id="raum-an">Raum + Stream</button><button id="raum-aus">nur Stream</button></div>
@@ -757,6 +760,7 @@ let ab = +(localStorage.getItem("tonAb") || 0);                          // erst
 let tonUhr = null;
 let grob = localStorage.getItem("tonGrob") === "1";
 let detailWieder = localStorage.getItem("tonDetail") === "1";            // Detailseite war offen
+new ResizeObserver(() => $("teil1").style.setProperty("--hinweis-h", $("ton-hinweis").offsetHeight + "px")).observe($("ton-hinweis"));
 const detailOffen = (an) => { $("detail").classList.toggle("offen", an); $("teil1").classList.toggle("detail-offen", an); };
 function tonMerken() {
   localStorage.setItem("tonAuswahl", JSON.stringify(auswahl)); localStorage.setItem("tonAb", ab);
@@ -1120,6 +1124,8 @@ function eqVorlagenZeichnen(k) {
   };
   if (l.dataset.stand === stand) return;
   l.dataset.stand = stand; l.innerHTML = "";
+  const n = Object.keys(v).length;
+  $("eq-vorlagen-info").textContent = n ? `${n} gemerkt` : "noch keine";
   for (const name of Object.keys(v).sort()) {
     const z = document.createElement("div"); z.className = "menue-zeile";
     const t = document.createElement("span"); t.textContent = name;
@@ -1134,6 +1140,9 @@ function eqVorlagenZeichnen(k) {
   }
 }
 
+// aufgeklappt oder nicht: je Gerät gemerkt (standardmäßig zu, damit die Seite nicht voll wird)
+$("eq-vorlagen-block").open = localStorage.getItem("eqVorlagenAuf") === "1";
+$("eq-vorlagen-block").addEventListener("toggle", () => localStorage.setItem("eqVorlagenAuf", $("eq-vorlagen-block").open ? "1" : "0"));
 // Detailseite
 $("detail-zu").onclick = () => { detailOffen(false); tonMerken(); };
 function detailZeichnen() {

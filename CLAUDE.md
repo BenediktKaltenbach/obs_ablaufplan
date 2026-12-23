@@ -230,6 +230,10 @@ Der Nutzer startet `einrichten.cmd`, oder du führst die Schritte selbst aus. De
       Change, am Pult ungetestet), Gruppen = `Mikros.gruppen`, Ansicht der App automatisch (`app_stand`).
       Szenen nie am Pult speichern: nur Ansichten (Layout, `ton_ansicht_*`) und EQ-Vorlagen
       (`ton_eq_merken/_anwenden/_loeschen`, nur vollständig bekannter EQ), beides in mischer.json.
+      EQ-Vorlagen global (Nutzer, 23.12.2026): alle Kanäle, Geräte und Rechner über den gemeinsamen Ordner
+      (`<Ablauf-Ordner>\Regie-Plugin\eq_vorlagen.json`, `Mischer.gemeinsam = Ablauf.gemeinsam`, alle 5 s abgeglichen,
+      vor jeder Änderung neu gelesen; mischer.json bleibt Kopie). Auf der EQ-Seite aufklappbar, standardmäßig zu.
+      EQ-Seite beginnt unter dem roten Hinweis (`--hinweis-h`), sonst schaute dessen Ende rechts heraus.
       Ton-App aufgeräumt (Nutzer, 23.12.2026): Fader-Kappe direkt ziehbar (Antippen daneben wählt nur, springt nie;
       0 dB rastet ein), Feinregler 84 px, Standard ≥ 3 nebeneinander, Blättern seitenweise. Menü in aufklappbaren
       Abschnitten (`tonMenueAuf`); Reihenfolge per Ziehen am Griff ⠿, Seiten als farbige Kästen. OBS-Kanäle: 🎧 Abhören

@@ -663,6 +663,23 @@ mp.befehl({"aktion": "ton_eq_merken", "name": "Sprache", "kanal": 17})
 pruefe(mp.eq_vorlagen.get("Sprache") == eq, "EQ-Vorlage gemerkt (ohne Fader)")
 mp.werte[18] = {"fader": 500, **eq, "low_g": -30}
 pruefe(mp.eq_anwenden("Sprache", 18) == 1 and mp.werte[18]["fader"] == 500, "auf anderen Kanal: nur der abweichende EQ-Wert, Fader bleibt")
+# global ueber den gemeinsamen Ordner (OneDrive): zwei Rechner sehen dieselben Vorlagen
+_gem = tmp / "OneDrive" / "Regie-Plugin"; _gem.mkdir(parents=True)
+mp.gemeinsam = lambda: _gem
+mp.eq_abgleichen(sofort=True)
+pruefe(json.loads((_gem / "eq_vorlagen.json").read_text(encoding="utf-8"))["vorlagen"] == {"Sprache": eq},
+       "bisherige Vorlagen wandern in den gemeinsamen Ordner")
+rechner2 = mischer.Mischer(mk, tmp / "rechner2.json"); rechner2.gemeinsam = lambda: _gem
+pruefe(rechner2.schnappschuss()["eq_vorlagen"] == {"Sprache": eq}, "anderer Rechner sieht die Vorlage")
+rechner2.werte[3] = {**eq, "low_g": -60}
+rechner2.befehl({"aktion": "ton_eq_merken", "name": "Gesang", "kanal": 3})
+time.sleep(0.05)
+mp.eq_abgleichen(sofort=True)
+pruefe(set(mp.eq_vorlagen) == {"Sprache", "Gesang"}, f"Vorlage vom anderen Rechner kommt an ({sorted(mp.eq_vorlagen)})")
+mp.befehl({"aktion": "ton_eq_loeschen", "name": "Sprache"})
+rechner2.eq_abgleichen(sofort=True)
+pruefe(set(rechner2.eq_vorlagen) == {"Gesang"}, "Löschen gilt auch auf dem anderen Rechner")
+pruefe(set(mischer.Mischer(mk, tmp / "m5.json").eq_vorlagen) == {"Gesang"}, "lokale Kopie für ohne OneDrive")
 
 print("7. Abhoeren")
 import abhoeren
