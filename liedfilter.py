@@ -200,6 +200,7 @@ def _lauf(e, mit_obs: bool) -> None:
                             dock_eintragen()  # geht nur, solange OBS nicht laeuft
                         except OSError as fehler:
                             log.warning("Dock nicht eingetragen: %s", fehler)
+                ablauf.pruefung_anstossen(sofort=False)  # Aenderungen am SongBeamer-Plan auch ohne OBS sehen
                 ende.wait(5)
                 continue
             if not mit_obs:
