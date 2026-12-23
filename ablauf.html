@@ -728,6 +728,15 @@ function katFarben(s) {
   if (el.textContent !== css) el.textContent = css;
 }
 
+// Was nicht verbunden ist, einheitlich unter den Schaltern (Nutzer, 23.12.2026): OBS, SongBeamer, Pult
+function verbindungZeile(s) {
+  const weg = [];
+  if (!s.verbunden) weg.push("OBS");
+  if (s.songbeamer && !s.songbeamer.verbunden) weg.push("SongBeamer");
+  if (s.mikros && !s.mikros.verbunden) weg.push("Pult");
+  return weg.length ? `<div class="zeile verbindung">${weg.map(w => `<span class="marke rot">${w} nicht verbunden</span>`).join(" ")}</div>` : "";
+}
+
 function zeichnen(s) {
   katFarben(s);
   if (s.laedt) { $("inhalt").innerHTML = `<div class="leer">Regie-Plugin startet …</div>`; return; }
@@ -744,7 +753,7 @@ function zeichnen(s) {
       <button id="b-automatik" class="schalter" role="switch" aria-checked="${s.automatik}"
         title="An: Ablauf und SongBeamer arbeiten zusammen – kommt ein Liedpunkt dran, öffnet SongBeamer das Lied; Weiter blättert die Folien; ein erkanntes Lied und das Liedende schalten den Ablauf. Aus: SongBeamer bedienst du selbst, der Ablauf geht nur weiter, wenn du klickst.">
         <span class="bahn"><span class="knopf"></span></span>SongBeamer
-        <span class="zustandtext">${s.automatik ? "an" : "aus"}</span></button>
+        <span class="zustandtext">${s.automatik ? "automatisch" : "von Hand"}</span></button>
       <button id="b-kameras" class="schalter" role="switch" aria-checked="${s.kameras_auto}"
         title="Automatisch: Kommt ein Punkt dran, geht seine Kamera live und die des nächsten Punkts in die Vorschau. Von Hand: Kameras schaltest du selbst.">
         <span class="bahn"><span class="knopf"></span></span>Kameras
@@ -752,14 +761,15 @@ function zeichnen(s) {
       ${s.mikros ? `<button id="b-mikros" class="schalter" role="switch" aria-checked="${s.mikros.automatisch}"
         title="Automatisch: Kommt ein Punkt dran, schaltet das Regie-Plugin am Pult die Mikros seiner Kategorie (aus mit Verzögerung). Von Hand: nur Warnungen, wenn ein Mikro anders steht – außer beim Video: die Mikros von „Film“ schaltet es immer.">
         <span class="bahn"><span class="knopf"></span></span>Mikros
-        <span class="zustandtext">${s.mikros.automatisch ? "automatisch" : "von Hand"}</span>${s.mikros.verbunden ? "" : " <span class='marke rot'>Pult?</span>"}</button>` : ""}
+        <span class="zustandtext">${s.mikros.automatisch ? "automatisch" : "von Hand"}</span></button>` : ""}
       ${!HANDY && (s.aktuell !== null || s.punkte.some(p => p.erledigt))
         ? `<button id="b-anfang" class="klein" data-key="anfang"
              title="Alles wieder offen, kein Punkt dran – z. B. nach dem Ausprobieren. Schaltet keine Kamera.">⟲ Auf Anfang</button>` : ""}
       ${(s.fragen || []).length && !s.fragen_offen ? `<button class="klein nur-pc" data-aktion="fragen_auf" title="Offene Fragen zum Ablauf (Lied-Dateien, Strophen, Headset …)">❓ ${s.fragen.length}</button>` : ""}
       ${P_LEN(s) ? `<button id="b-speichern" class="klein nur-pc" title="Bearbeitete Liste (gelöschte Punkte, Kameras, Bilder) für diese Ablauf-Datei merken. Geschieht bei jeder Änderung auch von selbst; gilt beim nächsten Laden derselben Datei wieder.">💾 Liste speichern</button>` : ""}
-      <span class="leise">${s.verbunden ? "Live: <b>" + esc(s.live || "–") + "</b>" : "<span class='marke rot'>OBS nicht verbunden</span>"}</span>
+      ${s.verbunden ? `<span class="leise">Live: <b>${esc(s.live || "–")}</b></span>` : ""}
     </div>
+    ${verbindungZeile(s)}
     ${s.songbeamer && s.songbeamer.verbunden ? `<div class="zeile leise">SongBeamer: ${s.songbeamer.hintergrund ? "nur Hintergrund (H)" : s.songbeamer.schwarz ? "Schwarz"
         : s.songbeamer.datei ? esc(s.songbeamer.datei) + (s.songbeamer.seite ? " · Folie " + s.songbeamer.seite : "") : "–"}
         ${s.songbeamer.meldet ? "" : HANDY ? `<span class="marke gelb">meldet nichts – SongBeamer neu starten</span>`

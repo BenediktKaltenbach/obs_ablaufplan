@@ -218,6 +218,18 @@ input[type=text], input[type=number] { font: inherit; background: #151a22; color
 .plan-zeile.aktuell { background: #3a2b12; }
 .plan-zeile.fehlt { opacity: .4; }
 .plan-zeile .typ { font-size: 11px; color: var(--leise); width: 46px; flex: none; }
+/* Lied hinzufuegen (Nutzer, 23.12.2026): klein unten im Plan, Suche mit 2x2-Karten wie im Assistenten */
+#sb-plus { display: block; margin: 6px auto 10px; padding: 6px 14px; font-size: 13px; color: var(--leise); background: none; border: 1px dashed var(--linie); }
+#sb-suche { display: none; flex-direction: column; min-height: 0; flex: 1; padding: 0 8px 8px; }
+#sb-plan.suchen #sb-suche { display: flex; } #sb-plan.suchen #sb-plan-liste { display: none; }
+#sb-suche input { width: 100%; font-size: 16px; padding: 9px 10px; margin-bottom: 6px; box-sizing: border-box; }
+#sb-treffer { overflow: auto; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; align-content: start; }
+#sb-treffer .karte { text-align: left; padding: 8px; border-radius: 8px; border: 1px solid var(--linie); min-width: 0; }
+#sb-treffer .karte b { display: block; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#sb-treffer .karte .ord { font-size: 11px; color: var(--leise); }
+#sb-treffer .karte .vs { font-size: 11px; color: var(--leise); white-space: pre-line; margin-top: 4px; max-height: 5.2em; overflow: hidden; font-weight: 400; }
+#sb-treffer .karte.drin { opacity: .45; }
+#sb-treffer .mehr { grid-column: 1 / -1; font-size: 12px; color: var(--leise); text-align: center; padding: 6px; }
 </style>
 </head>
 <body>
@@ -372,6 +384,8 @@ input[type=text], input[type=number] { font: inherit; background: #151a22; color
       <div class="griff-leiste"></div>
       <div class="titel" style="display:flex;padding:8px"><b style="flex:1">SongBeamer-Plan</b><button id="sb-plan-zu">Zu</button></div>
       <div class="liste" id="sb-plan-liste"></div>
+      <div id="sb-suche"><input id="sb-suche-text" type="search" placeholder="Lied suchen (Titel, Nummer, Liederbuch)" autocomplete="off">
+        <div id="sb-treffer"></div></div>
     </div>
   </section>
 </div>
@@ -785,7 +799,7 @@ function streifen(k0) {
   d.appendChild(f);
   const w = document.createElement("div"); w.className = "wert"; d.appendChild(w);
   const on = document.createElement("button"); on.onclick = () => onDruecken(k); d.appendChild(on);
-  const eq = document.createElement("button"); eq.className = "eq-knopf"; eq.textContent = istObs(k) ? "🎧 Abhören" : istGruppe(k) ? "Kanäle ›" : "EQ · Details ›";
+  const eq = document.createElement("button"); eq.className = "eq-knopf"; eq.textContent = istObs(k) ? "🎧 Abhören" : istGruppe(k) ? "Kanäle ›" : "EQ ›";
   eq.onclick = () => {
     if (istObs(k)) { if (hoer) abhoerenStopp(); else abhoerenStart(); tonZeichnenSanft(); return; }
     if (istGruppe(k)) { $("ton-menue").classList.add("offen"); $("gruppen-block").open = true; menueZeichnen(); $("gruppen-block").scrollIntoView(); return; }
@@ -1642,7 +1656,45 @@ sbSpalten();
 $("sb-h").onclick = () => befehl({ aktion: "sb_h" });
 $("sb-b").onclick = () => befehl({ aktion: "sb_b" });
 $("sb-plan-knopf").onclick = () => { $("sb-plan").classList.toggle("offen"); if (sb) planZeichnen(); };
-$("sb-plan-zu").onclick = () => $("sb-plan").classList.remove("offen");
+$("sb-plan-zu").onclick = () => {
+  const b = $("sb-plan");
+  if (b.classList.contains("suchen")) { b.classList.remove("suchen"); $("sb-plan-zu").textContent = "Zu"; return; }
+  b.classList.remove("offen");
+};
+// Lied hinten an den SongBeamer-Plan haengen: SongBeamer-Befehl AddItemIfNotExists; die Plan-Datei fassen wir nicht an
+let sucheNr = 0, sucheUhr = null;
+function sucheAuf() {
+  $("sb-plan").classList.add("suchen"); $("sb-plan-zu").textContent = "‹ Plan";
+  $("sb-suche-text").value = ""; $("sb-treffer").innerHTML = '<div class="mehr">Mindestens zwei Buchstaben eingeben.</div>';
+  setTimeout(() => $("sb-suche-text").focus(), 50);
+}
+$("sb-suche-text").addEventListener("input", () => { clearTimeout(sucheUhr); sucheUhr = setTimeout(sucheLaden, 250); });
+async function sucheLaden() {
+  const q = $("sb-suche-text").value.trim(), nr = ++sucheNr, ziel = $("sb-treffer");
+  if (q.length < 2) { ziel.innerHTML = '<div class="mehr">Mindestens zwei Buchstaben eingeben.</div>'; return; }
+  let d = null;
+  try { d = await holeJson("/ablauf/lieder?q=" + encodeURIComponent(q)); } catch (_) {}
+  if (nr !== sucheNr) return;
+  if (!d || !d.eintraege) { ziel.innerHTML = '<div class="mehr">Suche geht gerade nicht.</div>'; return; }
+  ziel.innerHTML = d.eintraege.length ? "" : '<div class="mehr">Nichts gefunden.</div>';
+  const drin = new Set((sb?.plan || []).map((e) => e.titel.toLowerCase()));
+  for (const e of d.eintraege) {
+    const schon = drin.has(e.name.toLowerCase());
+    const k = document.createElement("button"); k.className = "karte" + (schon ? " drin" : "");
+    const b = document.createElement("b"); b.textContent = e.name;
+    const o = document.createElement("div"); o.className = "ord"; o.textContent = e.ordner + (schon ? " · schon im Plan" : "");
+    const v = document.createElement("div"); v.className = "vs"; v.textContent = (e.vorschau || [])[0] || "";
+    k.append(b, o, v);
+    k.onclick = async () => {
+      if (!await frage(`„${e.name}“ (${e.ordner}) hinten an den SongBeamer-Plan anhängen?`, [{ text: "Hinzufügen", wert: true }])) return;
+      befehl({ aktion: "sb_hinzufuegen", pfad: e.pfad });
+      toast(`„${e.name}“ geht an SongBeamer`);
+      $("sb-plan").classList.remove("suchen"); $("sb-plan-zu").textContent = "Zu";
+    };
+    ziel.appendChild(k);
+  }
+  if (d.gesamt > d.eintraege.length) ziel.insertAdjacentHTML("beforeend", `<div class="mehr">… und ${d.gesamt - d.eintraege.length} weitere – genauer suchen</div>`);
+}
 // Plan-Blatt nach unten wegwischen, wenn die Liste ganz oben steht (Nutzer, 22.12.2026). Das Blatt folgt dem Finger.
 (() => {
   const blatt = $("sb-plan"), liste = $("sb-plan-liste");
@@ -1686,6 +1738,8 @@ function planZeichnen() {
     };
     l.appendChild(z);
   }
+  const plus = document.createElement("button"); plus.id = "sb-plus"; plus.textContent = "＋ Lied hinzufügen";
+  plus.onclick = sucheAuf; l.appendChild(plus);
 }
 
 // ======================= Startbildschirm =======================

@@ -350,6 +350,8 @@ App (Vollbild, iOS) braucht es HTTPS → Tailscale mit `*.ts.net`-Zertifikat ein
       Ersatz über die Pegel: Am Pult unter METER nachsehen, wo gemessen wird (PRE EQ / PRE FADER / POST ON). Steht
       es auf PRE EQ, zeigt der Pegel direkt, ob der Gain zu hoch ist (Balken oft ganz oben/OVER) oder zu niedrig
       (beim Sprechen kaum Ausschlag). Dann kann die App davor warnen.
+- [ ] Lied hinzufügen (23.12.2026): In der App unter SongBeamer → ☰ Plan → „＋ Lied hinzufügen“ ein Lied wählen.
+      Taucht es in SongBeamer hinten im Ablaufplan auf? Und nach ein paar Sekunden auch in der App-Liste?
 
 ## 7. Kategorien verfeinern (Wunsch vom 21.12.2026)
 - **Austeilung → Szene „Abendmahl“, immer.** Nicht das ganze Abendmahl (Einsetzungsworte usw.),

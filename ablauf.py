@@ -496,6 +496,17 @@ class Ablauf:
                 return "{" + name + "}/" + r
         return pfad
 
+    def lied_datei(self, pfad: str) -> Path | None:
+        """Pfad aus der Liedsuche (portabel oder voll) als Datei dieses Rechners - nur Lieder, die in der
+        geladenen Bibliothek stehen (Handy-App: Lied in den SongBeamer-Plan nehmen)."""
+        if self._abgleich is None or not pfad:
+            return None
+        ziel = str(Path(self._lokal(str(pfad)))).casefold()
+        for lied in self._abgleich.bib.lieder:
+            if str(lied.datei).casefold() == ziel:
+                return lied.datei if lied.datei.is_file() else None
+        return None
+
     def _lokal(self, pfad: str) -> str:
         m = re.match(r"\{(\w+)\}/(.*)", pfad or "")
         if m:

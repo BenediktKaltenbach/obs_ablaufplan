@@ -307,6 +307,9 @@ def starte_panel(port: int, warten_s: float = 10, fern=None) -> Panel | None:
                 if panel.mischer is not None:
                     panel.mischer.befehl(befehl)
             elif aktion.startswith("sb_"):
+                if aktion == "sb_hinzufuegen":  # nur Lieder aus der Liedsuche: Pfad zurueck auf diesen Rechner
+                    datei = panel.ablauf.lied_datei(str(befehl.get("pfad", ""))) if panel.ablauf else None
+                    befehl = {"aktion": aktion, "datei": str(datei) if datei else ""}
                 if panel.sbteil is not None:
                     panel.sbteil.befehl(befehl)
             elif str(befehl.get("aktion", "")).startswith(("ablauf_", "mikro_")):  # Ablauf-Dock (mit Mikros)

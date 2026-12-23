@@ -242,6 +242,13 @@ Der Nutzer startet `einrichten.cmd`, oder du führst die Schritte selbst aus. De
       schickt ~10 s lang, alle 8 s neu angefragt, nur solange die App abholt; Kanal n = Byte 9+2n, 0–32 (`mischpult`:
       fester Schlüssel „pegel“). Balken neben der Fader-Schiene mit Spitze. AM PULT PRÜFEN (Byte-Lage, Skala).
       EQ-Seite (23.12.2026): Kurve 190 px, ein farbiger Punkt je Band zum Ziehen (↔ F, ↕ G in 0,5 dB), zwei Finger = Q.
+      Lied hinzufügen (Nutzer, 23.12.2026): im SongBeamer-Plan der App klein „＋ Lied hinzufügen“ → Suche
+      (`/ablauf/lieder`, 2×2-Karten mit Textanfang) → Rückfrage → `sb_hinzufuegen` → `Ablauf.lied_datei` (nur Lieder
+      der geladenen Bibliothek) → SongBeamer-Befehl `AddItemIfNotExists`. Die Plan-Datei fassen wir nie an. Umsortieren
+      gibt es nicht: SongBeamer hat keinen Fernbefehl dafür. AM ECHTEN SONGBEAMER PRÜFEN (am Laptop zugestellt,
+      Ergebnis nicht gesehen: Bildschirm war gesperrt, Autosave.col blieb unverändert).
+      Ablauf-Kopf (23.12.2026): alle drei Schalter „automatisch/von Hand“; was fehlt, steht einheitlich darunter
+      („OBS/SongBeamer/Pult nicht verbunden“, `verbindungZeile`). Ton: Knopf „EQ ›“ statt „EQ · Details ›“.
       Android-App `android/` (WebView-Hülle ohne AndroidX, `RegieApp`-Brücke: version/adresse/setzeAdresse/
       adresseAendern), gebaut von GitHub Actions nach `apk/Regie.apk` + `apk/version.json` (Commit vom Bot →
       vor dem nächsten Push `git pull`). Schlüssel nur als GitHub-Secrets (`ANDROID_SCHLUESSEL`

@@ -172,6 +172,13 @@ class SbTeil:
             if e is None or not e["existiert"] or not e["datei"]:
                 return False
             return sb.senden("LoadItem", e["datei"])
+        if a == "sb_hinzufuegen":  # Lied hinten an den SongBeamer-Plan (SongBeamer-Befehl, Plan-Datei bleibt unberuehrt)
+            datei = str(b.get("datei") or "")
+            if not datei:
+                return False
+            if any(x["datei"] and PureWindowsPath(x["datei"]) == PureWindowsPath(datei) for x in self._plan()):
+                return True  # steht schon drin
+            return sb.senden("AddItemIfNotExists", datei)
         einfach = {"sb_h": "Presenter_BGOnly", "sb_b": "Presenter_Black",
                    "sb_weiter": "Presenter_NextPage", "sb_zurueck": "Presenter_PrevPage"}
         if a in einfach:
