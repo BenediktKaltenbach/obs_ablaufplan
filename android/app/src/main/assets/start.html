@@ -17,6 +17,10 @@
 <p class="leise">Steht im OBS-Dock „Ablauf“ unter <b>Handy-Bedienung</b> (unter dem QR-Code).
  Das Handy muss im Kirchen-WLAN sein.</p>
 <button id="los">Verbinden</button>
+<div id="demo-block" hidden>
+ <button id="demo" style="background:#3a4556">Demo ansehen</button>
+ <p class="leise" id="demo-text"></p>
+</div>
 <script>
 const a = window.RegieApp ? RegieApp.adresse() : "";
 document.getElementById("adr").value = a;
@@ -51,6 +55,13 @@ document.getElementById("los").onclick = () => {
   const v = document.getElementById("adr").value.trim();
   if (v && window.RegieApp) RegieApp.setzeAdresse(v);
 };
+// Demo: ohne Verbindung den letzten Stand zeigen (z. B. zum Herzeigen); schaltet nichts
+const demoStand = window.RegieApp && RegieApp.demoDa ? RegieApp.demoDa() : "";
+if (demoStand) {
+  document.getElementById("demo-block").hidden = false;
+  document.getElementById("demo-text").textContent = `Ohne Verbindung: zeigt die App mit dem Stand vom ${demoStand}. Es wird nichts geschaltet.`;
+  document.getElementById("demo").onclick = () => RegieApp.demoStarten();
+}
 document.getElementById("adr").onkeydown = (e) => { if (e.key === "Enter") document.getElementById("los").click(); };
 </script>
 </body></html>

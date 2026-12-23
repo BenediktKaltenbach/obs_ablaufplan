@@ -43,8 +43,6 @@ body.geteilt .teil.weg { display: none; }
 body.geteilt #kopf button:not(.an) { opacity: .55; }
 #kopf .teilen { flex: none; display: none; }
 body.breit #kopf .teilen { display: block; }
-#teil2 { container-type: inline-size; }
-@container (max-width: 460px) { #teil2 #sb-folien { grid-template-columns: minmax(0, 1fr); } }
 #ablauf-rahmen { flex: 1; border: 0; width: 100%; background: var(--grund); }
 .hinweis { padding: 8px 12px; background: #3a2b12; color: #f3d9a7; font-size: 13px; }
 .hinweis.rot { background: #3d1717; color: #f2b8b6; }
@@ -87,6 +85,7 @@ body.breit #kopf .teilen { display: block; }
 .fader .kappe::after { content: ""; position: absolute; left: 10%; right: 10%; top: 12px; height: 2px; background: #333; }
 .fader .skala { position: absolute; right: 3px; font-size: 9px; color: #5d6878; transform: translateY(50%); }
 .fader.unbekannt .kappe { opacity: .25; }
+.fader.zieht .kappe { background: linear-gradient(#fff, #c3ccd8); box-shadow: 0 0 0 2px var(--blau), 0 2px 6px #000a; }
 .fader.gewaehlt { outline: 2px solid var(--blau); }
 .wert { text-align: center; font-variant-numeric: tabular-nums; font-size: 13px; color: var(--leise); }
 .on { min-height: 46px; font-weight: 800; letter-spacing: .5px; }
@@ -96,7 +95,7 @@ body.breit #kopf .teilen { display: block; }
 .eq-knopf { font-size: 13px; padding: 6px; }
 
 /* Feinregler rechts */
-#jog { width: 96px; flex: none; display: flex; flex-direction: column; gap: 6px; padding: 6px 6px 6px 0; }
+#jog { width: 84px; flex: none; display: flex; flex-direction: column; gap: 6px; padding: 6px 6px 6px 0; }
 #jog-ziel { font-size: 12px; text-align: center; color: var(--leise); min-height: 30px; }
 #jog-wert { text-align: center; font-weight: 700; font-variant-numeric: tabular-nums; }
 #jog-feld { flex: 1; border-radius: 14px; background: repeating-linear-gradient(#232b38 0 6px, #1a2029 6px 12px);
@@ -115,7 +114,7 @@ body.breit #kopf .teilen { display: block; }
 .ueber .titel { display: flex; align-items: center; gap: 8px; padding: 8px; background: var(--flaeche); border-bottom: 1px solid var(--linie); }
 .ueber .titel b { flex: 1; }
 .ueber .inhalt { flex: 1; overflow: auto; padding: 8px; }
-#detail { right: 96px; }
+#detail { right: 84px; }
 #teil1.detail-offen #ton-leiste { visibility: hidden; }  /* Feinregler bleibt sichtbar */
 #eq-kurve { width: 100%; height: 110px; background: #151a22; border-radius: 10px; display: block; }
 .eq-gitter { display: grid; grid-template-columns: 42px repeat(4, 1fr); gap: 4px; margin-top: 8px; align-items: center; }
@@ -135,6 +134,32 @@ body.breit #kopf .teilen { display: block; }
 .streifen.gruppen-streifen { background: #1b2533; }
 .menue-zeile button { padding: 6px 10px; }
 .menue-zeile input { width: 22px; height: 22px; }
+/* Menue: aufklappbare Abschnitte */
+#ton-menue details.abschnitt { background: var(--flaeche); border: 1px solid var(--linie); border-radius: 12px; margin-bottom: 8px; }
+#ton-menue details.abschnitt > summary { list-style: none; padding: 13px 12px; font-weight: 700; cursor: pointer; display: flex; gap: 8px; align-items: center; }
+#ton-menue details.abschnitt > summary::-webkit-details-marker { display: none; }
+#ton-menue details.abschnitt > summary::after { content: "›"; color: var(--leise); font-size: 20px; line-height: 1; transition: transform .15s; }
+#ton-menue details.abschnitt[open] > summary::after { transform: rotate(90deg); }
+#ton-menue details.abschnitt > summary .sum-info { flex: 1; text-align: right; font-weight: 400; font-size: 12px; color: var(--leise); }
+#ton-menue details.abschnitt > .rumpf { padding: 0 12px 12px; }
+#ton-menue .unter-titel { margin: 14px 0 4px; font-size: 13px; color: var(--leise); font-weight: 600; }
+/* Kanal-Liste: ziehen am Griff, Seiten als Kaesten */
+#menue-liste { margin-top: 8px; }
+.seite-kopf { font-size: 11px; color: var(--leise); padding: 8px 4px 3px; text-transform: uppercase; letter-spacing: .4px; }
+.kanal-zeile { display: flex; align-items: center; gap: 8px; padding: 0 6px 0 0; margin: 0 0 4px; min-height: 46px; border-radius: 10px;
+  background: var(--flaeche2); border-left: 4px solid var(--blau); user-select: none; -webkit-user-select: none; }
+.kanal-zeile.seite-b { border-left-color: var(--orange); }
+.kanal-zeile.weg { opacity: .45; border-left-color: transparent; background: #1a202a; }
+.kanal-zeile.zieht { position: relative; z-index: 2; box-shadow: 0 6px 18px #000c; outline: 2px solid var(--blau); }
+.kanal-zeile .griff { touch-action: none; cursor: grab; padding: 12px 10px; color: var(--leise); font-size: 18px; align-self: stretch; display: flex; align-items: center; }
+.kanal-zeile .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kanal-zeile .nm small { color: var(--leise); margin-left: 6px; }
+.kanal-zeile .auge { padding: 6px 10px; min-width: 76px; font-size: 13px; }
+.kanal-zeile .auge.an { background: #1d3350; border-color: var(--blau); }
+#demo-leiste { display: none; align-items: center; gap: 8px; padding: 6px 10px; background: #3a2b12; color: #f3d9a7; font-size: 13px; flex: none; }
+#demo-leiste.an { display: flex; }
+#demo-leiste span { flex: 1; }
+#demo-leiste button { padding: 4px 12px; }
 input[type=text], input[type=number] { font: inherit; background: #151a22; color: var(--text); border: 1px solid var(--linie);
   border-radius: 8px; padding: 8px; min-width: 0; }
 .klein { font-size: 12px; color: var(--leise); }
@@ -167,6 +192,7 @@ input[type=text], input[type=number] { font: inherit; background: #151a22; color
 #sb-leer { grid-column: 1 / -1; color: var(--leise); padding: 20px; text-align: center; }
 #sb-leiste button { flex: 1; font-weight: 700; }
 #sb-leiste #sb-plan-knopf { flex: 1.4; font-weight: 600; }
+#sb-leiste #sb-spalten { flex: .8; font-weight: 600; }
 #sb-h.an, #sb-b.an { background: var(--orange); border-color: var(--orange); color: #241500; }
 #sb-plan { position: absolute; left: 0; right: 0; bottom: 0; max-height: 75%; background: var(--flaeche); border-top: 1px solid var(--linie);
   border-radius: 14px 14px 0 0; display: none; flex-direction: column; z-index: 6; box-shadow: 0 -6px 20px #0008; }
@@ -186,6 +212,7 @@ input[type=text], input[type=number] { font: inherit; background: #151a22; color
   <button data-teil="2">SongBeamer<span class="punkt" id="p2"></span></button>
   <button class="teilen" id="teilen-knopf" title="Tablet: Teile nebeneinander zeigen (Knöpfe links schalten Teile zu oder ab)">◫</button>
 </nav>
+<div id="demo-leiste"><span id="demo-text">Demo</span><button id="demo-ende">Beenden</button></div>
 <div id="hoer-leiste"><span>🎧 Du hörst den Stream-Ton (live)</span><div id="hoer-pegel"><div></div></div><button id="hoer-stopp">Stopp</button></div>
 <div id="band-rahmen">
 <div id="band">
@@ -200,7 +227,7 @@ input[type=text], input[type=number] { font: inherit; background: #151a22; color
     <div id="ton-haupt">
       <div id="streifen"></div>
       <div id="jog" data-kein-wischen>
-        <div id="jog-ziel">Fader oder Wert antippen</div>
+        <div id="jog-ziel">Fader antippen</div>
         <div id="jog-wert">–</div>
         <button id="jog-hoch" aria-label="ein Schritt hoch">▲</button>
         <div id="jog-feld"><div class="griff"></div></div>
@@ -209,9 +236,9 @@ input[type=text], input[type=number] { font: inherit; background: #151a22; color
       </div>
     </div>
     <div class="leiste" id="ton-leiste">
-      <button id="ton-zurueck">◀ 2</button>
+      <button id="ton-zurueck" aria-label="Seite zurück">◀</button>
       <div class="seiten" id="ton-seiten" data-kein-wischen>–</div>
-      <button id="ton-vor">2 ▶</button>
+      <button id="ton-vor" aria-label="Seite vor">▶</button>
       <button id="ton-menue-knopf" aria-label="Kanäle einrichten">☰</button>
     </div>
 
@@ -220,11 +247,6 @@ input[type=text], input[type=number] { font: inherit; background: #151a22; color
       <div class="inhalt">
         <div id="detail-obs">
           <div class="zeile"><button data-param="obs_vol">Lautstärke</button></div>
-          <div class="gruppe">
-            <h4>Abhören wie im Stream</h4>
-            <button class="gross" id="hoer-start">🎧 Stream-Ton abhören</button>
-            <p class="klein"><span id="hoer-info"></span> Kopfhörer einstecken! Läuft weiter, wenn du den Teil wechselst; oben „Stopp“.</p>
-          </div>
         </div>
         <div id="detail-pult">
         <canvas id="eq-kurve" width="600" height="220"></canvas>
@@ -247,57 +269,73 @@ input[type=text], input[type=number] { font: inherit; background: #151a22; color
     </div>
 
     <div class="ueber" id="ton-menue">
-      <div class="titel"><b>Kanäle in der App</b><button id="menue-zu">Fertig</button></div>
+      <div class="titel"><b>Ton einrichten</b><button id="menue-zu">Fertig</button></div>
       <div class="inhalt">
-        <div class="klein">Haken = in der App zeigen. Pfeile = Reihenfolge. Gilt für dieses Gerät – unten als Ansicht merken, dann auch für andere.</div>
-        <div id="menue-liste"></div>
-        <div class="gruppe">
-          <h4>Pult-Szenen laden</h4>
-          <div class="klein">Ruft eine Szene ab, die am Pult gespeichert ist. Das ändert sofort ALLE Kanäle. Nummer und Name einmal eintragen, dann steht sie hier als Knopf.</div>
-          <div class="hinweis" id="szene-info" style="border-radius:8px;margin:8px 0"></div>
-          <div id="szenen-liste"></div>
-          <div class="zeile"><input type="number" id="szene-nr" placeholder="Nr." min="0" max="99" style="max-width:80px"><input type="text" id="szene-name" placeholder="Name, z. B. Gottesdienst"><button id="szene-merken" style="flex:none">＋</button></div>
-        </div>
-        <div class="gruppe" id="gruppen-block">
-          <h4>Gruppen</h4>
-          <div class="klein">Eine Gruppe bekommt einen eigenen Streifen: ON schaltet alle zusammen, der Regler schiebt alle Fader gleich weit. Antippen = Kanal gehört dazu. Es sind dieselben Gruppen wie im Dock-Reiter Mikros.</div>
-          <div id="gruppen-liste"></div>
-          <div class="zeile"><input type="text" id="gruppe-name" placeholder="Name, z. B. Band"><button id="gruppe-neu" style="flex:none">＋</button></div>
-        </div>
-        <div class="gruppe">
-          <h4>Kanal hinzufügen (wie im Reiter Mikros)</h4>
-          <div class="zeile"><input type="text" id="neu-name" placeholder="Name, z. B. Orgel"><input type="number" id="neu-kanal" placeholder="Pult-Kanal" min="1" max="32" style="max-width:110px"><button id="neu-knopf" style="flex:none">＋</button></div>
-        </div>
-        <div class="gruppe">
-          <h4>Ansicht merken</h4>
-          <div class="klein">Merkt Reihenfolge, ausgeblendete Kanäle und wie viele nebeneinander stehen – im Plugin, also für alle Geräte. Am Pult ändert das nichts.</div>
-          <div class="zeile"><input type="text" id="merk-name" placeholder="Name, z. B. Band"><button id="merk-knopf" style="flex:none">Merken</button></div>
-          <div id="speicher-liste"></div>
-        </div>
-        <div class="gruppe">
-          <h4>OBS-Audioquellen als Kanal</h4>
-          <div class="klein">Lautstärke und stumm wie im OBS-Audiomixer. In den Details: Stream-Ton abhören.</div>
-          <div id="obs-liste"></div>
-        </div>
-        <div class="gruppe">
-          <h4>Kanäle nebeneinander</h4>
-          <div class="klein">Wie viele Kanäle gleichzeitig auf den Bildschirm passen sollen. Auto = je nach Breite. Gilt für dieses Gerät.</div>
-          <div class="zeile wahl" id="breite-wahl"><button data-b="auto">Auto</button><button data-b="2">2</button><button data-b="3">3</button><button data-b="4">4</button></div>
-        </div>
-        <div class="gruppe">
-          <h4>Raum-Lautsprecher (Bus 1–4) lernen</h4>
-          <div class="klein">Damit die App einen Kanal aus dem Raum nehmen kann („nur Stream“). Nur einmal nötig: Knopf drücken, dann am Pult an EINEM Kanal, der gerade nicht gebraucht wird, Bus 1, 2, 3 und 4 je einmal aus- und wieder einschalten.</div>
-          <div class="hinweis" id="raum-gelernt" style="border-radius:8px;margin:8px 0"></div>
-          <div class="zeile"><button id="raum-lernen">Lernen starten</button><button id="raum-vergessen">Vergessen</button></div>
-        </div>
-        <div class="gruppe">
-          <h4>Stand abfragen</h4>
-          <div class="klein">Fader, ON, Pan und EQ aller Kanäle holt das Plugin von selbst vom Pult: beim Öffnen und alle 20 s.
-            Du musst am Pult nichts drehen.</div>
-          <div class="hinweis" id="abfrage-info" style="border-radius:8px;margin:8px 0"></div>
-          <div class="zeile"><button id="abgleich">Jetzt abfragen</button>
-            <button id="adressen-suchen">Adressen suchen</button></div>
-        </div>
+        <details class="abschnitt" data-a="kanaele" open>
+          <summary>Kanäle und Reihenfolge<span class="sum-info" id="sum-kanaele"></span></summary>
+          <div class="rumpf">
+            <div class="zeile wahl" id="breite-wahl"><button data-b="auto">Auto</button><button data-b="2">2</button><button data-b="3">3</button><button data-b="4">4</button><button data-b="5">5</button></div>
+            <div class="klein" style="margin-top:6px">So viele stehen nebeneinander (Auto = je nach Breite, mindestens 3). Am Griff ⠿ ziehen = Reihenfolge, „Zeigen“ antippen = ein-/ausblenden.
+              Die Kästen zeigen, was zusammen auf einer Seite steht. Gilt für dieses Gerät.</div>
+            <div id="menue-liste"></div>
+          </div>
+        </details>
+        <details class="abschnitt" data-a="szenen">
+          <summary>Pult-Szenen laden<span class="sum-info" id="sum-szenen"></span></summary>
+          <div class="rumpf">
+            <div class="klein">Ruft eine Szene ab, die am Pult gespeichert ist. Das ändert sofort ALLE Kanäle. Nummer und Name einmal eintragen, dann steht sie hier als Knopf.</div>
+            <div class="hinweis" id="szene-info" style="border-radius:8px;margin:8px 0"></div>
+            <div id="szenen-liste"></div>
+            <div class="zeile"><input type="number" id="szene-nr" placeholder="Nr." min="0" max="99" style="max-width:80px"><input type="text" id="szene-name" placeholder="Name, z. B. Gottesdienst"><button id="szene-merken" style="flex:none">＋</button></div>
+          </div>
+        </details>
+        <details class="abschnitt" data-a="gruppen" id="gruppen-block">
+          <summary>Gruppen<span class="sum-info" id="sum-gruppen"></span></summary>
+          <div class="rumpf">
+            <div class="klein">Eine Gruppe bekommt einen eigenen Streifen: ON schaltet alle zusammen, der Regler schiebt alle Fader gleich weit. Antippen = Kanal gehört dazu. Es sind dieselben Gruppen wie im Dock-Reiter Mikros.</div>
+            <div id="gruppen-liste"></div>
+            <div class="zeile"><input type="text" id="gruppe-name" placeholder="Name, z. B. Band"><button id="gruppe-neu" style="flex:none">＋</button></div>
+          </div>
+        </details>
+        <details class="abschnitt" data-a="neu">
+          <summary>Kanäle hinzufügen (Pult, OBS)</summary>
+          <div class="rumpf">
+            <div class="unter-titel">Pult-Kanal (wie im Reiter Mikros)</div>
+            <div class="zeile"><input type="text" id="neu-name" placeholder="Name, z. B. Orgel"><input type="number" id="neu-kanal" placeholder="Pult-Kanal" min="1" max="32" style="max-width:110px"><button id="neu-knopf" style="flex:none">＋</button></div>
+            <div class="unter-titel">OBS-Audioquellen</div>
+            <div class="klein">Lautstärke und stumm wie im OBS-Audiomixer. Am Streifen: 🎧 Abhören. <span id="hoer-info"></span> Kopfhörer einstecken! Läuft weiter, wenn du den Teil wechselst; oben „Stopp“.</div>
+            <div id="obs-liste"></div>
+          </div>
+        </details>
+        <details class="abschnitt" data-a="ansichten">
+          <summary>Ansichten merken<span class="sum-info" id="sum-ansichten"></span></summary>
+          <div class="rumpf">
+            <div class="klein">Merkt Reihenfolge, ausgeblendete Kanäle und wie viele nebeneinander stehen – im Plugin, also für alle Geräte. Am Pult ändert das nichts.</div>
+            <div class="zeile"><input type="text" id="merk-name" placeholder="Name, z. B. Band"><button id="merk-knopf" style="flex:none">Merken</button></div>
+            <div id="speicher-liste"></div>
+          </div>
+        </details>
+        <details class="abschnitt" data-a="pult">
+          <summary>Verbindung zum Pult<span class="sum-info" id="sum-pult"></span></summary>
+          <div class="rumpf">
+            <div class="unter-titel">Stand abfragen</div>
+            <div class="klein">Fader, ON, Pan und EQ aller Kanäle holt das Plugin von selbst vom Pult: beim Öffnen und alle 20 s. Du musst am Pult nichts drehen.</div>
+            <div class="hinweis" id="abfrage-info" style="border-radius:8px;margin:8px 0"></div>
+            <div class="zeile"><button id="abgleich">Jetzt abfragen</button><button id="adressen-suchen">Adressen suchen</button></div>
+            <div class="unter-titel">Raum-Lautsprecher (Bus 1–4) lernen</div>
+            <div class="klein">Damit die App einen Kanal aus dem Raum nehmen kann („nur Stream“). Nur einmal nötig: Knopf drücken, dann am Pult an EINEM Kanal, der gerade nicht gebraucht wird, Bus 1, 2, 3 und 4 je einmal aus- und wieder einschalten.</div>
+            <div class="hinweis" id="raum-gelernt" style="border-radius:8px;margin:8px 0"></div>
+            <div class="zeile"><button id="raum-lernen">Lernen starten</button><button id="raum-vergessen">Vergessen</button></div>
+          </div>
+        </details>
+        <details class="abschnitt" data-a="app" id="app-block">
+          <summary>App und Demo</summary>
+          <div class="rumpf">
+            <div class="unter-titel">Demo</div>
+            <div class="klein" id="demo-info"></div>
+            <div class="zeile"><button id="demo-knopf">Demo ansehen</button></div>
+          </div>
+        </details>
       </div>
     </div>
   </section>
@@ -309,6 +347,8 @@ input[type=text], input[type=number] { font: inherit; background: #151a22; color
     <div id="sb-folien"></div>
     <div class="leiste" id="sb-leiste">
       <button id="sb-plan-knopf">☰ Plan</button>
+      <!-- Einstellungen in die Mitte, H und B rechts fuer den Daumen (Nutzer, 23.12.2026) -->
+      <button id="sb-spalten" title="Folien nebeneinander">▦ 2</button>
       <button id="sb-h" title="nur Hintergrund">H</button>
       <button id="sb-b" title="schwarz">B</button>
     </div>
@@ -337,9 +377,98 @@ input[type=text], input[type=number] { font: inherit; background: #151a22; color
 "use strict";
 // ======================= Allgemein =======================
 const $ = (id) => document.getElementById(id);
+
+// ======================= Demo =======================
+// Nutzer (23.12.2026): die App jederzeit ohne Verbindung zeigen koennen, mit dem letzten Stand.
+// Beim normalen Betrieb merkt sich die App alle 15 s die letzten Antworten (Ton, SongBeamer, Ablauf, alle 60 s
+// ein Live-Bild) in localStorage. Mit ?demo=1 beantwortet sie alle Abfragen selbst daraus; Befehle aendern nur
+// diese Kopie (Fader bewegen sich), an Pult, OBS und SongBeamer geht nichts. Die Android-App hebt dazu die
+// Seiten selbst auf (RegieApp.demoMerken) und liefert sie im Demo ohne Netz aus.
+// Auch der Ablauf-Teil (iframe, gleiche Adresse) nimmt diese Abfrage (window.regieFetch).
+const DEMO = new URLSearchParams(location.search).has("demo");
+const echtFetch = window.fetch.bind(window);
+const DEMO_PFADE = ["/ton/status", "/sb/status", "/ablauf/status", "/ablauf/livebild"];
+const demoZuletzt = {}, demoStand = {};
+function demoPfad(u) { return u.pathname + (u.pathname === "/ablauf/livebild" && u.searchParams.get("art") === "vorschau" ? "?vorschau" : ""); }
+function demoSpeichern(p, w) {
+  try { localStorage.setItem("demo:" + p, w); localStorage.setItem("demo:zeit", String(Date.now())); } catch (_) {}  // voll: dann eben nicht
+}
+function demoObjekt(p) {
+  if (!(p in demoStand)) { try { demoStand[p] = JSON.parse(localStorage.getItem("demo:" + p)); } catch (_) { demoStand[p] = null; } }
+  return demoStand[p];
+}
+const demoDa = () => !!localStorage.getItem("demo:/ton/status") || !!localStorage.getItem("demo:/ablauf/status");
+const demoZeit = () => { const z = +localStorage.getItem("demo:zeit"); return z ? new Date(z).toLocaleString("de-DE", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" }) : ""; };
+function regieFetch(url, opt = {}) {
+  const u = new URL(typeof url === "string" ? url : url.url, location.href);
+  if (DEMO && u.origin === location.origin) return demoAntwort(u, opt);
+  const r = echtFetch(url, opt);
+  const p = demoPfad(u), lang = p.startsWith("/ablauf/livebild") ? 60000 : 15000;
+  if ((!opt.method || opt.method === "GET") && DEMO_PFADE.includes(p.split("?")[0]) && Date.now() - (demoZuletzt[p] || 0) > lang) {
+    demoZuletzt[p] = Date.now();
+    r.then((a) => {
+      if (a.status !== 200) return;
+      const k = a.clone();
+      if (p.startsWith("/ablauf/livebild")) {
+        const szene = a.headers.get("X-Szene") || "";
+        k.blob().then((b) => { const fr = new FileReader(); fr.onload = () => demoSpeichern(p, JSON.stringify({ bild: fr.result, szene })); fr.readAsDataURL(b); });
+      } else k.text().then((x) => { if (!/^\{\s*"laedt":\s*true/.test(x)) demoSpeichern(p, x); });
+    }, () => {});
+  }
+  return r;
+}
+window.fetch = regieFetch;
+window.regieFetch = regieFetch;
+const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { "Content-Type": "application/json" } });
+async function demoAntwort(u, opt) {
+  const p = u.pathname;
+  if (opt.method === "POST") {
+    if (p !== "/befehl") return json({ fehler: "Im Demo nicht möglich" }, 400);
+    try { demoBefehl(JSON.parse(opt.body)); } catch (_) {}
+    return json({ ok: true });
+  }
+  if (p === "/ablauf/livebild") {
+    const b = demoObjekt(demoPfad(u));
+    if (!b || !b.bild) return new Response(null, { status: 204 });
+    const blob = await (await echtFetch(b.bild)).blob();
+    return new Response(blob, { status: 200, headers: { "Content-Type": blob.type, "X-Szene": encodeURIComponent(b.szene ? decodeURIComponent(b.szene) : "") } });
+  }
+  if (p === "/ton/abhoeren") return json({ fehler: "Im Demo gibt es keinen Ton." }, 503);
+  if (p === "/app/apk-version") return json({});
+  if (p === "/ton/status") return json(demoObjekt(p) || { verbunden: false, kanaele: [], gruppen: {} });
+  if (p === "/sb/status") return json(demoObjekt(p) || { verbunden: false, folien: [], plan: [] });
+  const s = demoObjekt(p);
+  return s ? json(s) : new Response("", { status: 404 });
+}
+let demoHinweisZeit = 0;
+function demoBefehl(d) {
+  const a = d.aktion || "", t = demoObjekt("/ton/status"), s = demoObjekt("/sb/status");
+  const kanal = (x) => t?.kanaele?.find((k) => x.obs != null ? k.art === "obs" && k.name === x.obs : k.nr === x.kanal && k.art !== "obs");
+  const setzen = (x) => { const k = kanal(x); if (k) (k.werte ??= {})[x.param] = x.wert; };
+  if (a === "ton_setzen") setzen(d);
+  else if (a === "ton_setzen_mehrere") (d.werte || []).forEach(setzen);
+  else if (a === "sb_seite" && s) { s.seite = d.seite; s.schwarz = s.hintergrund = false; }
+  else if (a === "sb_h" && s) { s.hintergrund = !s.hintergrund; }
+  else if (a === "sb_b" && s) { s.schwarz = !s.schwarz; s.hintergrund = false; }
+  else if (a !== "ton_app_stand" && Date.now() - demoHinweisZeit > 4000) {
+    demoHinweisZeit = Date.now(); setTimeout(() => toast("Demo: Das geht nur mit Verbindung – es wurde nichts geschaltet."), 50);
+  }
+}
+function demoStarten() {
+  if (window.RegieApp?.demoStarten && RegieApp.demoDa()) RegieApp.demoStarten(); else location.href = "/app?demo=1";
+}
+function demoBeenden() {
+  if (window.RegieApp?.demoEnde) RegieApp.demoEnde(); else location.href = "/app";
+}
+// Android-App: die Seiten selbst aufheben, damit das Demo ohne Netz startet
+if (!DEMO && window.RegieApp?.demoMerken) setTimeout(async () => {
+  for (const [name, url, merkmal] of [["app", "/app", 'id="ton-menue"'], ["ablauf", "/ablauf?handy=1&app=1", 'id="handy-leiste"']]) {
+    try { const x = await (await echtFetch(url, { cache: "no-store" })).text(); if (x.includes(merkmal)) RegieApp.demoMerken(name, x); } catch (_) {}
+  }
+}, 8000);
 // Die App merkt sich von selbst, was offen und ausgewaehlt ist (localStorage). Eine Kopie liegt im Plugin: Oeffnet man
 // die App ueber eine andere Adresse oder ein neues Geraet, faengt sie mit der zuletzt benutzten Ansicht an.
-const STAND = ["appTeil", "appNeben", "appTeilen", "tonKanaele", "tonBreite", "tonAuswahl", "tonAb", "tonGrob", "tonDetail", "ablauf-reiter", "liveBild", "liveFps", "vorBild"];
+const STAND = ["appTeil", "appNeben", "appTeilen", "tonKanaele", "tonBreite", "tonAuswahl", "tonAb", "tonGrob", "tonDetail", "tonMenueAuf", "sbSpalten", "ablauf-reiter", "liveBild", "liveFps", "vorBild"];
 const standFrisch = localStorage.getItem("appTeil") == null;
 let standGesendet = null;
 const standJetzt = () => Object.fromEntries(STAND.map((s) => [s, localStorage.getItem(s)]).filter(([, w]) => w != null));
@@ -366,7 +495,7 @@ function standSenden() {
   fetch("/befehl", { method: "POST", headers: { "Content-Type": "application/json", "X-Liedfilter": "1" }, keepalive: true,
     body: JSON.stringify({ aktion: "ton_app_stand", daten: JSON.parse(s) }) }).then((r) => { if (!r.ok) standGesendet = vor; }, () => { standGesendet = vor; });
 }
-if (standFrisch) standHolen(); else setInterval(standSenden, 2000);
+if (DEMO) {} else if (standFrisch) standHolen(); else setInterval(standSenden, 2000);
 let teil = Math.max(0, Math.min(2, +(localStorage.getItem("appTeil") || 0)));
 
 async function befehl(daten) {
@@ -466,7 +595,7 @@ function wischen(doc) {
     aus = e.touches.length > 1 || !!e.target.closest?.("[data-kein-wischen], input, select, textarea, .ueber.offen, #sb-plan.offen, #frage");
   }, { passive: true });
   doc.addEventListener("touchend", (e) => {
-    if (aus) return;
+    if (aus || faderZieht) return;
     const t = e.changedTouches[0], dx = t.clientX - x0, dy = t.clientY - y0;
     if (sichtbar().length > 1) return;  // nebeneinander: kein Wischen
     if (Math.abs(dx) > 70 && Math.abs(dx) > 1.8 * Math.abs(dy) && Date.now() - t0 < 700) zeigeTeil(teil + (dx < 0 ? 1 : -1));
@@ -556,11 +685,12 @@ function wert(k, p) {
   const w = k.werte[p];
   return w === undefined ? null : w;
 }
+// Nutzer (23.12.2026): Standard mindestens 3 nebeneinander; geblaettert wird seitenweise (die Seiten zeigt das Menue)
 function anzahl() {
   const b = localStorage.getItem("tonBreite") || "auto";
   if (b !== "auto") return +b;
-  const w = $("streifen").clientWidth || (innerWidth - 96);
-  return Math.max(2, Math.min(6, Math.floor(w / 108)));
+  const w = $("streifen").clientWidth || (innerWidth - 84);
+  return Math.max(3, Math.min(8, Math.floor(w / 92)));
 }
 
 async function tonHolen() {
@@ -582,7 +712,7 @@ async function tonHolen() {
 
 function tonZeichnen() {
   if (ton.laedt) { $("ton-hinweis").innerHTML = '<div class="hinweis">Regie-Plugin lädt …</div>'; return; }
-  if (detailWieder) { detailWieder = false; const k = gewaehlt(); if (k && !istGruppe(k)) detailOffen(true); }
+  if (detailWieder) { detailWieder = false; const k = gewaehlt(); if (k && !istGruppe(k) && !istObs(k)) detailOffen(true); }
   const hinweise = [];
   if (ton.szene?.laedt != null) hinweise.push([`Lade Szene ${String(ton.szene.laedt).padStart(2, "0")} am Pult …`, false]);
   if (!ton.verbunden) hinweise.push(["Mischpult nicht verbunden – die App kann gerade nichts schalten.", true]);
@@ -592,7 +722,7 @@ function tonZeichnen() {
   for (const [text, rot] of hinweise) { const d = document.createElement("div"); d.className = "hinweis" + (rot ? " rot" : ""); d.textContent = text; hb.appendChild(d); }
 
   const liste = sichtbare(), n = anzahl();
-  if (ab > Math.max(0, liste.length - n)) ab = Math.max(0, liste.length - n);
+  ab = Math.max(0, Math.min(Math.floor(ab / n), Math.ceil(liste.length / n) - 1)) * n;  // immer ganze Seiten
   const zeigen = liste.slice(ab, ab + n);
   const s = $("streifen");
   s.style.gridTemplateColumns = `repeat(${n}, minmax(0, 1fr))`;
@@ -605,7 +735,7 @@ function tonZeichnen() {
     if (s.dataset.sch !== sch) { s.dataset.sch = sch; s.innerHTML = ""; for (const k of zeigen) s.appendChild(streifen(k)); }
     zeigen.forEach((k, i) => s.children[i]._auffrischen(k));
   }
-  $("ton-seiten").textContent = liste.length ? `${ab + 1}–${Math.min(liste.length, ab + n)} von ${liste.length}` : "–";
+  $("ton-seiten").textContent = liste.length ? `Seite ${ab / n + 1} von ${Math.ceil(liste.length / n)}` : "–";
   $("ton-zurueck").disabled = ab <= 0;
   $("ton-vor").disabled = ab + n >= liste.length;
   jogZeichnen();
@@ -627,13 +757,14 @@ function streifen(k0) {
     const m = document.createElement("div"); m.className = "skala"; m.textContent = db;
     m.style.bottom = `calc(10px + (100% - 20px) * ${faderAnteil(k, v)})`; f.appendChild(m);
   }
-  f.onclick = () => waehle(k.name, faderParam(k));
+  faderZiehen(f, () => k);
   d.appendChild(f);
   const w = document.createElement("div"); w.className = "wert"; d.appendChild(w);
   const on = document.createElement("button"); on.onclick = () => onDruecken(k); d.appendChild(on);
-  const eq = document.createElement("button"); eq.className = "eq-knopf"; eq.textContent = istObs(k) ? "🎧 · Details ›" : istGruppe(k) ? "Kanäle ›" : "EQ · Details ›";
+  const eq = document.createElement("button"); eq.className = "eq-knopf"; eq.textContent = istObs(k) ? "🎧 Abhören" : istGruppe(k) ? "Kanäle ›" : "EQ · Details ›";
   eq.onclick = () => {
-    if (istGruppe(k)) { $("ton-menue").classList.add("offen"); menueZeichnen(); $("gruppen-block").scrollIntoView(); return; }
+    if (istObs(k)) { if (hoer) abhoerenStopp(); else abhoerenStart(); tonZeichnenSanft(); return; }
+    if (istGruppe(k)) { $("ton-menue").classList.add("offen"); $("gruppen-block").open = true; menueZeichnen(); $("gruppen-block").scrollIntoView(); return; }
     auswahl = { name: k.name, param: auswahl?.name === k.name ? auswahl.param : istObs(k) ? "obs_vol" : "low_g" }; $("detail").classList.add("offen"); $("teil1").classList.add("detail-offen"); tonZeichnen(); };
   d.appendChild(eq);
   d._auffrischen = (neu) => {
@@ -654,8 +785,38 @@ function streifen(k0) {
     on.className = "on " + (ow == null ? "weiss-nicht" : ow === 0.5 ? "teils" : ow ? "an" : "aus");
     on.textContent = ow == null ? "ON ?" : ow === 0.5 ? "teils" : "ON";
     on.disabled = !steuerbar(k); eq.disabled = !steuerbar(k) && !istGruppe(k);
+    if (istObs(k)) { eq.textContent = hoer ? "■ Stopp" : "🎧 Abhören"; eq.classList.toggle("gewaehlt", !!hoer); }
   };
   return d;
+}
+
+// Fader (Nutzer, 23.12.2026): Antippen waehlt nur aus (fuer den Feinregler). Wer die Kappe selbst anfasst, kann sie
+// ziehen – sie springt nie dorthin, wo man tippt (keine Fehleingaben). 0 dB rastet leicht ein.
+let faderZieht = false;
+function faderZiehen(f, holK) {
+  let zug = null;
+  f.addEventListener("pointerdown", (e) => {
+    const k = holK(), fp = faderParam(k), v = wert(k, fp);
+    waehle(k.name, fp);
+    if (!steuerbar(k) || v == null) return;
+    const kap = f.querySelector(".kappe").getBoundingClientRect();
+    if (e.clientY < kap.top - 16 || e.clientY > kap.bottom + 16) return;  // nicht an der Kappe: nur auswaehlen
+    zug = { y: e.clientY, a: faderAnteil(k, v), h: Math.max(40, f.clientHeight - 46) };
+    faderZieht = true; f.classList.add("zieht");
+    try { f.setPointerCapture(e.pointerId); } catch (_) {}
+    e.preventDefault();
+  });
+  f.addEventListener("pointermove", (e) => {
+    if (!zug) return;
+    const k = holK(), fp = faderParam(k);
+    const a = Math.max(0, Math.min(1, zug.a + (zug.y - e.clientY) / zug.h));
+    let v = istObs(k) ? Math.round(a * 600 - 600) : Math.round(a * 1023);
+    if (istObs(k) ? Math.abs(v) <= 4 : Math.abs(v - 823) <= 7) v = istObs(k) ? 0 : 823;
+    if (istGruppe(k)) { const n = v - wert(k, "fader"); if (n) gruppeSchieben(k, n); }
+    else if (v !== wert(k, fp)) setze(k, fp, v);
+  });
+  const ende = () => { if (!zug) return; zug = null; f.classList.remove("zieht"); setTimeout(() => { faderZieht = false; }, 80); };
+  f.addEventListener("pointerup", ende); f.addEventListener("pointercancel", ende);
 }
 
 async function gruppeOn(g) {
@@ -744,7 +905,7 @@ function jogZeichnen() {
   const k = gewaehlt();
   const p = auswahl && PARAM[auswahl.param];
   if (!k || !p) {
-    $("jog-ziel").textContent = "Fader oder Wert antippen"; $("jog-wert").textContent = "–";
+    $("jog-ziel").textContent = "Fader antippen"; $("jog-wert").textContent = "–";
     $("jog-feld").classList.add("aus"); return;
   }
   const v = wert(k, auswahl.param);
@@ -786,8 +947,8 @@ $("jog-tempo").onclick = () => { grob = !grob; jogZeichnen(); tonMerken(); };
 })();
 
 // Seiten blaettern: Knoepfe und Wischen auf der Seitenanzeige
-$("ton-zurueck").onclick = () => { ab = Math.max(0, ab - 2); tonZeichnen(); };
-$("ton-vor").onclick = () => { ab = ab + 2; tonZeichnen(); };
+$("ton-zurueck").onclick = () => { ab = Math.max(0, ab - anzahl()); tonZeichnen(); };
+$("ton-vor").onclick = () => { ab = ab + anzahl(); tonZeichnen(); };
 (function seitenWischen() {
   let x0 = null;
   const s = $("ton-seiten");
@@ -795,7 +956,7 @@ $("ton-vor").onclick = () => { ab = ab + 2; tonZeichnen(); };
   s.addEventListener("touchend", (e) => {
     if (x0 == null) return;
     const dx = e.changedTouches[0].clientX - x0; x0 = null;
-    if (Math.abs(dx) > 30) { ab = Math.max(0, ab + (dx < 0 ? 2 : -2)); tonZeichnen(); }
+    if (Math.abs(dx) > 30) { ab = Math.max(0, ab + (dx < 0 ? 1 : -1) * anzahl()); tonZeichnen(); }
   }, { passive: true });
 })();
 
@@ -933,32 +1094,39 @@ $("ton-menue-knopf").onclick = () => { $("ton-menue").classList.add("offen"); me
 $("menue-zu").onclick = () => { $("ton-menue").classList.remove("offen"); tonZeichnen(); };
 function menueZeichnen() {
   if (!ton || ton.laedt) return;
-  const e = einst();
+  const e = einst(), n = anzahl();
   const alle = [...ton.kanaele].sort((a, b) => {
     const ia = e.reihe.indexOf(a.name), ib = e.reihe.indexOf(b.name);
     return (ia < 0 ? 1000 + ton.kanaele.indexOf(a) : ia) - (ib < 0 ? 1000 + ton.kanaele.indexOf(b) : ib);
   });
-  const l = $("menue-liste"), listenStand = JSON.stringify([alle.map((k) => [k.name, k.kanal]), e]);
-  const neu = l.dataset.stand !== listenStand;  // nur dann neu bauen (nicht unter dem Finger); der Rest unten immer
-  if (neu) { l.dataset.stand = listenStand; l.innerHTML = ""; }
-  if (neu) alle.forEach((k, i) => {
-    const z = document.createElement("div"); z.className = "menue-zeile";
-    const cb = document.createElement("input"); cb.type = "checkbox"; cb.checked = !e.aus.includes(k.name);
-    cb.onchange = () => { const x = einst(); x.aus = cb.checked ? x.aus.filter((n) => n !== k.name) : [...x.aus, k.name]; einstSpeichern(x); menueZeichnen(); };
-    const s = document.createElement("span"); s.textContent = istObs(k) ? `${k.name}  ·  OBS` : istGruppe(k) ? `${k.name}  ·  Gruppe` : `${k.name}  ·  K ${k.kanal || "?"}`;
-    if (!istObs(k) && !istGruppe(k) && !k.nr) s.textContent += " (keine Kanalnummer 1–32)";
-    const hoch = document.createElement("button"); hoch.textContent = "↑"; hoch.disabled = i === 0;
-    const runter = document.createElement("button"); runter.textContent = "↓"; runter.disabled = i === alle.length - 1;
-    const tausch = (j) => { const r = alle.map((x) => x.name); [r[i], r[j]] = [r[j], r[i]]; const x = einst(); x.reihe = r; einstSpeichern(x); menueZeichnen(); };
-    hoch.onclick = () => tausch(i - 1); runter.onclick = () => tausch(i + 1);
-    z.append(cb, s, hoch, runter); l.appendChild(z);
-  });
+  const l = $("menue-liste"), listenStand = JSON.stringify([alle.map((k) => [k.name, k.kanal, k.nr]), e, n]);
+  $("sum-kanaele").textContent = `${alle.filter((k) => !e.aus.includes(k.name)).length} gezeigt · ${n} nebeneinander`;
+  // nur neu bauen, wenn sich etwas aendert und nicht gerade gezogen wird (nicht unter dem Finger)
+  if (!menueZieht && l.dataset.stand !== listenStand) {
+    l.dataset.stand = listenStand; l.innerHTML = "";
+    for (const k of alle) {
+      const z = document.createElement("div"); z.className = "kanal-zeile"; z.dataset.name = k.name;
+      const g = document.createElement("div"); g.className = "griff"; g.textContent = "⠿"; g.setAttribute("aria-label", "ziehen");
+      const s = document.createElement("div"); s.className = "nm"; s.textContent = k.name;
+      const art = document.createElement("small");
+      art.textContent = istObs(k) ? "OBS" : istGruppe(k) ? "Gruppe" : `K ${k.kanal || "?"}` + (k.nr ? "" : " (keine Nr. 1–32)");
+      s.appendChild(art);
+      const an = !e.aus.includes(k.name);
+      const auge = document.createElement("button"); auge.className = "auge" + (an ? " an" : ""); auge.textContent = an ? "✓ Zeigen" : "Zeigen";
+      auge.onclick = () => { const x = einst(); x.aus = an ? [...x.aus, k.name] : x.aus.filter((m) => m !== k.name); einstSpeichern(x); menueZeichnen(); tonZeichnen(); };
+      z.append(g, s, auge);
+      if (!an) z.classList.add("weg");
+      kanalZiehen(g, z);
+      l.appendChild(z);
+    }
+    seitenMarken();
+  }
   const b = localStorage.getItem("tonBreite") || "auto";
   document.querySelectorAll("#breite-wahl button").forEach((x) => {
     x.classList.toggle("an", x.dataset.b === b);
     x.onclick = () => { localStorage.setItem("tonBreite", x.dataset.b); menueZeichnen(); tonZeichnen(); };
   });
-  speicherZeichnen(); szenenZeichnen(); gruppenZeichnen();
+  speicherZeichnen(); szenenZeichnen(); gruppenZeichnen(); menueKurz();
   const rg = $("raum-gelernt"), le = ton.lern_ergebnis;
   rg.textContent = ton.lernen ? `👂 Höre zu … ${ton.lernen_erkannt == null ? "" : ton.lernen_erkannt + " von 4 Schaltern erkannt "}(noch ${ton.lernen} s). Jetzt am Pult Bus 1–4 umschalten.`
     : le ? (le.fehler ? "⚠ " : "✓ ") + le.text
@@ -992,6 +1160,82 @@ function menueZeichnen() {
     }
   }
 }
+// Seiten-Kaesten: welche gezeigten Kanaele zusammen auf einer Seite stehen (Farbe wechselt je Seite)
+function seitenMarken() {
+  const l = $("menue-liste"), n = anzahl();
+  l.querySelectorAll(".seite-kopf").forEach((x) => x.remove());
+  let i = 0;
+  for (const z of [...l.querySelectorAll(".kanal-zeile")]) {
+    if (z.classList.contains("weg")) { z.classList.remove("seite-b"); continue; }
+    if (i % n === 0) {
+      const kopf = document.createElement("div"); kopf.className = "seite-kopf"; kopf.textContent = `Seite ${i / n + 1}`;
+      l.insertBefore(kopf, z);
+    }
+    z.classList.toggle("seite-b", Math.floor(i / n) % 2 === 1);
+    i++;
+  }
+}
+// Reihenfolge per Ziehen am Griff (statt vieler Pfeil-Klicks); am Rand scrollt die Liste mit
+let menueZieht = false;
+function kanalZiehen(griff, zeile) {
+  let y0 = null, scrollUhr = null, letzteY = 0;
+  const l = $("menue-liste"), rahmen = $("ton-menue").querySelector(".inhalt");
+  const platz = (y) => {
+    const andere = [...l.querySelectorAll(".kanal-zeile")].filter((z) => z !== zeile);
+    const vor = andere.find((z) => { const r = z.getBoundingClientRect(); return y < r.top + r.height / 2; });
+    if (vor) { if (zeile.nextElementSibling !== vor) l.insertBefore(zeile, vor); }
+    else if (l.lastElementChild !== zeile) l.appendChild(zeile);
+    seitenMarken();
+    zeile.style.transform = "";
+    const r = zeile.getBoundingClientRect();
+    zeile.style.transform = `translateY(${y - (r.top + r.height / 2)}px)`;
+  };
+  // Ereignisse am Dokument: die Zeile wird beim Ziehen umgehaengt, dabei ginge ein Pointer-Capture verloren
+  const bewegen = (e) => { if (y0 == null) return; letzteY = e.clientY; platz(e.clientY); };
+  griff.addEventListener("pointerdown", (e) => {
+    y0 = e.clientY; letzteY = e.clientY; menueZieht = true; zeile.classList.add("zieht");
+    document.addEventListener("pointermove", bewegen); document.addEventListener("pointerup", ende); document.addEventListener("pointercancel", ende);
+    e.preventDefault();
+    scrollUhr = setInterval(() => {
+      const r = rahmen.getBoundingClientRect();
+      const d = letzteY < r.top + 50 ? -8 : letzteY > r.bottom - 50 ? 8 : 0;
+      if (d) { rahmen.scrollTop += d; platz(letzteY); }
+    }, 30);
+  });
+  function ende() {
+    document.removeEventListener("pointermove", bewegen); document.removeEventListener("pointerup", ende); document.removeEventListener("pointercancel", ende);
+    if (y0 == null) return;
+    y0 = null; clearInterval(scrollUhr); zeile.classList.remove("zieht"); zeile.style.transform = "";
+    const x = einst(); x.reihe = [...l.querySelectorAll(".kanal-zeile")].map((z) => z.dataset.name); einstSpeichern(x);
+    menueZieht = false; menueZeichnen(); tonZeichnen();
+  }
+}
+// Aufgeklappte Abschnitte merken
+const menueAuf = () => JSON.parse(localStorage.getItem("tonMenueAuf") || '["kanaele"]');
+document.querySelectorAll("#ton-menue details.abschnitt").forEach((d) => {
+  d.open = menueAuf().includes(d.dataset.a);
+  d.addEventListener("toggle", () => {
+    const s = new Set(menueAuf()); d.open ? s.add(d.dataset.a) : s.delete(d.dataset.a);
+    localStorage.setItem("tonMenueAuf", JSON.stringify([...s]));
+  });
+});
+function menueKurz() {  // was man zugeklappt schon sieht
+  const sz = ton.szene || {};
+  $("sum-szenen").textContent = sz.laedt != null ? `lädt ${zwei(sz.laedt)} …` : sz.ist != null ? `zuletzt ${zwei(sz.ist)}` : "";
+  $("sum-gruppen").textContent = Object.keys(ton.gruppen || {}).length || "";
+  $("sum-ansichten").textContent = Object.keys(ton.ansichten || {}).length || "";
+  const af = ton.abfrage;
+  $("sum-pult").textContent = !ton.verbunden ? "⚠ nicht verbunden" : af && !af.antworten ? "⚠ antwortet nicht" : (ton.fehlt || []).length ? "Adressen fehlen" : "✓";
+  $("demo-info").textContent = DEMO ? "Du siehst gerade das Demo. Nichts wird geschaltet." : demoDa()
+    ? `Zeigt die App ohne Verbindung mit dem letzten Stand (${demoZeit()}). Nichts wird geschaltet – gut zum Herzeigen.`
+    : "Noch kein Stand gemerkt – nach ein paar Minuten mit Verbindung geht es.";
+  $("demo-knopf").textContent = DEMO ? "Demo beenden" : "Demo ansehen";
+  $("demo-knopf").disabled = !DEMO && !demoDa();
+}
+$("demo-knopf").onclick = () => DEMO ? demoBeenden() : demoStarten();
+$("demo-ende").onclick = demoBeenden;
+if (DEMO) { $("demo-leiste").classList.add("an"); $("demo-text").textContent = `Demo · Stand ${demoZeit() || "?"} · nichts wird geschaltet`; }
+
 const zwei = (n) => String(n).padStart(2, "0");
 function szenenZeichnen() {
   const sz = ton.szene || {}, l = $("szenen-liste");
@@ -1099,6 +1343,7 @@ async function abhoerenStart() {
   const ab = new AbortController();
   hoer = { ctx, ab };
   $("hoer-leiste").classList.add("an");
+  if (ton) tonZeichnenSanft();
   try {
     const r = await fetch("/ton/abhoeren?t=" + Date.now(), { signal: ab.signal, cache: "no-store" });
     if (r.status === 401) { location.href = "/app"; return; }
@@ -1141,9 +1386,9 @@ function abhoerenStopp() {
   try { hoer.ctx.close(); } catch (_) {}
   hoer = null;
   $("hoer-leiste").classList.remove("an");
+  if (ton) tonZeichnenSanft();
 }
-$("hoer-start").onclick = () => abhoerenStart();
-$("hoer-stopp").onclick = () => abhoerenStopp();
+$("hoer-stopp").onclick = () => { abhoerenStopp(); if (ton) tonZeichnenSanft(); };
 addEventListener("resize", () => ton && tonZeichnen());
 
 // ======================= SongBeamer =======================
@@ -1153,13 +1398,20 @@ async function sbHolen() {
   if (!sieht(2) || document.hidden) return;
   try {
     const d = await holeJson("/sb/status");
-    if (d) { sb = d; sbZeichnen(); }
+    if (d) { sb = d; sbZeichnen(); if (!DEMO && d.bild && d.bild !== localStorage.getItem("demo:sbbild-k")) sbBildMerken(d.bild); }
     $("sb-hinweis").innerHTML = d && !d.verbunden ? '<div class="hinweis rot">SongBeamer nicht verbunden – läuft SongBeamer?</div>'
       : d && d.meldet === false ? '<div class="hinweis">SongBeamer meldet nichts – SongBeamer neu starten</div>' : "";
   } catch (_) {
     $("sb-hinweis").innerHTML = '<div class="hinweis rot">Keine Verbindung zum Regie-Plugin – ich versuche es weiter …</div>';
   }
   sbUhr = setTimeout(sbHolen, 1000);
+}
+function sbBildMerken(k) {  // fuers Demo: den Hintergrund des Lieds einmal als Bild aufheben
+  localStorage.setItem("demo:sbbild-k", k);
+  echtFetch("/sb/hintergrund?k=" + k).then((r) => r.ok ? r.blob() : null).then((b) => {
+    if (!b) return;
+    const fr = new FileReader(); fr.onload = () => { try { localStorage.setItem("demo:sbbild", fr.result); } catch (_) {} }; fr.readAsDataURL(b);
+  }).catch(() => {});
 }
 // Schrift je Kachel so gross wie moeglich, ohne dass etwas ueber den Rand geht (auch nach Groessenwechsel)
 // Eine Groesse fuers ganze Lied (die der vollsten Folie), wie auf der Leinwand
@@ -1197,7 +1449,7 @@ function sbZeichnen() {
     }
     sb.folien.forEach((x, i) => {
       const d = document.createElement("div"); d.className = "folie"; d.dataset.seite = i + 1;
-      if (sb.bild) d.style.backgroundImage = `url("/sb/hintergrund?k=${sb.bild}")`;
+      if (sb.bild) d.style.backgroundImage = `url("${DEMO ? localStorage.getItem("demo:sbbild") || "" : "/sb/hintergrund?k=" + sb.bild}")`;
       const t = document.createElement("div"); t.className = "teilname"; t.textContent = x.teil ? `${x.teil}${x.nr > 1 ? " (" + x.nr + ")" : ""}` : "";
       const feld = document.createElement("div"); feld.className = "feld";
       const z = document.createElement("div"); z.className = "zeilen";
@@ -1227,6 +1479,14 @@ function sbZeichnen() {
   }
   if ($("sb-plan").classList.contains("offen")) planZeichnen();
 }
+function sbSpalten() {
+  const n = +(localStorage.getItem("sbSpalten") || 2);
+  $("sb-folien").style.gridTemplateColumns = `repeat(${n}, minmax(0, 1fr))`;
+  $("sb-spalten").textContent = "▦ " + n;
+  requestAnimationFrame(folienEinpassen);
+}
+$("sb-spalten").onclick = () => { localStorage.setItem("sbSpalten", String(+(localStorage.getItem("sbSpalten") || 2) % 3 + 1)); sbSpalten(); };
+sbSpalten();
 $("sb-h").onclick = () => befehl({ aktion: "sb_h" });
 $("sb-b").onclick = () => befehl({ aktion: "sb_b" });
 $("sb-plan-knopf").onclick = () => { $("sb-plan").classList.toggle("offen"); if (sb) planZeichnen(); };
@@ -1295,10 +1555,10 @@ async function updatePruefen() {
 }
 updatePruefen(); setInterval(updatePruefen, 30 * 60e3);
 if (window.RegieApp) {  // Adresse aendern nur in der Android-App
-  const z = document.createElement("div"); z.className = "gruppe";
-  z.innerHTML = `<h4>Android-App</h4><div class="klein">Version ${RegieApp.version()} · verbunden mit ${RegieApp.adresse()}</div>
+  const z = document.createElement("div");
+  z.innerHTML = `<div class="unter-titel">Android-App</div><div class="klein">Version ${RegieApp.version()} · verbunden mit ${RegieApp.adresse()}</div>
     <div class="zeile"><button id="adresse-aendern">Andere Adresse …</button></div>`;
-  $("ton-menue").querySelector(".gruppe").parentNode.appendChild(z);
+  $("app-block").querySelector(".rumpf").appendChild(z);
   $("adresse-aendern").onclick = () => RegieApp.adresseAendern();
 }
 function installHinweis() {
@@ -1315,7 +1575,7 @@ function installHinweis() {
 $("inst-ja").onclick = async () => { if (installEreignis) { installEreignis.prompt(); await installEreignis.userChoice; } $("installieren").classList.remove("offen"); localStorage.setItem("installHinweis", "nie"); };
 $("inst-spaeter").onclick = () => { $("installieren").classList.remove("offen"); localStorage.setItem("installHinweis", String(Date.now())); };
 $("inst-nie").onclick = () => { $("installieren").classList.remove("offen"); localStorage.setItem("installHinweis", "nie"); };
-setTimeout(installHinweis, 2500);
+if (!DEMO) setTimeout(installHinweis, 2500);
 
 document.addEventListener("visibilitychange", () => { if (!document.hidden) { if (sieht(1)) tonHolen(); if (sieht(2)) sbHolen(); } });
 zeigeTeil(teil);

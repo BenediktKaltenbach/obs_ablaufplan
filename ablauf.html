@@ -241,6 +241,8 @@
 <div id="platz"></div>
 
 <script>
+// In der Handy-App (iframe): Abfragen laufen ueber die App (merkt den letzten Stand fuers Demo, beantwortet sie im Demo selbst)
+try { if (window.parent !== window && window.parent.regieFetch) window.fetch = window.parent.regieFetch; } catch {}
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c =>
   ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));

@@ -8,11 +8,19 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.WindowManager;
+
+import java.io.ByteArrayInputStream;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.HashMap;
 import android.webkit.CookieManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebResourceError;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
@@ -21,16 +29,21 @@ import android.webkit.WebViewClient;
  * Schlanke Huelle um die Handy-App des Regie-Plugins: Die Seiten kommen immer vom Rechner
  * (http://ADRESSE/app), werden also mit dem Plugin aktuell. Die App selbst merkt sich nur die Adresse,
  * haelt den Bildschirm an und zeigt alles ohne Browserleiste.
+ *
+ * Demo (Nutzer, 23.12.2026): Die App-Seite schickt mit Verbindung ihre eigene Seite und die Ablauf-Seite
+ * (demoMerken). Im Demo liefert die Huelle genau diese unter derselben Adresse aus (gleicher localStorage, dort
+ * liegt der letzte Stand) und laesst nichts ans Netz.
  */
 public class MainActivity extends Activity {
     private static final String START = "file:///android_asset/start.html";
     private WebView web;
     private SharedPreferences prefs;
+    private volatile boolean demo = false;
     // Nie stumm schwarz: haengt eine Seite vom Rechner laenger, zurueck zur Startseite (die versucht es weiter)
     private final Handler uhr = new Handler(Looper.getMainLooper());
     private int fortschritt = 100;
     private final Runnable waechter = () -> {
-        if (fortschritt < 100) web.loadUrl(START + "#fehler=" + Uri.encode(prefs.getString("adresse", "")));
+        if (fortschritt < 100 && !demo) web.loadUrl(START + "#fehler=" + Uri.encode(prefs.getString("adresse", "")));
     };
 
     @Override
@@ -64,7 +77,25 @@ public class MainActivity extends Activity {
             }
 
             @Override
+            public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
+                if (!demo) return null;
+                String schema = r.getUrl().getScheme();
+                if (!"http".equals(schema) && !"https".equals(schema)) return null;  // file:, data:, blob:
+                String p = r.getUrl().getPath() == null ? "" : r.getUrl().getPath();
+                String name = p.equals("/app") || p.equals("/app/") ? "app" : p.equals("/ablauf") || p.equals("/ablauf/") ? "ablauf" : null;
+                try {
+                    File f = name == null ? null : demoDatei(name);
+                    if (f != null && f.exists()) return new WebResourceResponse("text/html", "utf-8", new FileInputStream(f));
+                } catch (Exception ignored) {
+                }
+                // alles andere gibt es im Demo nicht - nichts geht ans Netz
+                return new WebResourceResponse("text/plain", "utf-8", 404, "Demo", new HashMap<>(),
+                        new ByteArrayInputStream(new byte[0]));
+            }
+
+            @Override
             public void onReceivedError(WebView v, WebResourceRequest r, WebResourceError e) {
+                if (demo) return;
                 if (r.isForMainFrame())
                     v.loadUrl(START + "#fehler=" + Uri.encode(prefs.getString("adresse", "")));
             }
@@ -80,6 +111,10 @@ public class MainActivity extends Activity {
                 startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url))));
         if (zustand != null) web.restoreState(zustand);
         else laden();
+    }
+
+    private File demoDatei(String name) {
+        return new File(getFilesDir(), "demo-" + name + ".html");
     }
 
     private int version() {
@@ -122,7 +157,40 @@ public class MainActivity extends Activity {
         public void oeffnen() { runOnUiThread(MainActivity.this::appOeffnen); }
 
         @JavascriptInterface
-        public void adresseAendern() { runOnUiThread(() -> web.loadUrl(START + "#aendern")); }
+        public void adresseAendern() { runOnUiThread(() -> { demo = false; web.loadUrl(START + "#aendern"); }); }
+
+        /** Nur die zwei Seiten der App, nur vollstaendige HTML-Seiten. */
+        @JavascriptInterface
+        public void demoMerken(String name, String inhalt) {
+            if (!("app".equals(name) || "ablauf".equals(name)) || inhalt == null || inhalt.length() < 2000
+                    || !inhalt.contains("<html") || inhalt.length() > 5_000_000) return;
+            try (FileOutputStream aus = new FileOutputStream(demoDatei(name))) {
+                aus.write(inhalt.getBytes(StandardCharsets.UTF_8));
+                prefs.edit().putLong("demo_zeit", System.currentTimeMillis()).apply();
+            } catch (Exception ignored) {
+            }
+        }
+
+        /** Datum des Demo-Stands (leer = gibt es noch nicht). */
+        @JavascriptInterface
+        public String demoDa() {
+            if (prefs.getString("adresse", "").isEmpty() || !demoDatei("app").exists() || !demoDatei("ablauf").exists()) return "";
+            return new java.text.SimpleDateFormat("d.M. HH:mm", java.util.Locale.GERMANY)
+                    .format(new java.util.Date(prefs.getLong("demo_zeit", 0)));
+        }
+
+        @JavascriptInterface
+        public void demoStarten() {
+            runOnUiThread(() -> {
+                if (demoDa().isEmpty()) return;
+                demo = true;
+                uhr.removeCallbacks(waechter);
+                web.loadUrl("http://" + prefs.getString("adresse", "") + "/app?demo=1");
+            });
+        }
+
+        @JavascriptInterface
+        public void demoEnde() { runOnUiThread(() -> { demo = false; laden(); }); }
     }
 
     @Override

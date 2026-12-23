@@ -230,6 +230,14 @@ Der Nutzer startet `einrichten.cmd`, oder du führst die Schritte selbst aus. De
       Change, am Pult ungetestet), Gruppen = `Mikros.gruppen`, Ansicht der App automatisch (`app_stand`).
       Szenen nie am Pult speichern: nur Ansichten (Layout, `ton_ansicht_*`) und EQ-Vorlagen
       (`ton_eq_merken/_anwenden/_loeschen`, nur vollständig bekannter EQ), beides in mischer.json.
+      Ton-App aufgeräumt (Nutzer, 23.12.2026): Fader-Kappe direkt ziehbar (Antippen daneben wählt nur, springt nie;
+      0 dB rastet ein), Feinregler 84 px, Standard ≥ 3 nebeneinander, Blättern seitenweise. Menü in aufklappbaren
+      Abschnitten (`tonMenueAuf`); Reihenfolge per Ziehen am Griff ⠿, Seiten als farbige Kästen. OBS-Kanäle: 🎧 Abhören
+      direkt am Streifen (keine Detailseite mehr). SongBeamer: Spalten 1–3 wählbar (`sbSpalten`, Taste in der Mitte,
+      H/B rechts für den Daumen). Demo (`/app?demo=1`): `regieFetch` merkt alle 15 s die letzten Antworten
+      (`demo:*` in localStorage, auch für den Ablauf-iframe) und beantwortet im Demo alles selbst; Befehle ändern nur
+      die Kopie. Android: `demoMerken` hebt app/ablauf-Seite auf, `shouldInterceptRequest` liefert sie im Demo ohne Netz,
+      Startseite „Demo ansehen“.
       Android-App `android/` (WebView-Hülle ohne AndroidX, `RegieApp`-Brücke: version/adresse/setzeAdresse/
       adresseAendern), gebaut von GitHub Actions nach `apk/Regie.apk` + `apk/version.json` (Commit vom Bot →
       vor dem nächsten Push `git pull`). Schlüssel nur als GitHub-Secrets (`ANDROID_SCHLUESSEL`

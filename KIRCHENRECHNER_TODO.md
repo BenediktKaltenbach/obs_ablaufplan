@@ -339,6 +339,9 @@ App (Vollbild, iOS) braucht es HTTPS → Tailscale mit `*.ts.net`-Zertifikat ein
   einen unbenutzten Kanal am Pult auf ON aus stellen. Prüfen: Ton-Menü → „Stand abfragen“ zeigt „Alle Adressen bekannt“,
   EQ-Werte in der App stimmen mit dem Pult überein, der Probe-Kanal ist danach unverändert. `liedfilter.log`: „Adresse für … gefunden“.
 
+- [ ] Ton-App (23.12.2026): Fader an der Kappe ziehen (am Handy mit dem Finger), Reihenfolge im Menü per Ziehen,
+      Demo in der Android-App ohne WLAN (nach Update der APK erst ein paar Minuten verbunden lassen).
+
 ## 7. Kategorien verfeinern (Wunsch vom 21.12.2026)
 - **Austeilung → Szene „Abendmahl“, immer.** Nicht das ganze Abendmahl (Einsetzungsworte usw.),
   nur die Austeilung. Heute schon so: Steht „Austeilung“ im Punkt, geht er auf die Szene
