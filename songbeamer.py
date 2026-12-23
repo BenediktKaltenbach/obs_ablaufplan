@@ -40,6 +40,7 @@ ENDUNGEN = {
     "bild": {".jpg", ".jpeg", ".png", ".bmp", ".gif", ".tif", ".tiff", ".webp", ".heic"},
     "praesentation": {".ppt", ".pptx", ".pps", ".ppsx", ".pdf", ".odp", ".key", ".xps"},
     "video": {".mp4", ".mov", ".avi", ".wmv", ".mkv", ".m4v", ".mpg", ".mpeg", ".webm", ".flv"},
+    "audio": {".mp3", ".wav", ".wma", ".m4a", ".ogg", ".flac", ".aac"},  # spielt SongBeamer wie ein Video ab
 }
 
 _k32 = ctypes.WinDLL("kernel32", use_last_error=True)
@@ -58,7 +59,7 @@ _TIMEOUT = 121
 
 
 def typ_von(datei: str) -> str:
-    """lied | bild | praesentation | video | sonstiges"""
+    """lied | bild | praesentation | video | audio | sonstiges"""
     endung = PureWindowsPath(datei).suffix.lower()
     return next((t for t, e in ENDUNGEN.items() if endung in e), "sonstiges")
 

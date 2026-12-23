@@ -246,6 +246,8 @@ input[type=text], input[type=number] { font: inherit; background: #151a22; color
 #sb-plus, .sb-plus { display: block; margin: 6px 0 10px; padding: 6px 14px; font-size: 13px; color: var(--leise); background: none; border: 1px dashed var(--linie); }
 #sb-suche { display: none; flex-direction: column; min-height: 0; flex: 1; padding: 0 8px 8px; }
 #sb-plan.suchen #sb-suche { display: flex; } #sb-plan.suchen #sb-plan-liste { display: none; }
+#sb-hochladen { display: none; margin-bottom: 6px; padding: 10px; }
+#sb-suche.medien #sb-hochladen { display: block; }
 #sb-suche input { width: 100%; font-size: 16px; padding: 9px 10px; margin-bottom: 6px; box-sizing: border-box; }
 #sb-treffer { overflow: auto; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; align-content: start; }
 #sb-treffer .karte { text-align: left; padding: 8px; border-radius: 8px; border: 1px solid var(--linie); min-width: 0; }
@@ -411,6 +413,8 @@ input[type=text], input[type=number] { font: inherit; background: #151a22; color
       <div class="titel" style="display:flex;padding:8px"><b style="flex:1">SongBeamer-Plan</b><button id="sb-plan-zu">Zu</button></div>
       <div class="liste" id="sb-plan-liste"></div>
       <div id="sb-suche"><input id="sb-suche-text" type="search" placeholder="Lied suchen (Titel, Nummer, Liederbuch)" autocomplete="off">
+        <button id="sb-hochladen" type="button">📱 Vom Handy hinzufügen …</button>
+        <input id="sb-datei" type="file" accept="image/*,video/*,audio/*,.ppt,.pptx,.pps,.ppsx,.pdf,.odp" hidden>
         <div id="sb-treffer"></div></div>
     </div>
   </section>
@@ -1740,7 +1744,7 @@ function mediumZeichnen(f) {
     w.appendChild(h);
     leiste.append(knopf("‹ Folie zurück", "sb_zurueck"), knopf("Folie weiter ›", "sb_weiter"));
   }
-  if (m.typ === "video") leiste.append(knopf("▶ Abspielen", "sb_video_start"), knopf("■ Stopp", "sb_video_stop"));
+  if (m.typ === "video" || m.typ === "audio") leiste.append(knopf("▶ Abspielen", "sb_video_start"), knopf("■ Stopp", "sb_video_stop"));
   if (leiste.children.length) w.appendChild(leiste);
   f.appendChild(w);
 }
@@ -1815,6 +1819,7 @@ let sucheNr = 0, sucheUhr = null;
 let sucheArt = "lied";
 function sucheAuf(art) {
   sucheArt = art === "medien" ? "medien" : "lied";
+  $("sb-suche").classList.toggle("medien", sucheArt === "medien");
   $("sb-plan").classList.add("suchen"); $("sb-plan-zu").textContent = "‹ Plan";
   $("sb-suche-text").value = "";
   $("sb-suche-text").placeholder = sucheArt === "medien" ? "Bild, PowerPoint, Video suchen (Dateiname, Ordner)" : "Lied suchen (Titel, Nummer, Liederbuch, Text)";
@@ -1822,7 +1827,38 @@ function sucheAuf(art) {
   if (sucheArt === "medien") sucheLaden();  // ohne Suchwort: erst was im Plan steht, dann die neuesten
   setTimeout(() => $("sb-suche-text").focus(), 50);
 }
-const MEDIEN_ZEICHEN = { bild: "🖼", praesentation: "📊", video: "🎬" };
+const MEDIEN_ZEICHEN = { bild: "🖼", praesentation: "📊", video: "🎬", audio: "🎵" };
+async function mediumWaehlen(name, ordner, pfad) {
+  const w = await frage(`„${name}“ (${ordner})`, [{ text: "Jetzt zeigen", wert: "zeigen" }, { text: "Hinten an den Plan", wert: "plan" }]);
+  if (!w) return;
+  befehl({ aktion: "sb_medium", pfad, zeigen: w === "zeigen" });
+  toast(w === "zeigen" ? `SongBeamer zeigt „${name}“` : `„${name}“ geht an den SongBeamer-Plan`);
+  $("sb-plan").classList.remove("suchen"); $("sb-plan-zu").textContent = "Zu";
+  if (w === "zeigen") $("sb-plan").classList.remove("offen");
+}
+// Medien vom eigenen Handy (Nutzer, 23.12.2026): Datei aussuchen -> auf den Rechner ("Medien vom Handy" im
+// Ablauf-Ordner) -> wie aus der Suche zeigen oder hinten an den Plan. XHR wegen Fortschritt bei großen Videos.
+$("sb-hochladen").onclick = () => { if (DEMO) { toast("Im Demo nicht möglich", true); return; } $("sb-datei").click(); };
+$("sb-datei").onchange = () => {
+  const datei = $("sb-datei").files[0]; $("sb-datei").value = "";
+  if (!datei) return;
+  const knopf = $("sb-hochladen"), alt = "📱 Vom Handy hinzufügen …";
+  const x = new XMLHttpRequest();
+  x.open("POST", "/ablauf/medium_hochladen?name=" + encodeURIComponent(datei.name));
+  x.setRequestHeader("X-Liedfilter", "1");
+  x.upload.onprogress = (ev) => { if (ev.lengthComputable) knopf.textContent = `Überträgt … ${Math.round(100 * ev.loaded / ev.total)} %`; };
+  x.onloadend = () => {
+    knopf.textContent = alt; knopf.disabled = false;
+    let d = null; try { d = JSON.parse(x.responseText); } catch (_) { /* leer */ }
+    if (x.status === 413) { toast("Datei zu groß", true); return; }
+    if (x.status !== 200 || !d) { toast("Übertragung fehlgeschlagen", true); return; }
+    if (d.fehler) { toast(d.fehler, true); return; }
+    sucheLaden();
+    mediumWaehlen(d.pfad.split(/[\\/]/).pop(), "Medien vom Handy", d.pfad);
+  };
+  knopf.disabled = true; knopf.textContent = "Überträgt … 0 %";
+  x.send(datei);
+};
 function medienKarten(d, ziel) {
   ziel.innerHTML = d.eintraege.length ? "" : '<div class="mehr">Nichts gefunden.</div>';
   for (const e of d.eintraege) {
@@ -1836,14 +1872,7 @@ function medienKarten(d, ziel) {
       img.src = "/ablauf/medienbild?pfad=" + encodeURIComponent(e.pfad); img.onerror = () => img.remove();
       k.appendChild(img);
     }
-    k.onclick = async () => {
-      const w = await frage(`„${e.name}“ (${e.ordner})`, [{ text: "Jetzt zeigen", wert: "zeigen" }, { text: "Hinten an den Plan", wert: "plan" }]);
-      if (!w) return;
-      befehl({ aktion: "sb_medium", pfad: e.pfad, zeigen: w === "zeigen" });
-      toast(w === "zeigen" ? `SongBeamer zeigt „${e.name}“` : `„${e.name}“ geht an den SongBeamer-Plan`);
-      $("sb-plan").classList.remove("suchen"); $("sb-plan-zu").textContent = "Zu";
-      if (w === "zeigen") $("sb-plan").classList.remove("offen");
-    };
+    k.onclick = () => mediumWaehlen(e.name, e.ordner, e.pfad);
     ziel.appendChild(k);
   }
   if (d.gesamt > d.eintraege.length) ziel.insertAdjacentHTML("beforeend", `<div class="mehr">… und ${d.gesamt - d.eintraege.length} weitere – genauer suchen</div>`);
@@ -1929,7 +1958,7 @@ function planZeichnen() {
   const zeile = document.createElement("div"); zeile.id = "sb-plus-zeile";
   const plus = document.createElement("button"); plus.id = "sb-plus"; plus.textContent = "＋ Lied hinzufügen";
   plus.onclick = () => sucheAuf("lied");
-  const med = document.createElement("button"); med.className = "sb-plus"; med.textContent = "＋ Bild / PowerPoint / Video";
+  const med = document.createElement("button"); med.className = "sb-plus"; med.textContent = "＋ Bild / PowerPoint / Video / Ton";
   med.onclick = () => sucheAuf("medien");  // Nutzer, 23.12.2026: Bilder und PowerPoints öffnen und zeigen
   zeile.append(plus, med); l.appendChild(zeile);
 }

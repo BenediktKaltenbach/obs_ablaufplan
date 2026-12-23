@@ -312,6 +312,9 @@ def starte_panel(port: int, warten_s: float = 10, fern=None) -> Panel | None:
             if self.path == "/ablauf/scan":
                 self._scan()
                 return
+            if self.path.startswith("/ablauf/medium_hochladen"):
+                self._medium_hochladen()
+                return
             if self.path.startswith("/ablauf/hochladen"):
                 self._hochladen()
                 return
@@ -410,6 +413,34 @@ def starte_panel(port: int, warten_s: float = 10, fern=None) -> Panel | None:
             try:
                 erg = {"datei": panel.ablauf.hochladen(name, daten)}
             except (ValueError, OSError) as fehler:
+                erg = {"fehler": str(fehler)}
+            self._antwort(200, json.dumps(erg, ensure_ascii=False).encode())
+
+        def _medium_hochladen(self):
+            """Medium vom Handy (Rumpf = Datei, ?name=...) -> {"pfad"} oder {"fehler"}; danach wie aus der Suche."""
+            from urllib.parse import parse_qs, urlsplit
+            if self.headers.get("X-Liedfilter") != "1":
+                self._antwort(403)
+                return
+            if self._handy() and not self._angemeldet():
+                self._antwort(401)
+                return
+            if panel.ablauf is None:
+                self._antwort(404)
+                return
+            try:
+                laenge = int(self.headers.get("Content-Length", 0))
+            except ValueError:
+                laenge = 0
+            if not 0 < laenge <= panel.ablauf.MEDIUM_MAX:
+                self.close_connection = True
+                self._antwort(413)
+                return
+            name = (parse_qs(urlsplit(self.path).query).get("name") or [""])[0]
+            try:
+                erg = {"pfad": str(panel.ablauf.medium_ablegen(name, self.rfile.read, laenge))}
+            except (ValueError, OSError) as fehler:
+                self.close_connection = True  # Rumpf evtl. nicht ganz gelesen
                 erg = {"fehler": str(fehler)}
             self._antwort(200, json.dumps(erg, ensure_ascii=False).encode())
 

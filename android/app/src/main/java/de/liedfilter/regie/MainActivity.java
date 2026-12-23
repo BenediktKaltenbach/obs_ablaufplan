@@ -17,6 +17,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import android.webkit.CookieManager;
 import android.webkit.JavascriptInterface;
+import android.webkit.ValueCallback;
 import android.webkit.WebResourceError;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
@@ -38,6 +39,9 @@ public class MainActivity extends Activity {
     private static final String START = "file:///android_asset/start.html";
     private WebView web;
     private SharedPreferences prefs;
+    // Datei vom Handy (Medien hinzufuegen, Nutzer 23.12.2026): <input type=file> braucht in der WebView das hier
+    private static final int DATEI_WAHL = 7;
+    private ValueCallback<Uri[]> dateiRueckruf;
     private volatile boolean demo = false;
     // Nie stumm schwarz: haengt eine Seite vom Rechner laenger, zurueck zur Startseite (die versucht es weiter)
     private final Handler uhr = new Handler(Looper.getMainLooper());
@@ -105,6 +109,19 @@ public class MainActivity extends Activity {
             public void onProgressChanged(WebView v, int p) {
                 fortschritt = p;
                 if (p >= 100) uhr.removeCallbacks(waechter);
+            }
+
+            @Override
+            public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> rueckruf, FileChooserParams params) {
+                if (dateiRueckruf != null) dateiRueckruf.onReceiveValue(null);
+                dateiRueckruf = rueckruf;
+                try {
+                    startActivityForResult(params.createIntent(), DATEI_WAHL);
+                } catch (Exception e) {
+                    dateiRueckruf = null;
+                    return false;
+                }
+                return true;
             }
         });
         web.setDownloadListener((url, ua, cd, typ, laenge) ->
@@ -322,6 +339,16 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public void demoEnde() { runOnUiThread(() -> { demo = false; laden(); }); }
+    }
+
+    @Override
+    protected void onActivityResult(int anfrage, int ergebnis, Intent daten) {
+        if (anfrage == DATEI_WAHL && dateiRueckruf != null) {
+            dateiRueckruf.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(ergebnis, daten));
+            dateiRueckruf = null;
+            return;
+        }
+        super.onActivityResult(anfrage, ergebnis, daten);
     }
 
     @Override

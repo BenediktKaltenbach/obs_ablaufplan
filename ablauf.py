@@ -49,7 +49,7 @@ from songbeamer import ENDUNGEN, typ_von
 
 # Bilder/Praesentationen/Videos, die zu einem Ablaufpunkt gehoeren ("Medien")
 _PLUGIN_ORDNER = Path(__file__).resolve().parent
-MEDIEN_ENDUNGEN = ENDUNGEN["bild"] | ENDUNGEN["praesentation"] | ENDUNGEN["video"]
+MEDIEN_ENDUNGEN = ENDUNGEN["bild"] | ENDUNGEN["praesentation"] | ENDUNGEN["video"] | ENDUNGEN["audio"]
 MEDIEN_WORT_RE = re.compile(r"\b(bild|bilder|foto|fotos|powerpoint|ppt|pr(ä|ae)sentation|video|film|clip)\b", re.I)
 MEDIEN_FUELLWOERTER = {"eine", "einer", "einem", "einen", "dazu", "ueber", "über", "nach", "von", "mit", "und",
                        "der", "die", "das", "dem", "den", "zum", "zur", "fuer", "für", "auf", "beamer", "zeigen",
@@ -1171,6 +1171,48 @@ class Ablauf:
         tmp.replace(ziel)
         log.info("ABLAUF: hochgeladen: %s (%d Bytes)", ziel.name, len(daten))
         return ziel.name
+
+    MEDIUM_MAX = 4 * 1024 ** 3  # Videos vom Handy koennen gross sein
+    HANDY_MEDIEN = "Medien vom Handy"
+
+    def medien_ablage(self) -> Path:
+        """Ordner fuer Medien vom Handy: im Ablauf-Ordner (Kirche: OneDrive, also auf allen Rechnern; die
+        Mediensuche findet ihn), sonst in SongBeamers Datenordner."""
+        if self.ordner.is_dir():
+            return self.ordner / self.HANDY_MEDIEN
+        import sbplan
+        return Path(sbplan.sb_ordner()["daten"]) / self.HANDY_MEDIEN
+
+    def medium_ablegen(self, name: str, lesen, laenge: int) -> Path:
+        """Bild/PowerPoint/Video/Ton vom Handy (Nutzer, 23.12.2026) stueckweise in die Ablage schreiben.
+        lesen(n) -> bytes (HTTP-Rumpf). Nie ueberschreiben: gleicher Name -> " (2)" usw."""
+        name = re.sub(r'[\\/:*?"<>|\x00-\x1f]', "_", Path(name or "").name).strip(" .")
+        if Path(name).suffix.lower() not in MEDIEN_ENDUNGEN:
+            raise ValueError("Nur Bilder, PowerPoint/PDF, Videos und Tondateien")
+        if not 0 < laenge <= self.MEDIUM_MAX:
+            raise ValueError("Datei zu groß")
+        ablage = self.medien_ablage()
+        ablage.mkdir(parents=True, exist_ok=True)
+        ziel, n = ablage / name, 2
+        while ziel.exists():
+            ziel = ablage / f"{Path(name).stem} ({n}){Path(name).suffix}"
+            n += 1
+        tmp = ziel.with_name(ziel.name + ".teil")
+        rest = laenge
+        try:
+            with open(tmp, "wb") as f:
+                while rest > 0:
+                    stueck = lesen(min(rest, 1 << 20))
+                    if not stueck:
+                        raise ValueError("Übertragung abgebrochen")
+                    f.write(stueck)
+                    rest -= len(stueck)
+            tmp.replace(ziel)
+        except BaseException:
+            tmp.unlink(missing_ok=True)
+            raise
+        log.info("ABLAUF: vom Handy: %s (%d Bytes)", ziel, laenge)
+        return ziel
 
     def laden(self, name: str) -> None:
         """Ablauf-Datei laden (mit den gemerkten Aenderungen) oder, mit

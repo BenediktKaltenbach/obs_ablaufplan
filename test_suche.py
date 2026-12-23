@@ -76,5 +76,22 @@ jpg = a.medien_bild(str(medien / "Advent" / "Kerze.jpg"))
 pruefe("Vorschaubild", bool(jpg) and jpg[:2] == b"\xff\xd8" and Image.open(__import__("io").BytesIO(jpg)).width == 320)
 pruefe("Medien-Suche findet es", [e["name"] for e in a.medien_auswahl("kerze")["eintraege"]] == ["Kerze.jpg"])
 
+# Medien vom Handy: stueckweise in "Medien vom Handy" im Ablauf-Ordner, nie ueberschreiben, danach zeigbar
+import io as _io
+(tmp / "ablaeufe").mkdir(exist_ok=True)
+_mp3 = b"ID3" + bytes(range(256)) * 9000
+z1 = a.medium_ablegen("../../Predigt Lied.mp3", _io.BytesIO(_mp3).read, len(_mp3))
+pruefe("vom Handy abgelegt", z1 == tmp / "ablaeufe" / "Medien vom Handy" / "Predigt Lied.mp3" and z1.read_bytes() == _mp3, str(z1))
+z2 = a.medium_ablegen("Predigt Lied.mp3", _io.BytesIO(b"x").read, 1)
+pruefe("gleicher Name -> (2)", z2.name == "Predigt Lied (2).mp3" and z1.read_bytes() == _mp3)
+pruefe("hochgeladenes Medium darf gezeigt werden", a.medien_datei(str(z1)) is not None)
+pruefe("in der Medien-Suche", "Predigt Lied.mp3" in [e["name"] for e in a.medien_auswahl("predigt")["eintraege"]])
+for _name, _daten, _laenge, _warum in (("boese.exe", b"x", 1, "falsche Endung"), ("leer.mp4", b"", 5, "abgebrochen")):
+    try:
+        a.medium_ablegen(_name, _io.BytesIO(_daten).read, _laenge)
+        pruefe(f"abgelehnt: {_warum}", False)
+    except ValueError:
+        pruefe(f"abgelehnt: {_warum}", not any((tmp / "ablaeufe" / "Medien vom Handy").glob("*.teil")))
+
 print(f"FEHLER: {fehler}" if fehler else "Alles in Ordnung")
 sys.exit(1 if fehler else 0)

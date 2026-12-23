@@ -332,6 +332,8 @@ function mikroChips(z, ziel, standard) {
   return z.an.map(n => chip(n, "an")).join(" ") + " " + z.aus.map(n => chip(n, "aus")).join(" ") + " " + plus;
 }
 
+// Handy/App: Mikros am Punkt nur, wenn die Mikro-Steuerung an ist (Nutzer, 23.12.2026), wie die Szenen-Auswahl
+const handyMikros = (p, i) => stand.mikros && stand.mikros.automatisch ? punktMikros(p, i) : "";
 function punktMikros(p, i) {
   if (!stand.mikros || !stand.mikros.kanaele.length || !p.mikros) return "";
   return mikroChips(p.mikros, { i }, !p.mikros_eigen)
@@ -539,7 +541,7 @@ function zeile(p, i) {
       <button class="weg entfernen${bestaetigen["loeschen-" + i] ? " scharf" : ""}" data-aktion="loeschen" data-i="${i}" data-key="loeschen-${i}"
         title="Punkt aus dieser Liste entfernen (zweimal klicken). Die Ablauf-Datei bleibt unverändert.">${bestaetigen["loeschen-" + i] ? "Entfernen?" : "×"}</button></div>
     ${sbZeilen(p, i)}${notizZeilen(p, i)}${medienZeilen(p, i)}${auswahlKasten(i)}
-    <div class="unten">${HANDY ? (stand.kameras_auto ? kameraAuswahl(p, i) : "") : `${katAuswahl(p, i)} ${kameraAuswahl(p, i)} ${punktMikros(p, i)}`}</div></div>`;
+    <div class="unten">${HANDY ? `${stand.kameras_auto ? kameraAuswahl(p, i) : ""} ${handyMikros(p, i)}` : `${katAuswahl(p, i)} ${kameraAuswahl(p, i)} ${punktMikros(p, i)}`}</div></div>`;
 }
 
 // ⓘ bei „meldet nichts“: bleibt offen, auch wenn der Kopf neu gezeichnet wird
@@ -854,7 +856,7 @@ function zeichnen(s) {
         <div class="leise">Jetzt · ${esc(katName(p.kategorie) || "ohne Kategorie")}${p.kamera_wirkt && s.kameras_auto ?" · Szene " + esc(p.kamera_wirkt) : ""}</div>
         <div class="text">${esc(p.text)}</div>
         ${sbZeilen(p, s.aktuell)}${mikroJetzt(s.mikros)}${medienZeilen(p, s.aktuell)}${auswahlKasten(s.aktuell)}
-        <div class="unten" style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap;align-items:center">${HANDY ? (s.kameras_auto ? kameraAuswahl(p, s.aktuell) : "")
+        <div class="unten" style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap;align-items:center">${HANDY ? `${s.kameras_auto ? kameraAuswahl(p, s.aktuell) : ""} ${handyMikros(p, s.aktuell)}`
           : `${katAuswahl(p, s.aktuell)} ${kameraAuswahl(p, s.aktuell)} ${punktMikros(p, s.aktuell)}`}
           <button class="klein" data-aktion="auswahl" data-i="${s.aktuell}" title="Bild, PowerPoint oder Video anhängen">+ Bild/PP/V</button></div>
         <div class="knoepfe"><button id="b-zurueck" title="Einen Punkt zurück">◀ Zurück</button>

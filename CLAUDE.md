@@ -293,6 +293,16 @@ Der Nutzer startet `einrichten.cmd`, oder du führst die Schritte selbst aus. De
       **MP4 spielt SongBeamer am Laptop nicht** (Dauer 0 s: Video über DirectShow, Windows hat dafür keinen MP4-Leser);
       AVI (MJPEG) und WMV gehen. Test-Dateien am Laptop: `Dokumente\SongBeamer\Test-PowerPoint.pptx`,
       `…\Videos\Test-Video.avi` (spielt), `…\Videos\Test-Video.mp4` (spielt nicht) – 23.12.2026.
+      Audio (Nutzer, 23.12.2026): `ENDUNGEN["audio"]` (mp3, wav, wma, m4a, ogg, flac, aac) ist Medium wie Video
+      (Suche, `sb_medium`, Abspielen/Stopp in der App). MP3 aus der App geladen + `Presenter_VideoPlay` gesendet; ob
+      SongBeamer sie abspielt, nicht gesehen (Fenster minimiert) – AM RECHNER PRÜFEN.
+      Medien vom Handy (Nutzer, 23.12.2026): „📱 Vom Handy hinzufügen …“ in der Mediensuche → POST
+      `/ablauf/medium_hochladen?name=` (stückweise auf die Platte, bis 4 GB, `.teil` → umbenennen, nie überschreiben)
+      → `<Ablauf-Ordner>\Medien vom Handy\` (Kirche: OneDrive) → wie aus der Suche zeigen/anhängen. Android-Hülle:
+      `onShowFileChooser`/`onActivityResult` (sonst tut `<input type=file>` in der WebView nichts). Handy-Videos sind
+      meist MP4 – siehe oben, SongBeamer am Laptop spielt MP4 nicht.
+      Mikros in der App (Nutzer, 23.12.2026): an Punkt und „Jetzt“ die Mikro-Chips (`handyMikros`), nur wenn die
+      Mikro-Steuerung auf automatisch steht.
       Symbol unten rechts (`symbolleiste.py`, ctypes, Nutzer 23.12.2026): Zustand, Regie im Browser, Protokoll,
       Beenden mit Rückfrage. Eigener Prozessname: `regie_exe.py` kopiert den venv-Starter nach
       `.venv\Scripts\Regie-Plugin.exe` (Versionsangaben + `regie.ico` aus `symbol_bauen.py`); Autostart und OBS-Skript
