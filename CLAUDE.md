@@ -136,7 +136,7 @@ Der Nutzer startet `einrichten.cmd`, oder du führst die Schritte selbst aus. De
     - Am echten Pult prüfen: `KIRCHENRECHNER_TODO.md` Abschnitt 5b.
   - **Stand 21.12.2026 abends (Laptop, Tests grün, mit echtem Pult/OBS noch nicht):**
     - Mikros je Punkt wie Kameras: je Kategorie Standard (An-/Aus-Mikros), am Punkt × / + / ↺.
-      An-Mikro: für den Punkt an, danach wieder aus (wenn vorher aus); Aus-Mikro umgekehrt.
+      An-Mikro: für den Punkt an, danach immer aus (Nutzer, 24.12.2026), außer der nächste Punkt will es; Aus-Mikro: danach an, wenn vorher an; Video: wie vorher.
     - Fader: „normal“ wird beim Lernen gemerkt; Warnung nahe −∞, Hinweis deutlich unter normal.
     - `ton.py`: Live-Warnung bei Übersteuerung im Stream-Ton.
       **Die Rauschunterdrückung in OBS war die Ursache für das Scheppern im Stream** (Nutzer,

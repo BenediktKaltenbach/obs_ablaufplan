@@ -328,7 +328,7 @@ function mikroChips(z, ziel, standard) {
   if (!m || !m.kanaele.length || !z) return "";
   const d = ziel.i !== undefined ? `data-i="${ziel.i}"` : `data-kategorie="${ziel.kategorie}"`;
   const chip = (n, w, namen) => `<span class="mkc ${w}${standard ? " std" : ""}" title="${namen ? esc(n) + ": " + esc(namen.join(", ")) + " – " : mikroKurz(n) !== n ? esc(n) + " – " : ""}${w === "an"
-      ? "An-Mikro: wird für diesen Punkt eingeschaltet und danach wieder aus (wenn es vorher aus war)"
+      ? "An-Mikro: wird für diesen Punkt eingeschaltet und geht danach immer aus, außer der nächste Punkt braucht es auch"
       : "Aus-Mikro: wird für diesen Punkt ausgeschaltet und danach wieder an (wenn es vorher an war)"}${standard ? " – Standard der Kategorie" : ""}"><span class="mi">${namen ? "👥" : w === "an" ? "🎤" : "🔇"}</span>${esc(mikroKurz(n))}<button class="x" data-aktion="mk_weg" ${d} data-name="${esc((namen || [n]).join("\n"))}" title="Entfernen${ziel.i !== undefined ? " (nur bei diesem Punkt)" : ""}">×</button></span>`;
   const frei = w => m.kanaele.map(k => k.name).filter(n => !z[w].includes(n));
   const opt = w => Object.entries(m.gruppen || {}).filter(([, g]) => g.some(n => !z[w].includes(n)))

@@ -383,7 +383,16 @@ def main() -> None:
         time.sleep(0.5)
         m.punkt("lied", "Lied")
         time.sleep(0.6)
-        pruefe(("cc:1:68", False) not in pult.geschaltet, f"Kanzel war vorher an: bleibt an ({pult.geschaltet})")
+        pruefe(pult.zustand["cc:1:68"] is False, f"Kanzel war vorher schon an: geht danach trotzdem aus ({pult.geschaltet})")
+        m.punkt("film", "Video")
+        m.kategorien["film"] = {"an": ["Kanzel"], "aus": []}
+        pult.zustand["cc:1:68"] = True
+        m.punkt("film", "Video 2")
+        time.sleep(0.2)
+        m.punkt("lied", "Lied")
+        time.sleep(0.6)
+        pruefe(pult.zustand["cc:1:68"] is True, "Video: PC-Ton war vorher an und bleibt an")
+        m.kategorien["film"] = {"an": [], "aus": []}
 
         pult.zustand["cc:1:68"] = False
         pult.geschaltet.clear()

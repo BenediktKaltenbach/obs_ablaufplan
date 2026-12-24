@@ -7,7 +7,8 @@
   Ein Ablaufpunkt kann eigene Listen haben (im Dock am Punkt mit x / + geaendert, wie die Kamera);
   sonst gilt der Standard seiner Kategorie. Was in keiner Liste steht, bleibt, wie es ist.
   - An-Mikros (z. B. Kanzel): werden fuer den Punkt eingeschaltet, falls sie nicht schon an
-    sind, und danach wieder aus - aber nur, wenn sie vor dem Punkt aus waren.
+    sind, und danach immer wieder aus - auch wenn sie vorher schon an waren (Nutzer, 24.12.2026).
+    Ausnahme Video ("Film", z. B. PC-Ton): danach wie vorher.
   - Aus-Mikros (z. B. Raum-/Musikmikros waehrend der Predigt): werden fuer den Punkt
     ausgeschaltet und danach wieder an - wenn sie vorher an waren.
   - Folgt ein Punkt, der dasselbe will, bleibt das Mikro, wie es ist; zurueckgestellt wird erst,
@@ -348,6 +349,8 @@ class Mikros:
                 # das gerade ausgehen sollte, als "vorher an" und blieb danach an (24.12.2026)
                 offen = False if name in self._aus_um else True if name in self._an_offen else ist
                 self._vorher[name] = (not an) if offen is None else offen
+            if an and not film:
+                self._vorher[name] = False  # Mikro eines Punkts: danach immer aus (Nutzer, 24.12.2026)
             if ist != an or name in self._aus_um or name in self._an_offen:
                 self._planen(name, an, jetzt)
         for name in [n for n in self._vorher if n not in soll]:
@@ -356,7 +359,7 @@ class Mikros:
                 continue
             ist = self.ist(name)
             if ist != zurueck or name in self._aus_um or name in self._an_offen:
-                log.info("MIKROS: %s zurück auf %s (wie vor dem Punkt)", name, "an" if zurueck else "aus")
+                log.info("MIKROS: %s nach dem Punkt wieder %s", name, "an" if zurueck else "aus")
                 self._planen(name, zurueck, jetzt)
 
     # --- Faden: verbinden, schalten, lernen ---------------------------------------
