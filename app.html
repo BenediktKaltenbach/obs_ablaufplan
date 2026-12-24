@@ -1768,15 +1768,15 @@ function mediumZeichnen(f) {
   }
   f.appendChild(w);
 }
-const tonUhr = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+const sbUhrzeit = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 function sbTonZeichnen() {
   const t = sb.ton, z = $("sb-tonzeit"), l = $("sb-tonleiste");
-  if (z) z.textContent = t && t.pfad_gleich ? `${tonUhr(t.pos_s)} / ${tonUhr(t.dauer_s)}` : "";
+  if (z) z.textContent = t && t.pfad_gleich ? `${sbUhrzeit(t.pos_s)} / ${sbUhrzeit(t.dauer_s)}` : "";
   const oben = !!(t && !t.pfad_gleich);  // läuft weiter, obwohl SongBeamer schon etwas anderes zeigt
   l.hidden = !oben;
   if (oben) {
     l.innerHTML = "";
-    const n = document.createElement("span"); n.className = "n"; n.textContent = `🎵 ${t.datei} · ${tonUhr(t.pos_s)} / ${tonUhr(t.dauer_s)}`;
+    const n = document.createElement("span"); n.className = "n"; n.textContent = `🎵 ${t.datei} · ${sbUhrzeit(t.pos_s)} / ${sbUhrzeit(t.dauer_s)}`;
     const b = document.createElement("button"); b.textContent = "■ Stopp"; b.onclick = () => befehl({ aktion: "sb_ton_stop" });
     l.append(n, b);
   }
