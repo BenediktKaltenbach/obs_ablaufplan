@@ -184,6 +184,14 @@ def main() -> int:
         a.mikros = Pult()
         pruefe(a._ohne_headset("predigt", None) == {"an": ["Kanzel"], "aus": ["Altar", "Headset"]}, "Predigt: Kanzel an, Headset aus")
         pruefe(a._ohne_headset("liturgie", None) is None, "Liturgie (Altar) bleibt, wie sie ist")
+        am_punkt = {"an": ["Headset"], "aus": []}
+        pruefe(a._ohne_headset("predigt", am_punkt) is am_punkt, "Headset am Punkt selbst eingetragen: gilt auch ohne Headset")
+        i = next(n for n, p in enumerate(a.punkte) if not p.get("anfang"))
+        alt = (a.punkte[i]["kategorie"], a.punkte[i].get("mikros"))
+        a.punkte[i]["kategorie"], a.punkte[i]["mikros"] = "predigt", None
+        zeigt = lambda: a._ohne_headset("predigt", a.punkte[i]["mikros"]) or a.punkte[i]["mikros"]
+        pruefe(zeigt()["an"] == ["Kanzel"], "Ablauf zeigt, was wirklich geschaltet wird (Kanzel)")
+        a.punkte[i]["kategorie"], a.punkte[i]["mikros"] = alt
         a.mikros = None
 
         print("6) Anderer Rechner: Plan wird uebernommen")

@@ -175,6 +175,8 @@ Der Nutzer startet `einrichten.cmd`, oder du führst die Schritte selbst aus. De
       (`liederindex.py`) aus alten .col + docx (gleiches Datum). Fragen nach dem Laden (Lied mit
       Vorschau, Strophen, Headset, Kategorie; `test_plan.py`). Psalmen: Wechsel-Format (`##2`/`##1`)
       bevorzugt. Abendmahl = nur Austeilung, Rest Liturgie (kategorien.json Version 2 zieht um).
+    - „Ohne Headset“ (`_ohne_headset`, 24.12.2026): ersetzt Headset durch Kanzel nur beim Standard der Kategorie; am Punkt
+      selbst Eingetragenes gilt immer. Die Chips am Punkt zeigen, was wirklich geschaltet wird.
     - Assistent `assistent.html` (`/assistent`): dieselben Fragen klassisch, eine pro Seite, mit Zurück
       (`ablauf_frage` mit `zurueck`). Nutzer: die meisten Fragen (v. a. Lieder) beantwortet der Pfarrer
       dort Stück für Stück, ohne Dock drumherum; im Dock nur noch, was offen bleibt.

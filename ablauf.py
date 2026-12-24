@@ -2889,7 +2889,7 @@ class Ablauf:
                         return
                     # nur die Abweichung vom Standard zaehlt (basis), siehe Mikros.zuordnung
                     basis = self.mikros.zuordnung(p["kategorie"])
-                    z = self.mikros.zuordnung(p["kategorie"], p.get("mikros"))
+                    z = self.mikros.zuordnung(p["kategorie"], self._ohne_headset(p["kategorie"], p.get("mikros")))
                     z = {s: [n for n in z.get(s, []) if n != name] for s in ("an", "aus")}
                     if wert:
                         z[wert].append(name)
@@ -3322,9 +3322,9 @@ class Ablauf:
             kategorie, eigen, text = "film", None, "Video: " + text
         elif self._ton_laeuft():  # Ton vom PC: dieselben Mikros wie beim Video (PC-Kanal)
             kategorie, eigen, text = "film", None, "Ton: " + text
-        elif self.optionen.get("headset") is False:  # ohne Headset: z. B. Kanzel-Mikro statt Headset
+        else:
             eigen = self._ohne_headset(kategorie, eigen)
-            naechste_eigen = self._ohne_headset(naechste, naechste_eigen)
+        naechste_eigen = self._ohne_headset(naechste, naechste_eigen)
         fuer = (self.aktuell, text, kategorie, naechste, json.dumps(eigen), json.dumps(naechste_eigen))
         if fuer != self._mikros_fuer:
             self._mikros_fuer = fuer
@@ -3724,8 +3724,9 @@ class Ablauf:
 
     def _ohne_headset(self, kategorie: str | None, eigen: dict | None) -> dict | None:
         """Mikro-Listen eines Punkts, wenn der Gottesdienst ohne Headset ist: Headset-Mikros
-        bleiben aus, das Ersatz-Mikro (Kanzel) kommt an ihre Stelle."""
-        if self.mikros is None or (kategorie is None and eigen is None):
+        bleiben aus, das Ersatz-Mikro (Kanzel) kommt an ihre Stelle - nur beim Standard der Kategorie. Was am
+        Punkt selbst eingetragen ist, gilt (24.12.2026: Headset stand am Punkt und wurde trotzdem ausgeschaltet)."""
+        if self.optionen.get("headset") is not False or self.mikros is None or eigen is not None or kategorie is None:
             return eigen
         z = self.mikros.zuordnung(kategorie, eigen)
         namen = [k["name"] for k in self.mikros.kanaele]
@@ -3765,7 +3766,7 @@ class Ablauf:
         with self.lock:
             punkte = [{"text": p["text"], "kategorie": p["kategorie"], "kamera": p["kamera"],
                        "kamera_wirkt": self.kamera_von(p), "kamera_standard": self.standard_kamera(p),
-                       "mikros": (self.mikros.zuordnung(p["kategorie"], p.get("mikros"))
+                       "mikros": (self.mikros.zuordnung(p["kategorie"], self._ohne_headset(p["kategorie"], p.get("mikros")))
                                   if self.mikros is not None else None),
                        "mikros_eigen": p.get("mikros") is not None,
                        "anfang": bool(p.get("anfang")), "erledigt": p["erledigt"], "eigen": bool(p.get("eigen")),

@@ -247,6 +247,8 @@ class Mikros:
                 if name in self._aus_um or name in self._an_offen:
                     continue  # wird gleich geschaltet
                 ist = self.ist(name)
+                if an and self.automatisch and not (self._kanal(name) or {}).get("midi"):
+                    aus.append(f"{name} soll an sein, ist aber nicht gelernt – bitte am Pult einschalten")
                 if ist is not None and ist != an:
                     aus.append(f"{name} ist {'aus' if an else 'an'} – sollte {'an' if an else 'aus'} sein")
             jetzt = [n for n, an in self.soll().items() if an]
