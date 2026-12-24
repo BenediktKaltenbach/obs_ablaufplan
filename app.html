@@ -68,6 +68,7 @@ body.breit #kopf .teilen { display: block; }
 /* … und gestrichelt, was der naechste Punkt an haben will (wie die naechste Folie im SongBeamer-Teil) */
 .streifen.naechste:not(.gewaehlt) { border-color: rgba(240,160,60,.5); border-style: dashed; }
 .streifen.jetzt, .streifen.gruppen-streifen.jetzt { background: linear-gradient(180deg, rgba(240,160,60,.30), rgba(240,160,60,.08) 45%, var(--flaeche)); }
+#ton-seiten.zurueck { color: var(--text, #fff); cursor: pointer; text-decoration: underline dotted; }
 #ton-godi { font-size: 13px !important; min-width: 0 !important; padding: 4px 8px !important; }
 #ton-godi.an { background: rgba(240,160,60,.25); border-color: rgba(240,160,60,.7); }
 .streifen .name { font-weight: 700; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -809,9 +810,14 @@ const rang = (e, k) => { const i = e.reihe.indexOf(k.name), v = VORNE.indexOf(k.
 // nach Kanalnummer. Gilt für dieses Gerät; ohne geladenen Ablauf (relevant = null) bleibt alles wie eingestellt.
 let nurGodi = localStorage.getItem("tonNurGodi") === "1";
 const imGodi = (k, namen) => istGruppe(k) ? k.namen.some((n) => namen.has(n)) : namen.has(k.name);
+// Gruppe geöffnet („Kanäle ›“, Nutzer 24.12.2026): die Gruppe und daneben ihre Kanäle zum einzeln Regeln
+let gruppeOffen = null;
 function sichtbare() {
   if (!ton) return [];
   const e = einst(), alle = ton.kanaele;
+  const g = gruppeOffen && alle.find((k) => istGruppe(k) && k.name === gruppeOffen);
+  if (g) return [g, ...g.namen.map((n) => alle.find((k) => !istGruppe(k) && k.name === n)).filter(Boolean)];
+  gruppeOffen = null;
   if (nurGodi && Array.isArray(ton.relevant)) {
     const rel = new Set(ton.relevant);
     const stufe = (k) => istObs(k) ? 0 : istGruppe(k) ? 1 : 2;
@@ -894,7 +900,9 @@ function tonZeichnen() {
     if (s.dataset.sch !== sch) { s.dataset.sch = sch; s.innerHTML = ""; for (const k of zeigen) s.appendChild(streifen(k)); }
     zeigen.forEach((k, i) => s.children[i]._auffrischen(k));
   }
-  $("ton-seiten").textContent = liste.length ? `Seite ${ab / n + 1} von ${Math.ceil(liste.length / n)}` : "–";
+  $("ton-seiten").textContent = gruppeOffen ? `‹ ${gruppeOffen} · alle Kanäle` + (liste.length > n ? ` (${ab / n + 1}/${Math.ceil(liste.length / n)})` : "")
+    : liste.length ? `Seite ${ab / n + 1} von ${Math.ceil(liste.length / n)}` : "–";
+  $("ton-seiten").classList.toggle("zurueck", !!gruppeOffen);
   godiKnopf();
   $("ton-zurueck").disabled = ab <= 0;
   $("ton-vor").disabled = ab + n >= liste.length;
@@ -924,11 +932,12 @@ function streifen(k0) {
   const eq = document.createElement("button"); eq.className = "eq-knopf"; eq.textContent = istObs(k) ? "🎧 Abhören" : istGruppe(k) ? "Kanäle ›" : "EQ ›";
   eq.onclick = () => {
     if (istObs(k)) { if (hoer) abhoerenStopp(); else abhoerenStart(); tonZeichnenSanft(); return; }
-    if (istGruppe(k)) { $("ton-menue").classList.add("offen"); $("gruppen-block").open = true; menueZeichnen(); $("gruppen-block").scrollIntoView(); return; }
+    if (istGruppe(k)) { gruppeOffen = gruppeOffen === k.name ? null : k.name; ab = 0; tonZeichnen(); return; }
     auswahl = { name: k.name, param: auswahl?.name === k.name ? auswahl.param : istObs(k) ? "obs_vol" : "low_g" }; $("detail").classList.add("offen"); $("teil1").classList.add("detail-offen"); tonZeichnen(); };
   d.appendChild(eq);
   d._auffrischen = (neu) => {
     k = neu; d._k = neu;
+    if (istGruppe(k)) eq.textContent = gruppeOffen === k.name ? "‹ Alle" : "Kanäle ›";
     d.className = "streifen" + (istGruppe(k) ? " gruppen-streifen" : "") + (auswahl && auswahl.name === k.name ? " gewaehlt" : "")
       + (!istObs(k) && imGodi(k, new Set(ton.jetzt || [])) ? " jetzt"
          : !istObs(k) && imGodi(k, new Set(ton.naechste || [])) ? " naechste" : "");
@@ -1392,6 +1401,7 @@ let eqZug = null;
 })();
 
 // Menue: Auswahl, Reihenfolge, neuer Kanal, Breite, Raum lernen
+$("ton-seiten").onclick = () => { if (gruppeOffen) { gruppeOffen = null; ab = 0; tonZeichnen(); } };
 $("ton-menue-knopf").onclick = () => { $("ton-menue").classList.add("offen"); menueZeichnen(); };
 $("menue-zu").onclick = () => { $("ton-menue").classList.remove("offen"); tonZeichnen(); };
 function menueZeichnen() {
