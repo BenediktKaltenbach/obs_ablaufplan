@@ -323,7 +323,7 @@ Der Nutzer startet `einrichten.cmd`, oder du führst die Schritte selbst aus. De
       `/ablauf/liedwahl?i=`, Suche) und Musik – keine Bilder/Videos. Wahl → `ablauf_lied_setzen` (`lied_hand`: geht vor der
       Plan-Zuordnung, Prüfung sucht genau diese Datei im Plan), auf Wunsch `sb_hinzufuegen` (Häkchen, Standard an).
       Bei anderen Punkten: Lieder aus der Suche = neuer Liedpunkt danach (`ablauf_einfuegen`).
-      Ton-Teil „Nur Godi“ (Nutzer, 24.12.2026): Knopf in der unteren Leiste (je Gerät, `tonNurGodi`): nur OBS, Gruppen mit
+      Ton-Teil „Nur Godi“ (Nutzer, 24.12.2026): Knopf rechts unter fein/grob (je Gerät, `tonNurGodi`): nur OBS, Gruppen mit
       relevanten Mitgliedern, dann relevante Mikros nach Kanalnummer. Relevant = An-Listen aller Punkte (mit „ohne Headset“,
       Film-Mikros wenn Video/Ton am Punkt; `Ablauf.relevante_mikros`, `/ton/status` → `relevant`, null = kein Ablauf).
       Farbig hinterlegt (`.streifen.jetzt`): was der laufende Punkt an haben will (`jetzt` = `Mikros.soll()`, nach H auch
