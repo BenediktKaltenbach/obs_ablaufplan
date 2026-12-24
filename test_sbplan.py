@@ -265,6 +265,12 @@ def test_suche(tmp: Path) -> None:
            "unscharf: 'Macht hoch die Tür' (EG 1 nicht im Plan)")
     gleich((sb.suche_im_plan(plan, None, "Tochter Zion, freue dich") or {}).get("nr"), 1, "unscharf: Tochter Zion")
     gleich(sb.suche_im_plan(plan, None, "Glaubensbekenntnis"), None, "kein Treffer bei Liturgie")
+    gleich(sb._titel_aus_zeile("Lied 45,1-4 Herbei o ihr.(Opfer)"), "Herbei o ihr", "'Lied 45' gehoert nicht zum Titel")
+    gleich(sb._titel_aus_zeile("Lied der Hoffnung"), "Lied der Hoffnung", "'Lied' ohne Nummer bleibt")
+    for zeile, titel in [("Lied 45,1-4 Herbei o ihr.(während des Liedes Opfer)", "Herbei o ihr Gläubgen"),
+                         ("Lied 54,1-3 Hört der Engel.", "Hört der Engel helle Lieder")]:
+        e = sb.suche_im_plan([{"nr": 0, "typ": "lied", "caption_anzeige": titel, "datei": None}], None, zeile)
+        pruefe(e is not None, f"abgekuerzt: {zeile!r}")
     gleich(sb.suche_im_plan(plan, None, "Predigt"), None, "kein Treffer bei kurzem Wort")
 
 

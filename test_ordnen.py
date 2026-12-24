@@ -37,6 +37,8 @@ def main() -> None:
     for kurz in ("Begrüßung, Votum", "Der Herr sei mit Euch", "Lied 37,1+2+9 Ich steh an", "Fürbitten (Ulrich mit Kl 4)",
                  "Abkündigungen(Danke Kigo, Technik, Orgel, BfdW, GD, Friedenslicht)", "Chor: Fröhliche Weihnacht"):
         pruefe(not ordnen.ist_fliesstext(kurz), f"Punkt bleibt Punkt: {kurz}")
+    for lied in ("Lied 36,1-3+5 Fröhlich soll mein Herze.", "Lobvers: 37,4 Ich sehe dich mit Freuden an."):
+        pruefe(not ordnen.ist_fliesstext(lied), f"Liedzeile mit Punkt am Ende bleibt Punkt: {lied}")
 
     print("3) Nach dem Nachspiel: Anhang zum gleichnamigen Punkt")
     z, t = ordnen.ordnen(e("GD 24.12. 17 Uhr", "Eingangsgebet (Rudolf)", "Segen", "Orgelnachspiel",

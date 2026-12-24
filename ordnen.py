@@ -40,6 +40,9 @@ ABENDMAHL_WOERTER = ("abendmahl", "einsetzung", "austeilung", "agnus", "sanctus"
 # Liednummer: "EG 46", "Lied 37,1+2", "46,1-3", "NL 12"
 LIEDNR_RE = re.compile(r"\b(?:eg|gl|nl|wl|fj|lh|eh|lied|nr\.?)\s*\d{1,4}\b|\b\d{1,4}\s*,\s*\d", re.I)
 
+# Liedzeile: faengt mit "Lied 36,1-3", "Lobvers: 37,4", "EG 46" an - immer ein eigener Punkt, auch mit Punkt am Ende
+LIEDZEILE_RE = re.compile(r"^\s*(?:\w*(?:lied(?:er)?|lobvers)\s*:?\s*(?:(?:eg|gl|nl|wl|fj|nr\.?)\s*)?|(?:eg|nl)\s*)\d{1,4}\b", re.I)
+
 
 def datei_bytes(pfad: Path) -> bytes:
     """Datei lesen, auch wenn sie gerade in Word offen ist. Word sperrt mehr als Python
@@ -96,6 +99,8 @@ def ist_fliesstext(text: str) -> bool:
     """Ausformulierter Text statt Programmpunkt."""
     t = text.strip()
     w = len(t.split())
+    if w <= 14 and LIEDZEILE_RE.search(t):
+        return False
     if sieht_wie_punkt_aus(t) and not (w >= 6 and re.search(r"[.!?;]\s*$", t)):
         return False
     if w >= 11:

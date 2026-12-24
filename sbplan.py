@@ -1183,6 +1183,8 @@ def _aehnlichkeit(a: str, b: str) -> float:
 
 def _titel_aus_zeile(text: str) -> str:
     t = re.sub(r"^\s*[\w ./-]{1,25}:\s+", "", text)          # "Eingangslied: ..."
+    # "Lied 45,1-4 Herbei o ihr." - das Wort vor der Nummer gehoert nicht zum Titel
+    t = re.sub(r"^\s*\w*lied(?:er)?\s+(?=(?:(?:Nr\.?|EG|NL|FL|GL|KL|FJ)\s*)?\d)", "", t, flags=re.I)
     t = _BUCH_NR_RE.sub(" ", t)
     t = _MIT_WORT_RE.sub(" ", t)
     t = re.sub(r"\([^)]*\)", " ", t)
