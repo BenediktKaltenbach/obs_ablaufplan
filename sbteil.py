@@ -202,6 +202,7 @@ class SbTeil:
             "bild": kennung,  # leer = kein Hintergrund; sonst /sb/hintergrund?k=<kennung>
             "seite": z.get("seite"), "schwarz": bool(z.get("schwarz")), "hintergrund": bool(z.get("hintergrund")),
             "titel": titel, "aktuell": aktuell, "folien": folien, "medium": medium, "ton": self.ton_stand(),
+            "video": self.video_stand(z),
             "plan": [{"nr": x["nr"], "titel": x["caption_anzeige"], "typ": x["typ"], "ok": x["existiert"],
                       "neu": bool(x.get("neu"))} for x in plan],
         }
@@ -224,6 +225,18 @@ class SbTeil:
             return None
         return {"datei": PureWindowsPath(datei).name, "pfad_gleich": bool(self._medium_jetzt[1])
                 and PureWindowsPath(self._medium_jetzt[1]) == PureWindowsPath(datei), **z}
+
+    def video_stand(self, z: dict) -> dict | None:
+        """Laufendes Video: Zeit seit unserem Start (SongBeamer meldet keine Position) und Laenge der Datei."""
+        typ, pfad = self._medium_jetzt
+        if typ != "video" or z.get("video_s") is None:
+            return None
+        try:
+            dauer = self.tonspieler().laenge_s(pfad) or 0
+        except Exception:
+            dauer = 0
+        pos = z["video_s"]
+        return {"pos_s": min(pos, dauer) if dauer else pos, "dauer_s": dauer, "fertig": bool(dauer) and pos >= dauer}
 
     def befehl(self, b: dict) -> bool:
         a0 = str(b.get("aktion", ""))

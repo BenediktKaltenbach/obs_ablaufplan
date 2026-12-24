@@ -86,6 +86,32 @@ class Tonspieler:
         log.info("TON: spielt %s", pfad)
         return True
 
+    def laenge_s(self, pfad: str) -> int | None:
+        """Laenge einer Video-/Tondatei in Sekunden (fuer die Zeitanzeige beim Video), gemerkt je Datei.
+        None = Windows kann die Datei nicht lesen (z. B. MP4 ohne passenden Leser)."""
+        cache = self.__dict__.setdefault("_laengen", {})
+        if pfad in cache:
+            return cache[pfad]
+
+        def lesen():
+            try:
+                self._mci(f'open "{pfad}" type mpegvideo alias regie_laenge')
+                self._mci("set regie_laenge time format milliseconds")
+                return self._mci("status regie_laenge length")
+            finally:
+                try:
+                    self._mci("close regie_laenge")
+                except OSError:
+                    pass
+        wert = None
+        if pfad and Path(pfad).is_file():
+            try:
+                wert = round(int(self._im_faden(lesen, 3.0)) / 1000) or None
+            except Exception:
+                wert = None
+        cache[pfad] = wert
+        return wert
+
     def stoppen(self) -> bool:
         with self._lock:
             offen, self.datei = self.datei, ""

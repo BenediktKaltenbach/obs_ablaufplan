@@ -95,6 +95,7 @@ class SongBeamer:
         self.seite: int | None = None
         self.schwarz = False
         self.hintergrund = False    # H in SongBeamer: nur Hintergrund, Text weg
+        self.video_seit: float | None = None  # monotonic: wann wir das Video gestartet haben (SongBeamer meldet keine Position)
         self.zuletzt = 0.0          # Zeit der letzten Meldung (monotonic)
         self.beobachter: list = []  # Funktionen (aktion, param) - laufen im Lesefaden!
         self._handle = None
@@ -127,6 +128,8 @@ class SongBeamer:
         with self.lock:
             self.zuletzt = time.monotonic()
             if aktion == "LoadItem":
+                if param != self.datei:
+                    self.video_seit = None
                 self.datei, self.typ = param, typ_von(param)
                 self.seite, self.schwarz, self.hintergrund = None, False, False
                 log.info("SongBeamer: geladen %s (%s)", PureWindowsPath(param).name, self.typ)
@@ -136,6 +139,9 @@ class SongBeamer:
             elif aktion in ("Presenter_Black", "Presenter_Logo", "Presenter_BGOnly"):
                 self.schwarz = True  # kein Text zu sehen
                 self.hintergrund = aktion == "Presenter_BGOnly"  # H: nur Hintergrund, B: schwarz
+                self.video_seit = None
+            elif aktion in ("Presenter_VideoStop", "Remote_VideoStop", "Video_Stop"):
+                self.video_seit = None
             elif "video" in aktion.lower() or "presentation" in aktion.lower():
                 # noch ungeprueft, was SongBeamer beim Video meldet: ins Protokoll
                 log.info("SongBeamer meldet: %s %s", aktion, param)
@@ -160,7 +166,8 @@ class SongBeamer:
             return {"verbunden": self.verbunden, "laeuft": laeuft, "datei": PureWindowsPath(self.datei).name if self.datei else "",
                     "pfad": self.datei,
                     "typ": self.typ, "seite": self.seite, "schwarz": self.schwarz, "hintergrund": self.hintergrund,
-                    "meldet": self.zuletzt > 0}  # False: von SongBeamer kam noch keine einzige Meldung
+                    "meldet": self.zuletzt > 0,  # False: von SongBeamer kam noch keine einzige Meldung
+                    "video_s": None if self.video_seit is None else round(time.monotonic() - self.video_seit)}  # False: von SongBeamer kam noch keine einzige Meldung
 
     def zeigt_kein_lied(self, typen: set[str]) -> bool:
         """True: SongBeamer hat zuletzt ein Bild/eine Praesentation (o. ae.) geladen und
@@ -184,14 +191,27 @@ class SongBeamer:
         finally:
             _k32.CloseHandle(h)
         log.info("SongBeamer: %s%s", aktion, " " + param1 if param1 else "")
+        if ok and aktion == self.video_start:
+            with self.lock:
+                self.video_seit = time.monotonic()
+        elif ok and aktion == self.video_stop:
+            with self.lock:
+                self.video_seit = None
         if ok and aktion == "LoadItem":
             # gleich als geladen merken: Ein schneller Druck auf Weiter soll nicht auf die
             # Rueckmeldung von SongBeamer warten muessen (die kommt kurz danach und bestaetigt)
             with self.lock:
+                if param1 != self.datei:
+                    self.video_seit = None
                 self.datei, self.typ, self.seite, self.schwarz = param1, typ_von(param1), None, False
                 self.hintergrund = False
+        elif ok and aktion == "Presenter_SetPage" and param1.isdigit():
+            # PowerPoint meldet SongBeamer keine Seiten: was wir anspringen, gilt als gezeigt
+            with self.lock:
+                self.seite, self.schwarz, self.hintergrund = int(param1), False, False
         elif ok and aktion in ("Presenter_Black", "Presenter_BGOnly"):
             # ebenso: gleich als schwarz merken (danach darf das naechste Lied vorbereitet werden)
             with self.lock:
                 self.schwarz, self.hintergrund = True, aktion == "Presenter_BGOnly"
+                self.video_seit = None
         return ok

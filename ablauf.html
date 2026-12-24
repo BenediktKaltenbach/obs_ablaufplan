@@ -168,6 +168,7 @@
   .auswahl-liste { max-height: 260px; overflow-y: auto; margin-top: 4px; }
   .auswahl-liste .wahl { display: block; width: 100%; text-align: left; margin: 2px 0; padding: 4px 6px;
     font-size: 12px; word-break: break-all; }
+  .auswahl-liste .wahl.gewaehlt { border-color: rgba(240,160,60,.7); }
   .medium.dran { color: #f3cf7a; font-weight: 600; }
   /* Schalter (Automatik) */
   /* wie die Stream-Deck-Tasten (Nutzer, 22.12.2026): Rechteck, oben Name, unten Zustand; gruen = an, grau = aus */
@@ -359,16 +360,88 @@ function punktMikros(p, i) {
     + (p.mikros_eigen ? ` <button class="icon" data-aktion="mk_std" data-i="${i}" title="Mikros wieder wie der Standard der Kategorie">↺</button>` : "");
 }
 
-const MEDIUM_ICON = { bild: "🖼", praesentation: "📊", video: "🎬" };
+const MEDIUM_ICON = { bild: "🖼", praesentation: "📊", video: "🎬", audio: "🎵" };
+
+// Medium vom eigenen Handy an einen Punkt haengen (Nutzer, 24.12.2026; wie in der App): Datei -> Rechner
+// ("Medien vom Handy" im Ablauf-Ordner) -> ablauf_medium_setzen. Das Datei-Feld liegt fest im <body>,
+// weil der Auswahlkasten beim Neuzeichnen ersetzt wird.
+let hochFuer = null, hochZiel = null, hochText = "", hochFehler = "";
+document.body.insertAdjacentHTML("beforeend",
+  '<input type="file" id="medium-datei" accept="image/*,video/*,audio/*,.ppt,.pptx,.pps,.ppsx,.pdf,.odp" style="display:none">');
+function hochKnopf(i) {
+  return `<button class="klein" id="b-medium-handy" data-aktion="medium_handy" data-i="${i}" ${hochFuer !== null ? "disabled" : ""}
+    title="Bild, Video, Ton oder PowerPoint von diesem Gerät auf den Rechner übertragen und hier anhängen">${hochFuer !== null ? esc(hochText) : "📱 Vom Handy …"}</button>`;
+}
+function mediumHochladen(datei, i) {
+  hochFuer = i; hochText = "Überträgt … 0 %"; hochFehler = "";
+  const x = new XMLHttpRequest();
+  x.open("POST", "/ablauf/medium_hochladen?name=" + encodeURIComponent(datei.name));
+  x.setRequestHeader("X-Liedfilter", "1");
+  x.upload.onprogress = ev => {
+    if (!ev.lengthComputable) return;
+    hochText = `Überträgt … ${Math.round(100 * ev.loaded / ev.total)} %`;
+    const k = $("b-medium-handy"); if (k) k.textContent = hochText;
+  };
+  x.onloadend = () => {
+    hochFuer = null;
+    let d = null; try { d = JSON.parse(x.responseText); } catch (_) { /* leer */ }
+    if (x.status === 413) hochFehler = "Datei zu groß";
+    else if (x.status === 401) { location.href = "/login"; return; }
+    else if (x.status !== 200 || !d) hochFehler = "Übertragung fehlgeschlagen";
+    else if (d.fehler) hochFehler = d.fehler;
+    else { befehl({ aktion: "ablauf_medium_setzen", index: i, pfad: d.pfad }); auswahlFuer = null; }
+    zeichnen(stand);
+  };
+  zeichnen(stand);
+  x.send(datei);
+}
 
 // Bildauswahl je Punkt: Bilder aus dem SongBeamer-Ablaufplan und den Medien-Ordnern
 let auswahlFuer = null, auswahlSuche = "", auswahlListe = null, auswahlUhr = null;
 
+// Liedpunkt (Nutzer, 24.12.2026): nur Lieder (SongBeamer-Plan, Vorschläge mit Statistik, Suche) und Musik
+const liedPunkt = p => !!p && (p.kategorie === "lied" || !!p.sb);
+let auchPlan = true;
+function liedKnopf(e, imPlan) {
+  const plan = imPlan || e.im_plan;
+  return `<button class="wahl${e.aktuell ? " gewaehlt" : ""}" data-aktion="lied_setzen" data-pfad="${esc(e.pfad)}" data-plan="${plan ? 1 : 0}"
+    title="${esc((e.vorschau || [""])[0] || e.pfad)}">${e.aktuell ? "✓" : "♪"} ${esc(e.name)} <span class="leise">· ${esc(e.ordner)}${
+    e.anzahl ? ` · ${e.anzahl}× gesungen` : ""}${plan && !imPlan ? " · im Plan" : ""}</span></button>`;
+}
+function liedEintraege() {
+  const w = auswahlListe.wahl || { plan: [], vorschlaege: [], im_plan: [] };
+  const kopf = t => `<div class="leise" style="margin-top:4px">${t}</div>`;
+  const imPlan = new Set(w.im_plan || []);
+  const name = pf => pf.split(/[\\/]/).pop().toLowerCase();
+  let h = `<label class="leise" style="display:block;margin:4px 0"><input type="checkbox" id="auch-plan" ${auchPlan ? "checked" : ""}>
+    neues Lied auch hinten an den SongBeamer-Plan hängen</label>`;
+  if (auswahlSuche.trim().length >= 2) {
+    const l = auswahlListe.lieder || [];
+    h += kopf("Lieder") + (l.length ? l.map(e => liedKnopf({ ...e, im_plan: imPlan.has(name(e.pfad)) })).join("") : `<div class="leer">Kein Lied gefunden</div>`);
+  } else {
+    if (w.plan.length) h += kopf("Im SongBeamer-Plan") + w.plan.map(e => liedKnopf(e, true)).join("");
+    if (w.vorschlaege.length) h += kopf("Vorschläge (Lied-Statistik)") + w.vorschlaege.map(e => liedKnopf(e)).join("");
+    if (!w.plan.length && !w.vorschlaege.length) h += `<div class="leer">Lied suchen …</div>`;
+  }
+  const musik = (auswahlListe.eintraege || []).filter(e => e.typ === "audio").slice(0, 6);
+  if (musik.length) h += kopf("Musik") + musik.map(e => `<button class="wahl" data-aktion="medium_setzen" data-pfad="${esc(e.pfad)}" title="${esc(e.pfad)}">
+      🎵 ${esc(e.name)} <span class="leise">· ${esc(e.ordner)}</span></button>`).join("");
+  return h;
+}
+
 function auswahlEintraege() {
   if (!auswahlListe) return `<div class="leer">lädt …</div>`;
-  if (!auswahlListe.eintraege.length) return `<div class="leer">Nichts gefunden</div>`;
+  if (liedPunkt(stand.punkte[auswahlFuer])) return liedEintraege();
+  const lieder = auswahlListe.lieder || [];
+  if (!auswahlListe.eintraege.length && !lieder.length) return `<div class="leer">Nichts gefunden</div>`;
+  const p = stand.punkte[auswahlFuer] || {};
+  const anPunkt = p.kategorie === "lied" && !p.sb && !p.lied_datei;
+  // Lieder (Nutzer, 24.12.2026): wie im Assistenten - an einen Liedpunkt ohne Lied, sonst neuer Punkt danach
+  const liedTeil = lieder.length ? `<div class="leise" style="margin-top:4px">Lieder ${anPunkt ? "(für diesen Punkt)" : "(neuer Punkt danach)"}</div>`
+    + lieder.map(e => `<button class="wahl" data-aktion="lied_einfuegen" data-pfad="${esc(e.pfad)}" title="${esc((e.vorschau || [""])[0])}">
+      ♪ ${esc(e.name)} <span class="leise">· ${esc(e.ordner)}${e.anzahl ? ` · ${e.anzahl}× gesungen` : ""}</span></button>`).join("") : "";
   let vorher = "";
-  return auswahlListe.eintraege.map(e => {
+  return liedTeil + auswahlListe.eintraege.map(e => {
     const kopf = e.quelle !== vorher ? `<div class="leise" style="margin-top:4px">${e.quelle === "SongBeamer-Ablaufplan"
         ? "Im SongBeamer-Ablaufplan" : "In den Ordnern (neueste zuerst)"}</div>` : "";
     vorher = e.quelle;
@@ -380,8 +453,15 @@ function auswahlEintraege() {
 
 async function auswahlHolen() {
   try {
-    const r = await fetch("/ablauf/medien?q=" + encodeURIComponent(auswahlSuche), { cache: "no-store" });
-    auswahlListe = await r.json();
+    const q = auswahlSuche.trim(), i = auswahlFuer, alt = auswahlListe;
+    const holeJ = u => fetch(u, { cache: "no-store" }).then(x => x.json()).catch(() => null);
+    const [r, l, w] = await Promise.all([
+      holeJ("/ablauf/medien?q=" + encodeURIComponent(q)),
+      q.length >= 2 ? holeJ("/ablauf/lieder?q=" + encodeURIComponent(q)) : null,
+      liedPunkt(stand.punkte[i]) && !(alt && alt.wahl && alt.fuer === i) ? holeJ("/ablauf/liedwahl?i=" + i) : null]);
+    if (q !== auswahlSuche.trim() || i !== auswahlFuer) return;  // inzwischen weitergetippt
+    auswahlListe = { eintraege: [], gesamt: 0, ...(r || {}), lieder: ((l && l.eintraege) || []).slice(0, 8),
+                     wahl: w || (alt && alt.fuer === i ? alt.wahl : null), fuer: i };
   } catch { auswahlListe = { eintraege: [], gesamt: 0 }; }
   const el = $("auswahl-liste");
   if (el) el.innerHTML = auswahlEintraege();
@@ -390,10 +470,11 @@ async function auswahlHolen() {
 function auswahlKasten(i) {
   if (auswahlFuer !== i) return "";
   return `<div class="auswahl">
-    <div style="display:flex;gap:6px"><input id="auswahl-suche" type="search" placeholder="Suchen, z. B. Krippe" value="${esc(auswahlSuche)}" style="flex:1">
-      <button class="klein" data-aktion="medium_waehlen" data-i="${i}" ${stand.dialog_offen ? "disabled" : ""}
-        title="Windows-Dialog „Datei öffnen“">Andere Datei …</button>
+    <div style="display:flex;gap:6px"><input id="auswahl-suche" type="search" placeholder="${liedPunkt(stand.punkte[i]) ? "Lied oder Musik suchen" : "Lied, Bild, Video, Ton suchen"}" value="${esc(auswahlSuche)}" style="flex:1">
+      ${HANDY ? hochKnopf(i) : `<button class="klein" data-aktion="medium_waehlen" data-i="${i}" ${stand.dialog_offen ? "disabled" : ""}
+        title="Windows-Dialog „Datei öffnen“">Andere Datei …</button>`}
       <button class="icon" data-aktion="auswahl_zu" title="Schließen">✕</button></div>
+    ${hochFehler ? `<div class="leise" style="color:#e88">${esc(hochFehler)}</div>` : ""}
     <div id="auswahl-liste" class="auswahl-liste">${auswahlEintraege()}</div></div>`;
 }
 
@@ -405,7 +486,13 @@ function medienZeilen(p, i) {
     let zustand = "", dran = false;
     if (laeuft && !m.vorschlag && bestaetigt === stand.medium.nr) {
       dran = !stand.medium.gezeigt;
-      zustand = stand.medium.gezeigt ? " · wird gezeigt" : " · geöffnet – nächster Druck auf Weiter zeigt es";
+      const zt = stand.medium.zeit;  // einfache Zeit bei Ton/Video (Nutzer, 24.12.2026)
+      const uhr = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+      const zeit = zt ? ` · ${uhr(zt.pos_s)}${zt.dauer_s ? " / " + uhr(zt.dauer_s) : ""}` : "";
+      zustand = zt ? " · läuft – Weiter stoppt" + zeit : "";
+      if (!zustand) zustand = m.typ === "audio"
+        ? (!stand.medium.gezeigt ? " · Weiter spielt es ab (über den PC)" : stand.medium.ton ? " · spielt – Weiter stoppt" : " · gespielt")
+        : stand.medium.gezeigt ? " · wird gezeigt" : " · geöffnet – nächster Druck auf Weiter zeigt es";
     }
     const knoepfe = m.vorschlag
       ? `<button class="icon" data-aktion="medium_ok" data-i="${i}" data-j="${j}" title="Vorschlag übernehmen">✓</button>`
@@ -559,7 +646,7 @@ function zeile(p, i) {
     <div class="oben"><span class="griff" draggable="true" data-i="${i}" title="Ziehen, um den Punkt zu verschieben">⠿</span><span class="text">${esc(p.text)}${p.eigen ? ' <span class="leise" title="Im Dock angelegt, steht nicht in der Ablauf-Datei">(neu)</span>' : ""}${p.anfang && stand.anfang_ab
         ? ` <span class="leise" title="Kommt ${esc(stand.anfang_ab)} von selbst dran (Kameras oder SongBeamer automatisch), vorher mit Weiter.">· ab ${esc(stand.anfang_ab)}</span>` : ""} ${note} ${inVorschau}</span>
       <button class="klein" data-aktion="auswahl" data-i="${i}"
-        title="Bild, PowerPoint oder Video anhängen: wird geöffnet, wenn der Punkt drankommt, und mit Weiter gezeigt">${HANDY ? "＋🖼" : "+ Bild/PP/V"}</button>
+        title="Lied, Bild, PowerPoint, Video oder Ton anhängen: wird geöffnet, wenn der Punkt drankommt, und mit Weiter gezeigt bzw. abgespielt">${HANDY ? (liedPunkt(p) ? "＋♪" : "＋🖼") : liedPunkt(p) ? "+ Lied/Musik" : "+ Lied/Medium"}</button>
       <button class="klein" data-aktion="jetzt" data-i="${i}" title="Diesen Punkt jetzt dran nehmen (Kamera geht live)">▶</button>
       <button class="weg entfernen${bestaetigen["loeschen-" + i] ? " scharf" : ""}" data-aktion="loeschen" data-i="${i}" data-key="loeschen-${i}"
         title="Punkt aus dieser Liste entfernen (zweimal klicken). Die Ablauf-Datei bleibt unverändert.">${bestaetigen["loeschen-" + i] ? "Entfernen?" : "×"}</button></div>
@@ -881,7 +968,7 @@ function zeichnen(s) {
         ${sbZeilen(p, s.aktuell)}${mikroJetzt(s.mikros)}${medienZeilen(p, s.aktuell)}${auswahlKasten(s.aktuell)}
         <div class="unten" style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap;align-items:center">${HANDY ? `${s.kameras_auto ? kameraAuswahl(p, s.aktuell) : ""} ${handyMikros(p, s.aktuell)}`
           : `${katAuswahl(p, s.aktuell)} ${kameraAuswahl(p, s.aktuell)} ${punktMikros(p, s.aktuell)}`}
-          <button class="klein" data-aktion="auswahl" data-i="${s.aktuell}" title="Bild, PowerPoint oder Video anhängen">${HANDY ? "＋🖼" : "+ Bild/PP/V"}</button></div>
+          <button class="klein" data-aktion="auswahl" data-i="${s.aktuell}" title="Lied, Bild, PowerPoint, Video oder Ton anhängen">${HANDY ? (liedPunkt(p) ? "＋♪" : "＋🖼") : liedPunkt(p) ? "+ Lied/Musik" : "+ Lied/Medium"}</button></div>
         <div class="knoepfe"><button id="b-zurueck" title="Einen Punkt zurück">◀ Zurück</button>
           <button id="b-cue" class="weiter" title="Ein Knopf für alles (auch OBS-Hotkey „Ablauf: Weiter“): Läuft in SongBeamer das Lied dieses Punkts, kommt die nächste Folie – nach der letzten Folie Schwarz und der nächste Punkt. Sonst: der nächste Punkt.">Weiter ▶<small style="display:block;font-weight:400;font-size:11px;color:#cfe2fb">${esc(s.cue)}</small></button></div>
         </div>`;
@@ -1033,6 +1120,8 @@ function zeichnen(s) {
 document.addEventListener("change", ev => {
   const el = ev.target;
   if (el.id === "startzeit") { if (el.value) befehl({ aktion: "ablauf_startzeit", wert: el.value }); return; }
+  if (el.id === "auch-plan") { auchPlan = el.checked; return; }
+  if (el.id === "medium-datei") { if (el.files && el.files[0] && hochZiel !== null) mediumHochladen(el.files[0], hochZiel); el.value = ""; return; }
   if (el.id === "docx-datei") { if (el.files && el.files[0]) docxHochladen(el.files[0]); el.value = ""; return; }
   if (el.id === "scan-datei") { if (el.files && el.files[0]) scannen(el.files[0]); el.value = ""; return; }
   if (el.dataset.aktion === "strophe") {
@@ -1171,7 +1260,17 @@ document.addEventListener("click", ev => {
     if (auswahlFuer !== null) { auswahlListe = null; auswahlHolen(); }
     zeichnen(stand);
     const f = $("auswahl-suche"); if (f) f.focus();
-  } else if (el.dataset.aktion === "auswahl_zu") { auswahlFuer = null; zeichnen(stand); }
+  } else if (el.dataset.aktion === "auswahl_zu") { auswahlFuer = null; hochFehler = ""; zeichnen(stand); }
+  else if (el.dataset.aktion === "medium_handy") { hochZiel = +el.dataset.i; $("medium-datei").click(); }
+  else if (el.dataset.aktion === "lied_setzen") {
+    befehl({ aktion: "ablauf_lied_setzen", index: auswahlFuer, pfad: el.dataset.pfad });
+    if (auchPlan && el.dataset.plan !== "1") befehl({ aktion: "sb_hinzufuegen", pfad: el.dataset.pfad });
+    auswahlFuer = null;
+  }
+  else if (el.dataset.aktion === "lied_einfuegen") {
+    befehl({ aktion: "ablauf_einfuegen", index: auswahlFuer, pfad: el.dataset.pfad });
+    auswahlFuer = null;
+  }
   else if (el.dataset.aktion === "medium_setzen") {
     befehl({ aktion: "ablauf_medium_setzen", index: auswahlFuer, pfad: el.dataset.pfad });
     auswahlFuer = null;

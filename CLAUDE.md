@@ -303,6 +303,22 @@ Der Nutzer startet `einrichten.cmd`, oder du führst die Schritte selbst aus. De
       zu installieren; Standard-Wiedergabegerät): `sb_video_start/_stop` bei Medium-Typ audio, `sb_ton_stop`; `/sb/status`
       → `ton` (Position/Dauer, `pfad_gleich`). Läuft weiter, wenn SongBeamer wechselt – dann oben im SongBeamer-Teil eine
       kleine Leiste mit ■. Mini-Hinweis in der App: „Spielt über den PC – SongBeamer zeigt dabei nichts an“ (Nutzer ok).
+      Ton im Ablauf (Nutzer, 24.12.2026): Audio-Medium am Punkt wird nicht in SongBeamer geöffnet; Weiter spielt es über
+      `Ablauf.ton_quelle` (= `SbTeil.tonspieler`, derselbe Spieler wie in der App), nächstes Weiter stoppt (`ton_stop`),
+      Punktwechsel stoppt; solange es läuft, Mikros wie beim Video (Kategorie „film“). Ablauf am Handy: „📱 Vom Handy …“
+      im Medien-Kasten (statt Windows-Dialog) → `/ablauf/medium_hochladen` → `ablauf_medium_setzen`.
+      PowerPoint im Ablauf Folie für Folie (Nutzer, 24.12.2026): SongBeamer meldet bei PowerPoint KEINE Seiten (Weiter ging
+      nach Folie 1 auf Schwarz). Jetzt zählt `Ablauf._pp_anzahl` die Folien (SongBeamers Vorschaubilder, sonst `ppt/slides/*.xml`
+      in der .pptx ohne `show="0"`), Weiter springt per `Presenter_SetPage n` (Folie 1 beim Zeigen), nach der letzten Schwarz.
+      `SongBeamer.senden` merkt `Presenter_SetPage` als aktuelle Seite (auch aus der App). Mit echtem SongBeamer: SetPage 1 aus
+      „geladen, noch nicht gezeigt“ ungeprüft.
+      Zeit bei Video/Ton (24.12.2026): Ton aus MCI; Video = Zeit seit unserem `video_start` (`SongBeamer.video_seit`, SongBeamer
+      meldet keine Position) + Länge per MCI (`Tonspieler.laenge_s`, MP4 am Laptop unlesbar → nur Laufzeit). App: Zeit + Balken
+      (`sb.video`, `sb.ton`), Ablauf: `medium.zeit`.
+      Liedpunkt im Ablauf (Nutzer, 24.12.2026): „＋♪“ zeigt nur Lieder (SongBeamer-Plan, Vorschläge mit Statistik
+      `/ablauf/liedwahl?i=`, Suche) und Musik – keine Bilder/Videos. Wahl → `ablauf_lied_setzen` (`lied_hand`: geht vor der
+      Plan-Zuordnung, Prüfung sucht genau diese Datei im Plan), auf Wunsch `sb_hinzufuegen` (Häkchen, Standard an).
+      Bei anderen Punkten: Lieder aus der Suche = neuer Liedpunkt danach (`ablauf_einfuegen`).
       Nächste Folie laut Ablauf (Nutzer, 24.12.2026): `Ablauf.naechste_sb_seite()` → `/sb/status` `naechste` → Kachel mit
       gestricheltem, blassem Rand (`.folie.naechste`), z. B. der Refrain, der im Lied nur einmal steht.
       Medien vom Handy (Nutzer, 23.12.2026): „📱 Vom Handy hinzufügen …“ in der Mediensuche → POST

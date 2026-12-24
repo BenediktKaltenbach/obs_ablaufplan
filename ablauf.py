@@ -368,6 +368,7 @@ class Ablauf:
         # Gilt nur, solange auch die Automatik insgesamt an ist.
         self.kameras_auto = bool(e.get("kameras_auto", True))
         self.songbeamer = None      # songbeamer.SongBeamer (fuer den Cue-Knopf), optional
+        self.ton_quelle = None      # () -> tonspieler.Tonspieler: Audio-Medien spielt das Plugin selbst
         self._datei_titel: dict[str, str] = {}  # "eg 13.sng" -> normalisierter Titel
         self._titel_datei: dict[str, str] = {}  # normalisierter Titel -> voller Pfad der .sng
         self.medien_ordner: Path | None = None  # SongBeamer-Ordner: dort werden Medien gesucht
@@ -383,6 +384,7 @@ class Ablauf:
         self._soll_fuer: tuple | None = None
         self._aufnahme: dict | None = None  # {"i": Punkt, "namen": [...]}
         self._seite_beim_druck: int | None = None  # PowerPoint: Seite beim letzten Weiter
+        self._pp_seite = 0  # PowerPoint: welche Folie wir zuletzt gezeigt haben (SongBeamer meldet keine)
         self._datei_folien: dict[str, int | None] = {}
         # selbst mitgezaehlte SongBeamer-Folie: (Dateiname, Folie) - fuer den Fall, dass
         # SongBeamers eigene Seitenmeldungen nicht ankommen
@@ -861,6 +863,7 @@ class Ablauf:
                 p.pop("kategorie_hand", None)
             elif art == "lied":
                 p.pop("lied", None)
+                p.pop("lied_hand", None)
             elif art == "strophen":
                 p.pop("folge", None)
         elif b.get("weg"):
@@ -1622,8 +1625,12 @@ class Ablauf:
         """Punkt kommt dran und hat ein Bild/eine PowerPoint: gleich in SongBeamer oeffnen.
         Gezeigt wird es erst mit dem naechsten Druck auf Weiter (wie bei Liedern)."""
         self._medium, self._medium_gezeigt, self._seite_beim_druck = None, False, None
+        self._pp_seite = 0
         sb = self.songbeamer
         med = self._bestaetigte(p)
+        if med and typ_von(med[0]) == "audio" and self.songbeamer_koppeln() and self.ton_quelle is not None:
+            self._medium = 0  # Ton: SongBeamer hat keinen Fernbefehl dafuer, das Plugin spielt ihn mit Weiter
+            return True
         if sb is None or not self.songbeamer_koppeln() or not med or not sb.zustand()["verbunden"]:
             return False
         self._medium = 0
@@ -1728,7 +1735,10 @@ class Ablauf:
 
     def _lied_datei(self, p: dict) -> str | None:
         """Die .sng-Datei, die SongBeamer fuer diesen Punkt oeffnen soll (oder None). Steht das
-        Lied im SongBeamer-Ablaufplan, genau diese Datei (nicht der beste Treffer)."""
+        Lied im SongBeamer-Ablaufplan, genau diese Datei (nicht der beste Treffer). Im Ablauf von Hand
+        gewaehlt (lied_hand, Nutzer 24.12.2026) geht vor."""
+        if p.get("lied_hand") and self._gewaehlt(p):
+            return self._gewaehlt(p)
         sb = self._sb_von(p)
         if sb and sb.get("datei") and Path(sb["datei"]).is_file():
             return sb["datei"]
@@ -1902,6 +1912,7 @@ class Ablauf:
             nr = self.nr
             punkte = [(p["text"], p["kategorie"], bool(p["titel"]), bool(p.get("anfang")) or self._ohne_lied(p)) for p in self.punkte]
             gewaehlt = [bool(self._gewaehlt(p)) for p in self.punkte]
+            hand = [self._gewaehlt(p) if p.get("lied_hand") else None for p in self.punkte]
         col, items = sbplan.aktueller_plan([self.ordner])
         lieder = [e for e in items if e.get("typ") == "lied"]
         allgemein: list[str] = []
@@ -1912,17 +1923,23 @@ class Ablauf:
         zuordnung: list[dict | None] = []
         warnungen: list[list[str]] = []
         benutzt: set[int] = set()
-        for (text, kat, hat_titel, anfang), hat_wahl in zip(punkte, gewaehlt):
+        for (text, kat, hat_titel, anfang), hat_wahl, von_hand in zip(punkte, gewaehlt, hand):
             zu, w = None, []
             nummer = PSALM_ODER_NUMMER_RE.search(text) or sbplan.buch_nummer_aus_text(text)
-            if not anfang and (hat_titel or nummer) and lieder:
+            if not anfang and (hat_titel or nummer or von_hand) and lieder:
                 frei = [e for e in lieder if id(e) not in benutzt] or lieder
                 e = None
                 ps = re.search(r"\bpsalm\s*(\d+)\b", text, re.I)
-                if ps:  # "Psalm 24 (EG 712)" -> "Ps 24 mit Antiphon.sng"
+                if von_hand:  # im Ablauf gewaehlt: nur genau diese Datei zaehlt
+                    e = next((x for x in frei if x.get("datei") and Path(x["datei"]).name.lower()
+                              == Path(von_hand).name.lower()), None) or False
+                elif ps:  # "Psalm 24 (EG 712)" -> "Ps 24 mit Antiphon.sng"
                     e = next((x for x in frei if x.get("datei") and re.search(
                         rf"\bps(?:alm)?\.?\s*{ps.group(1)}\b", Path(x["datei"]).stem, re.I)), None)
-                e = e or sbplan.suche_im_plan(frei, None, text)
+                if e is None:
+                    e = sbplan.suche_im_plan(frei, None, text)
+                if e is False:
+                    e = None
                 if e is not None:
                     benutzt.add(id(e))
                     zu = {"datei": e["datei"], "vers_order": e.get("vers_order"),
@@ -2012,7 +2029,8 @@ class Ablauf:
             if q["erledigt"]:
                 continue
             lied = self._lied_datei(q)
-            datei = (self._bestaetigte(q) or [lied])[0]  # wie beim Drankommen: erst das Bild, dann das Lied
+            # wie beim Drankommen: erst das Bild, dann das Lied (Ton spielt das Plugin, nichts zu oeffnen)
+            datei = ([m for m in self._bestaetigte(q) if typ_von(m) != "audio"] or [lied])[0]
             if not datei:
                 continue
             if Path(datei).name.lower() != z["datei"].lower():
@@ -2044,6 +2062,7 @@ class Ablauf:
             for p in self.punkte[i:self.aktuell + 1]:
                 p["erledigt"] = False
         self._video_stoppen(zurueck=False)  # Punktwechsel mitten im Video: Video aus, Kamera des neuen Punkts
+        self._ton_stoppen()
         self.aktuell = i
         p = self.punkte[i]
         p["erledigt"] = False
@@ -2089,6 +2108,92 @@ class Ablauf:
                 self._kamera_offen = (kamera, time.monotonic())
         log.info("ABLAUF: Video beendet, zurueck zur Kamera des Punkts")
 
+    def _ton_pfad(self, k: int | None = None) -> str:
+        """Pfad des Audio-Mediums Nr. k (Standard: das laufende) des aktuellen Punkts, sonst "" (unter Sperre)."""
+        k = self._medium if k is None else k
+        if k is None or self.aktuell is None or self.aktuell >= len(self.punkte):
+            return ""
+        med = self._bestaetigte(self.punkte[self.aktuell])
+        return med[k] if k < len(med) and typ_von(med[k]) == "audio" else ""
+
+    def _pp_anzahl(self, pfad: str) -> int | None:
+        """Folien einer PowerPoint: SongBeamers Vorschaubilder, sonst in der .pptx gezaehlt (ohne
+        ausgeblendete); None = unbekannt (dann wie frueher: weiter, solange SongBeamer die Seite wechselt)."""
+        if typ_von(pfad) != "praesentation":
+            return None
+        cache = self.__dict__.setdefault("_pp_anzahlen", {})
+        try:
+            schluessel = (pfad, Path(pfad).stat().st_mtime_ns)
+        except OSError:
+            return None
+        if schluessel not in cache:
+            n = None
+            try:
+                import sbplan
+                n = len(sbplan.folien_vorschau(pfad)) or None
+            except Exception:
+                pass
+            if n is None and Path(pfad).suffix.lower() in (".pptx", ".ppsx", ".pptm"):
+                import zipfile
+                try:
+                    with zipfile.ZipFile(pfad) as z:
+                        folien = [x for x in z.namelist() if re.fullmatch(r"ppt/slides/slide\d+\.xml", x)]
+                        n = sum(1 for x in folien if b'show="0"' not in z.read(x)[:600]) or None
+                except Exception:
+                    n = None
+            cache[schluessel] = n
+        return cache[schluessel]
+
+    def _pp_jetzt(self, z: dict) -> int:
+        """Welche PowerPoint-Folie gerade zu sehen ist: SongBeamers Seite (auch von der App angesprungen), sonst selbst gezaehlt."""
+        return z.get("seite") or self._pp_seite
+
+    def _medium_zeit(self) -> dict | None:
+        """Zeitanzeige fuer das laufende Ton/Video des Punkts: {"pos_s", "dauer_s"} oder None (unter Sperre)."""
+        try:
+            pfad = self._ton_pfad()
+            if pfad and self.ton_quelle is not None:
+                z = self.ton_quelle().zustand(pfad)
+                return {"pos_s": z["pos_s"], "dauer_s": z["dauer_s"]} if z["laeuft"] else None
+            if self._video_laeuft and self.songbeamer is not None:
+                s = self.songbeamer.zustand().get("video_s")
+                if s is None:
+                    return None
+                med = self._bestaetigte(self.punkte[self.aktuell])
+                dauer = (self.ton_quelle().laenge_s(med[self._medium]) or 0) if self.ton_quelle is not None \
+                    and self._medium is not None and self._medium < len(med) else 0
+                return {"pos_s": min(s, dauer) if dauer else s, "dauer_s": dauer}
+        except Exception:
+            return None
+        return None
+
+    def _ton_laeuft(self) -> bool:
+        pfad = self._ton_pfad()
+        if not pfad or self.ton_quelle is None:
+            return False
+        try:
+            return bool(self.ton_quelle().zustand(pfad)["laeuft"])
+        except Exception:
+            return False
+
+    def _ton_starten(self) -> None:
+        pfad = self._ton_pfad()
+        try:
+            ok = self.ton_quelle().abspielen(pfad)
+        except Exception as fehler:
+            ok = False
+            log.warning("ABLAUF: Ton nicht abspielbar: %s", fehler)
+        log.info("ABLAUF: Ton %s: %s", "gestartet" if ok else "NICHT gestartet", Path(pfad).name)
+
+    def _ton_stoppen(self) -> None:
+        """Spielt gerade der Ton dieses Punkts: stoppen (Ton, der von der App aus laeuft, bleibt)."""
+        if self._ton_laeuft():
+            try:
+                self.ton_quelle().stoppen()
+                log.info("ABLAUF: Ton gestoppt")
+            except Exception:
+                pass
+
     def _naechster_offener(self, ab: int) -> int | None:
         return next((j for j in range(ab, len(self.punkte)) if not self.punkte[j]["erledigt"]), None)
 
@@ -2101,6 +2206,7 @@ class Ablauf:
         if j is None:
             war_dran = self.aktuell is not None
             self._video_stoppen(zurueck=False)
+            self._ton_stoppen()
             self.aktuell = None
             self._medium = None
             log.info("ABLAUF: alle Punkte erledigt")
@@ -2197,7 +2303,17 @@ class Ablauf:
         """Was der naechste Druck auf Cue tut: (art, Beschreibung), art = folie | ende | punkt."""
         sb = self.songbeamer
         p = self.punkte[self.aktuell] if self.aktuell is not None and self.punkte else None
-        if sb is not None and p is not None and self.songbeamer_koppeln() and self._medium is not None:
+        if p is not None and self.songbeamer_koppeln() and self._ton_pfad():  # Ton (MP3 ...) spielt das Plugin
+            med = self._bestaetigte(p)
+            name = Path(med[self._medium]).name
+            if not self._medium_gezeigt:
+                return "medium_zeigen", f"{name} abspielen (über den PC)"
+            if self._ton_laeuft():
+                return "ton_stop", f"Ton stoppen ({name})"
+            if self._medium + 1 < len(med):
+                return "medium_naechstes", f"{Path(med[self._medium + 1]).name} " + (
+                    "abspielen" if typ_von(med[self._medium + 1]) == "audio" else "zeigen")
+        elif sb is not None and p is not None and self.songbeamer_koppeln() and self._medium is not None:
             med = self._bestaetigte(p)
             z = sb.zustand()
             if self._medium < len(med) and z["verbunden"] and not z["schwarz"] \
@@ -2207,8 +2323,15 @@ class Ablauf:
                     return "medium_zeigen", f"{name} " + ("abspielen (Szene Film)" if self._video_typ() else "zeigen")
                 if self._video_laeuft:
                     return "video_stop", f"Video stoppen ({name}) – zurück zur Kamera"
-                if z["typ"] == "praesentation" and z["seite"] != self._seite_beim_druck:
-                    return "medium_seite", f"nächste Seite ({name})"
+                if typ_von(med[self._medium]) == "praesentation":
+                    # Folie fuer Folie wie beim Lied (Nutzer, 24.12.2026); SongBeamer meldet bei PowerPoint
+                    # keine Seiten, deshalb zaehlen wir selbst und springen gezielt (Presenter_SetPage)
+                    n = self._pp_anzahl(med[self._medium])
+                    s = self._pp_jetzt(z)
+                    if n and s < n:
+                        return "medium_seite", f"Folie {s + 1}/{n} ({name})"
+                    if not n and z["seite"] != self._seite_beim_druck:
+                        return "medium_seite", f"nächste Seite ({name})"
                 if self._medium + 1 < len(med):
                     return "medium_naechstes", f"{Path(med[self._medium + 1]).name} zeigen"
                 # Bild ausblenden, bevor der Punkt zu Ende ist (z. B. Bild nur zur Begruessung):
@@ -2298,9 +2421,16 @@ class Ablauf:
             p = self.punkte[self.aktuell]
             med = self._bestaetigte(p)
             k = self._medium + (1 if art == "medium_naechstes" else 0)
+            if typ_von(med[k]) == "audio":
+                return "Ton\nstart ▶"
             return "Video\nstart ▶" if typ_von(med[k]) == "video" else f"{woerter.get(typ_von(med[k]), 'Datei')}\nzeigen"
+        if art == "ton_stop":
+            return "Ton\nStop ■"
         if art == "medium_seite":
-            return "Seite ▶"
+            med = self._bestaetigte(self.punkte[self.aktuell])
+            n = self._pp_anzahl(med[self._medium]) if self._medium is not None and self._medium < len(med) else None
+            z = self.songbeamer.zustand() if self.songbeamer is not None else {}
+            return f"Folie\n▶ {self._pp_jetzt(z) + 1}/{n}" if n else "Seite ▶"
         if art == "video_stop":
             return "Video\nStop ■"
         j = self.naechster_index()
@@ -2337,10 +2467,28 @@ class Ablauf:
         Punkt. Sonst: naechster Punkt im Ablauf. Rueckgabe: was passiert ist."""
         art, text = self.cue_plan()
         sb = self.songbeamer
-        if art in ("medium_zeigen", "medium_seite"):
+        if art == "medium_zeigen" and self._ton_pfad():
+            self._medium_gezeigt = True
+            self._ton_starten()
+        elif art == "ton_stop":
+            self._ton_stoppen()
+            self._naechstes_vorbereiten(self.aktuell + 1)
+        elif art == "medium_naechstes" and self._ton_pfad(self._medium + 1):
+            self._medium += 1  # Ton zum Bild davor: das Bild bleibt in SongBeamer stehen
+            self._medium_gezeigt = True
+            self._ton_starten()
+        elif art == "medium_seite" and self._pp_anzahl(self._bestaetigte(self.punkte[self.aktuell])[self._medium]):
+            self._pp_seite = self._pp_jetzt(sb.zustand()) + 1
+            sb.senden("Presenter_SetPage", str(self._pp_seite))
+        elif art in ("medium_zeigen", "medium_seite"):
             self._seite_beim_druck = sb.zustand()["seite"]
             self._medium_gezeigt = True
-            sb.senden("Presenter_NextPage")
+            med = self._bestaetigte(self.punkte[self.aktuell])
+            if art == "medium_zeigen" and self._pp_anzahl(med[self._medium]):
+                self._pp_seite = 1  # gezielt Folie 1 (stand die PowerPoint vom Proben woanders: von vorne)
+                sb.senden("Presenter_SetPage", "1")
+            else:
+                sb.senden("Presenter_NextPage")
             if art == "medium_zeigen" and self._video_typ():
                 self._video_starten()
         elif art == "video_stop":
@@ -2349,6 +2497,7 @@ class Ablauf:
         elif art == "medium_naechstes":
             self._medium += 1
             self._seite_beim_druck = None
+            self._pp_seite = 1
             self._medium_gezeigt = True
             sb.senden("LoadItem", self._bestaetigte(self.punkte[self.aktuell])[self._medium])
             sb.senden("Presenter_NextPage")
@@ -2586,6 +2735,10 @@ class Ablauf:
                 self.col_schreiben()
             elif aktion == "ablauf_col_ordner":  # Explorer mit der .col (nur am Rechner selbst)
                 self._col_zeigen()
+            elif aktion == "ablauf_lied_setzen":  # Liedwahl im Medien-Kasten eines Liedpunkts
+                i = b.get("index")
+                if isinstance(i, int):
+                    self._lied_setzen(i, str(b.get("pfad", "")))
             elif aktion == "ablauf_einfuegen":  # Lied/Bild/Video aus der Suche an einen Punkt
                 i = b.get("index")
                 if isinstance(i, int) and 0 <= i < len(self.punkte):
@@ -2658,6 +2811,7 @@ class Ablauf:
                 if isinstance(i, int) and 0 <= i < len(self.punkte):
                     q = self.punkte[i]
                     q.pop("lied", None)
+                    q.pop("lied_hand", None)
                     q["fragen_weg"] = [x for x in q.get("fragen_weg") or [] if x != "lied"]
                     self.fragen_offen = True
                     self._liste_speichern()
@@ -3166,6 +3320,8 @@ class Ablauf:
         kategorie, text = (p["kategorie"] if p else None), (p["text"] if p else "")
         if self._video_laeuft:  # Video: fest die Mikros von "Film" (z. B. PC-Ton)
             kategorie, eigen, text = "film", None, "Video: " + text
+        elif self._ton_laeuft():  # Ton vom PC: dieselben Mikros wie beim Video (PC-Kanal)
+            kategorie, eigen, text = "film", None, "Ton: " + text
         elif self.optionen.get("headset") is False:  # ohne Headset: z. B. Kanzel-Mikro statt Headset
             eigen = self._ohne_headset(kategorie, eigen)
             naechste_eigen = self._ohne_headset(naechste, naechste_eigen)
@@ -3385,6 +3541,59 @@ class Ablauf:
                 idx.append((titel, set(titel.split()), normalisiere(lied.datei.parent.name), " ".join(texte[i])))
             self._suchindex_daten, self._suchindex_von = idx, ab
         return self._suchindex_daten
+
+    def lied_wahl(self, i: int) -> dict:
+        """Fuer den Medien-Kasten eines Liedpunkts (Nutzer, 24.12.2026; HTTP-Faden): Lieder im SongBeamer-Plan und
+        Vorschlaege mit Statistik; gesucht wird dazu mit lieder_suche."""
+        import liederindex
+        import sbplan
+        with self.lock:
+            if not 0 <= i < len(self.punkte):
+                return {"plan": [], "vorschlaege": [], "aktuell": ""}
+            p = self.punkte[i]
+            jetzt = self._lied_datei(p) or ""
+            kand = self._kandidaten(p) if self._abgleich is not None else []
+        try:
+            _, items = sbplan.aktueller_plan([self.ordner])
+        except Exception:
+            items = []
+        im_plan = {Path(e["datei"]).name.lower() for e in items if e.get("typ") == "lied" and e.get("datei")}
+        gleich = lambda d: bool(jetzt) and Path(d).name.lower() == Path(jetzt).name.lower()
+        plan = [{"name": sbplan.anzeige(Path(e["datei"]).stem), "ordner": sbplan.anzeige(Path(e["datei"]).parent.name),
+                 "pfad": self._portabel(e["datei"]), "aktuell": gleich(e["datei"]), "im_plan": True}
+                for e in items if e.get("typ") == "lied" and e.get("datei") and Path(e["datei"]).is_file()]
+        vorschlaege = []
+        for x in kand[:6]:
+            try:
+                vorschau = liederindex.vorschau(x["datei"])
+            except Exception:
+                vorschau = []
+            vorschlaege.append({"name": x["name"], "ordner": x["ordner"], "pfad": self._portabel(x["datei"]),
+                                "anzahl": x["anzahl"], "aktuell": gleich(x["datei"]), "vorschau": vorschau,
+                                "im_plan": Path(x["datei"]).name.lower() in im_plan})
+        return {"plan": plan, "vorschlaege": vorschlaege, "aktuell": Path(jetzt).stem if jetzt else "",
+                "im_plan": sorted(im_plan)}
+
+    def _lied_setzen(self, i: int, pfad: str) -> bool:
+        """Lied eines Punkts von Hand festlegen (unter Sperre): nur Lieder der geladenen Bibliothek."""
+        if not 0 <= i < len(self.punkte):
+            return False
+        d = self.lied_datei(pfad)
+        if d is None:
+            self._melden("Lied nicht in der Bibliothek", fehler=True)
+            return False
+        p = self.punkte[i]
+        if (self._gewaehlt(p) or "").lower() != str(d).lower():
+            p.pop("folge", None)  # Strophen galten dem alten Lied
+        p["lied"], p["lied_hand"] = self._portabel(str(d)), True
+        p["fragen_weg"] = sorted(set(p.get("fragen_weg") or []) - {"strophen"} | {"lied"})
+        log.info("ABLAUF: Lied fuer '%s' von Hand: %s", p["text"], d.name)
+        self.fragen_offen = True
+        self._pruefung_um = 0.0  # gleich gegen den SongBeamer-Plan pruefen (Strophen von dort)
+        if i == self.aktuell and self.songbeamer is not None and self.songbeamer_koppeln():
+            self._begonnen_bei = None  # Weiter laedt das neue Lied
+        self._liste_speichern()
+        return True
 
     def lieder_suche(self, suche: str, hoechstens: int = 20) -> dict:
         """Liedsuche (Starter, Assistent, App „＋ Lied hinzufügen“; HTTP-Faden). Jedes Wort muss irgendwo
@@ -3619,7 +3828,8 @@ class Ablauf:
                 "stream_start_aus": bool(self._stream_start_aus_fuer) and self._stream_start_aus_fuer == self._stream_schluessel(),
                 "stream_start_vor_min": self.stream_start_vor_min,
                 "aufnahme_beenden": self.aufnahme_beenden,
-                "medium": None if self._medium is None else {"nr": self._medium, "gezeigt": self._medium_gezeigt},
+                "medium": None if self._medium is None else {"nr": self._medium, "gezeigt": self._medium_gezeigt,
+                                                             "ton": self._ton_laeuft(), "zeit": self._medium_zeit()},
                 "cue":self.cue_plan()[1] if self.punkte else "",
                 "cue_taste": self.cue_taste_text(),  # kurz, fuer die Stream-Deck-Taste
                 "songbeamer": self.songbeamer.zustand() if self.songbeamer is not None else None,
@@ -3665,6 +3875,7 @@ class Ablauf:
                              "kategorie_gelernt": bool(p.get("kategorie_gelernt")),
                              "medien": [dict(m, datei=self._portabel(m["datei"])) for m in p.get("medien", [])],
                              "lied": p.get("lied"), "fragen_weg": list(p.get("fragen_weg") or []),
+                             "lied_hand": bool(p.get("lied_hand")),
                              "anfang": bool(p.get("anfang")),
                              "eigen": bool(p.get("eigen")),
                              "quittiert": list(p.get("quittiert") or [])}
@@ -3752,8 +3963,9 @@ class Ablauf:
                    "medien": [{"datei": self._lokal(str(m["datei"])), "vorschlag": bool(m.get("vorschlag"))}
                               for m in g.get("medien", []) if isinstance(m, dict) and m.get("datei")],
                    "lied": str(g["lied"]) if g.get("lied") else None,
+                   "lied_hand": True if g.get("lied_hand") and g.get("lied") else None,
                    "fragen_weg": [str(x) for x in g.get("fragen_weg") or []] or None}
-            for k in ("lied", "fragen_weg"):  # leer: gar nicht erst anlegen
+            for k in ("lied", "lied_hand", "fragen_weg"):  # leer: gar nicht erst anlegen
                 if neu[k] is None and p.get(k) is None:
                     del neu[k]
             if any(neu[k] != p.get(k) for k in neu):

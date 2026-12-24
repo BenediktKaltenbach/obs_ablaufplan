@@ -454,6 +454,9 @@ def main() -> None:
                     self.z = dict(self.z, datei=Path(p).name, typ=sbm.typ_von(p), seite=None, schwarz=False)
                 elif aktion in ("Presenter_Black", "Presenter_BGOnly"):
                     self.z = dict(self.z, schwarz=True, hintergrund=aktion == "Presenter_BGOnly")
+                elif aktion == "Presenter_SetPage":  # wie songbeamer.SongBeamer.senden
+                    self.z = dict(self.z, seite=int(p), schwarz=False)
+                self.param = p
                 return True
 
         zion_datei = next(n for n, t in a._datei_titel.items() if t == zion)
@@ -691,7 +694,92 @@ def main() -> None:
                "in SongBeamer gestoppt: Kamera zurueck")
         with a.lock:
             P[b_i]["medien"], P[b_i]["kamera"], a.kameras_auto = [], "", False
+
+        print("8e2b) PowerPoint: Folie fuer Folie wie beim Lied (SongBeamer meldet keine Seiten)")
+        import zipfile
+        pp = medien / "Bilder" / "Predigt.pptx"
+        with zipfile.ZipFile(pp, "w") as zz:
+            for k in (1, 2, 3):
+                zz.writestr(f"ppt/slides/slide{k}.xml", "<p:sld>x</p:sld>")
+            zz.writestr("ppt/slides/slide4.xml", '<p:sld show="0">ausgeblendet</p:sld>')
+        a.befehl({"aktion": "ablauf_jetzt", "index": b_i, "nr": a.nr})
+        with a.lock:
+            a.medium_setzen(b_i, str(pp))
+            sb.z = dict(sb.z, seite=None)  # SongBeamer meldet bei PowerPoint keine Seite
+        pruefe(a.cue_plan()[0] == "medium_zeigen", "PowerPoint geoeffnet")
+        a.befehl({"aktion": "ablauf_cue", "nr": a.nr})
+        pruefe(sb.gesendet[-1] == "Presenter_SetPage" and sb.param == "1", f"Weiter: Folie 1 ({sb.gesendet[-2:]})")
+        pruefe(a.cue_plan() == ("medium_seite", "Folie 2/3 (Predigt.pptx)") and a.cue_taste_text() == "Folie\n▶ 2/3",
+               f"danach: Folie 2/3 ({a.cue_plan()}, ausgeblendete nicht gezaehlt)")
+        a.befehl({"aktion": "ablauf_cue", "nr": a.nr})
+        a.befehl({"aktion": "ablauf_cue", "nr": a.nr})
+        pruefe(sb.param == "3" and a.cue_plan()[0] == "medium_aus", f"Folie 3, dann ausblenden ({a.cue_plan()})")
+        with a.lock:
+            sb.senden("Presenter_SetPage", "2")  # in der App auf Folie 2 getippt
+        pruefe(a.cue_plan()[1].startswith("Folie 3/3"), "von der App angesprungene Folie zaehlt")
+        a.befehl({"aktion": "ablauf_cue", "nr": a.nr})
+        a.befehl({"aktion": "ablauf_cue", "nr": a.nr})
+        pruefe(sb.gesendet[-2:] == ["Presenter_Black", "LoadItem"] or sb.gesendet[-1] == "Presenter_Black",
+               f"nach der letzten Folie: Schwarz ({sb.gesendet[-2:]})")
+        with a.lock:
+            P[b_i]["medien"] = []
+
+        print("8e3) Ton (MP3): das Plugin spielt mit Weiter, Weiter stoppt, Punktwechsel stoppt")
+
+        class Ton:
+            def __init__(self):
+                self.datei, self.laeuft = "", False
+            def abspielen(self, pfad):
+                self.datei, self.laeuft = pfad, True
+                return True
+            def stoppen(self):
+                self.datei, self.laeuft = "", False
+                return True
+            def zustand(self, pfad=""):
+                return {"laeuft": self.laeuft and (not pfad or pfad == self.datei)}
+        ton = Ton()
+        a.ton_quelle = lambda: ton
+        mp3 = medien / "Bilder" / "Einzug.mp3"
+        mp3.write_bytes(b"x")
+        vorher = len(sb.gesendet)
+        with a.lock:
+            a.medium_setzen(b_i, str(mp3))
+        pruefe(len(sb.gesendet) == vorher and a.cue_plan()[0] == "medium_zeigen" and a.cue_taste_text() == "Ton\nstart ▶",
+               f"Ton nicht in SongBeamer geoeffnet, Taste 'Ton start' ({sb.gesendet[vorher:]})")
+        a.befehl({"aktion": "ablauf_cue", "nr": a.nr})
+        pruefe(ton.laeuft and ton.datei == str(mp3) and "Presenter_NextPage" not in sb.gesendet[vorher:],
+               "Weiter: Plugin spielt den Ton, SongBeamer bleibt")
+        pruefe(a.cue_plan()[0] == "ton_stop" and a.cue_taste_text() == "Ton\nStop ■" and a.schnappschuss()["medium"]["ton"],
+               "danach: 'Ton Stop', Stand meldet ton")
+        a.befehl({"aktion": "ablauf_cue", "nr": a.nr})
+        pruefe(not ton.laeuft and a.aktuell == b_i, "Weiter stoppt den Ton, Punkt laeuft weiter")
+        pruefe(a.cue_plan()[0] == "punkt", f"danach: naechster Punkt ({a.cue_plan()})")
+        a.befehl({"aktion": "ablauf_jetzt", "index": b_i, "nr": a.nr})
+        a.befehl({"aktion": "ablauf_cue", "nr": a.nr})
+        pruefe(ton.laeuft, "Ton laeuft wieder")
+        a.befehl({"aktion": "ablauf_jetzt", "index": b_i + 1, "nr": a.nr})
+        pruefe(not ton.laeuft, "Punktwechsel stoppt den Ton des Punkts")
+        with a.lock:
+            P[b_i]["medien"] = []
+        a.ton_quelle = None
         a.songbeamer = None
+
+        print("8f) Lied von Hand waehlen (Medien-Kasten am Liedpunkt)")
+        z_i = next(k for k, q in enumerate(P) if q["text"].startswith("Tochter Zion"))
+        andere = next(l.datei for l in a._abgleich.bib.lieder if l.datei.is_file() and "zion" not in l.datei.name.lower())
+        w = a.lied_wahl(z_i)
+        pruefe(isinstance(w["vorschlaege"], list) and isinstance(w["plan"], list), f"Liedwahl liefert Plan und Vorschlaege ({len(w['vorschlaege'])})")
+        with a.lock:
+            P[z_i]["sb"] = {"datei": str(zion_datei), "vers_order": None, "vers_stop": False, "caption": ""}
+            P[z_i]["folge"] = ["Strophe 1"]
+        a.befehl({"aktion": "ablauf_lied_setzen", "index": z_i, "pfad": str(andere), "nr": a.nr})
+        with a.lock:
+            pruefe(Path(a._lied_datei(P[z_i])) == Path(andere) and not P[z_i].get("folge"),
+                   "von Hand gewaehlt geht vor dem SongBeamer-Plan, alte Strophen weg")
+        a.befehl({"aktion": "ablauf_lied_setzen", "index": z_i, "pfad": "C:/gibt/es/nicht.sng", "nr": a.nr})
+        with a.lock:
+            pruefe(Path(a._lied_datei(P[z_i])) == Path(andere), "nur Lieder der Bibliothek")
+            P[z_i].pop("lied", None); P[z_i].pop("lied_hand", None); P[z_i]["sb"] = None
 
         print("9) Auf Anfang")
         a.befehl({"aktion": "ablauf_jetzt", "index": idx["Segen"], "nr": a.nr})
@@ -713,13 +801,17 @@ def main() -> None:
                and a.punkte[a.aktuell]["text"].startswith("Segen"), "geloescht, laufender Punkt bleibt Segen")
         a.befehl({"aktion": "ablauf_punkt_loeschen", "index": a.aktuell, "nr": a.nr})
         pruefe(a.aktuell is None, "laufenden Punkt geloescht: keiner mehr dran")
+        for _ in range(100):  # Lied-Statistik im Hintergrund fertig, sonst ueberschreibt ihre Meldung die erwartete
+            if not a._index_laeuft:
+                break
+            time.sleep(0.05)
         a.laden(a.datei)
         texte = [q["text"] for q in a.punkte]
         pruefe(weg not in texte and not any(t.startswith("Segen") for t in texte)
                and len(a.punkte) == vorher - 2, "nach erneutem Laden bleiben die Punkte geloescht")
         k = next(q for q in a.punkte if q["text"] == kamera_text)
         pruefe(k["kamera"] == "Altar", "Kamera-Aenderung bleibt nach erneutem Laden")
-        pruefe("gespeicherte Änderungen übernommen" in a.meldung["text"], "Meldung nennt die gespeicherten Aenderungen")
+        pruefe("gespeicherte Änderungen übernommen" in a.meldung["text"], "Meldung nennt die gespeicherten Aenderungen (" + a.meldung["text"] + ")")
         # neuer Punkt unten, verschieben, laufender Punkt bleibt
         a.befehl({"aktion": "ablauf_punkt_neu", "text": "  Lied:   EG 1 Macht hoch die Tür  ", "nr": a.nr})
         neu = a.punkte[-1]

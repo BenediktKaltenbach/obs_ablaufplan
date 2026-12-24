@@ -138,6 +138,7 @@ def _lauf(e, mit_obs: bool) -> None:
         try:
             from sbteil import SbTeil
             panel.sbteil = SbTeil(songbeamer)
+            ablauf.ton_quelle = panel.sbteil.tonspieler  # Ton im Ablauf: derselbe Spieler wie in der App
             from mischer import Mischer
             from obs_anbindung import neuer_client
             from obs_ton import ObsTon

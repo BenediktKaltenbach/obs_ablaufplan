@@ -251,6 +251,11 @@ input[type=text], input[type=number] { font: inherit; background: #151a22; color
 #sb-tonleiste .n { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #sb-tonleiste button { min-height: 34px; padding: 0 12px; }
 #sb-tonleiste[hidden] { display: none; }
+/* Fortschritt bei Video/Ton (Nutzer, 24.12.2026) */
+.fortschritt { height: 6px; border-radius: 3px; background: var(--linie); overflow: hidden; margin: 6px auto 2px; max-width: 420px; }
+.fortschritt[hidden] { display: none; }
+.fortschritt i { display: block; height: 100%; width: 0; background: rgba(240,160,60,.85); transition: width .9s linear; }
+#sb-tonleiste .fortschritt { flex: 0 0 70px; margin: 0; }
 #sb-plus-zeile { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
 #sb-treffer .karte img { width: 100%; aspect-ratio: 16/9; object-fit: cover; border-radius: 4px; background: #000; margin-top: 4px; }
 #sb-plus, .sb-plus { display: block; margin: 6px 0 10px; padding: 6px 14px; font-size: 13px; color: var(--leise); background: none; border: 1px dashed var(--linie); }
@@ -1756,9 +1761,11 @@ function mediumZeichnen(f) {
     leiste.append(knopf("‹ Folie zurück", "sb_zurueck"), knopf("Folie weiter ›", "sb_weiter"));
   }
   if (m.typ === "video" || m.typ === "audio") leiste.append(knopf("▶ Abspielen", "sb_video_start"), knopf("■ Stopp", "sb_video_stop"));
-  if (m.typ === "audio") {  // spielt das Plugin selbst (SongBeamer hat dafuer keinen Fernbefehl)
+  if (m.typ === "audio" || m.typ === "video") {  // Ton spielt das Plugin selbst; Video: Zeit seit dem Start
     const z = document.createElement("div"); z.className = "tonzeit"; z.id = "sb-tonzeit";
-    w.appendChild(z);
+    const fb = document.createElement("div"); fb.className = "fortschritt"; fb.id = "sb-fortschritt"; fb.hidden = true;
+    fb.appendChild(document.createElement("i"));
+    w.append(z, fb);
   }
   if (leiste.children.length) w.appendChild(leiste);
   if (m.typ === "audio") {
@@ -1769,16 +1776,26 @@ function mediumZeichnen(f) {
   f.appendChild(w);
 }
 const sbUhrzeit = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+const sbZeitText = t => sbUhrzeit(t.pos_s) + (t.dauer_s ? " / " + sbUhrzeit(t.dauer_s) : "");
+function sbBalken(el, t) {
+  if (!el) return;
+  el.hidden = !(t && t.dauer_s);
+  if (!el.hidden) el.firstChild.style.width = Math.min(100, 100 * t.pos_s / t.dauer_s) + "%";
+}
 function sbTonZeichnen() {
   const t = sb.ton, z = $("sb-tonzeit"), l = $("sb-tonleiste");
-  if (z) z.textContent = t && t.pfad_gleich ? `${sbUhrzeit(t.pos_s)} / ${sbUhrzeit(t.dauer_s)}` : "";
+  const hier = t && t.pfad_gleich ? t : sb.video;  // Ton des gezeigten Mediums oder laufendes Video
+  if (z) z.textContent = hier ? sbZeitText(hier) + (hier.fertig ? " · zu Ende" : "") : "";
+  sbBalken($("sb-fortschritt"), hier);
   const oben = !!(t && !t.pfad_gleich);  // läuft weiter, obwohl SongBeamer schon etwas anderes zeigt
   l.hidden = !oben;
   if (oben) {
     l.innerHTML = "";
-    const n = document.createElement("span"); n.className = "n"; n.textContent = `🎵 ${t.datei} · ${sbUhrzeit(t.pos_s)} / ${sbUhrzeit(t.dauer_s)}`;
+    const n = document.createElement("span"); n.className = "n"; n.textContent = `🎵 ${t.datei} · ${sbZeitText(t)}`;
+    const fb = document.createElement("div"); fb.className = "fortschritt"; fb.appendChild(document.createElement("i"));
     const b = document.createElement("button"); b.textContent = "■ Stopp"; b.onclick = () => befehl({ aktion: "sb_ton_stop" });
-    l.append(n, b);
+    l.append(n, fb, b);
+    sbBalken(fb, t);
   }
 }
 function sbZeichnen() {
