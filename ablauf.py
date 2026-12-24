@@ -3311,6 +3311,28 @@ class Ablauf:
             self.meldung = {"text": text, "fehler": fehler, "zeit": time.time(), "nur_pc": nur_pc}
             self.version += 1
 
+    def relevante_mikros(self) -> list[str]:
+        """Mikros, die in diesem Gottesdienst irgendwo angehen (An-Listen aller Punkte, mit „ohne Headset“;
+        Video/Ton am Punkt: die von „Film“) - fuer „Nur Godi“ im Ton-Teil der App (Nutzer, 24.12.2026)."""
+        if self.mikros is None:
+            return []
+        with self.lock:
+            schl = (self.nr, self.version, json.dumps(self.optionen, sort_keys=True))
+            if getattr(self, "_relevant_cache", (None,))[0] == schl:
+                return self._relevant_cache[1]
+            namen: set[str] = set()
+            film = False
+            for p in self.punkte:
+                kat = p["kategorie"]
+                eigen = self._ohne_headset(kat, p.get("mikros"))
+                namen.update(self.mikros.zuordnung(kat, eigen)["an"])
+                film = film or any(typ_von(m) in ("video", "audio") for m in self._bestaetigte(p))
+            if film:
+                namen.update(self.mikros.zuordnung("film")["an"])
+            aus = sorted(namen)
+            self._relevant_cache = (schl, aus)
+            return aus
+
     def _mikros_melden(self) -> None:
         """Dem Mikro-Baustein den laufenden Punkt melden, wenn er sich geaendert hat (unter Sperre)."""
         if self.mikros is None:

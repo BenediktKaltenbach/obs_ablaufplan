@@ -193,6 +193,7 @@ def main() -> None:
 
         print("6b) Lied mit H beendet: Mikros des naechsten Punkts schon an")
         m.punkt("lied", "Lied", "predigt")
+        pruefe(m.naechste_an() == ["Kanzel"], f"App zeigt gestrichelt: Kanzel kommt als Naechstes ({m.naechste_an()})")
         time.sleep(0.8)
         pult.geschaltet.clear()
         m.punkt("lied", "Lied", "predigt", vorab=True)  # H am Liedende
@@ -380,6 +381,26 @@ def main() -> None:
             a._geaendert(speichern=False)
         pruefe([x[2] for x in vorab_gemeldet][-3:] == [False, True, False] and vorab_gemeldet[-2][1] == "predigt",
                f"Ablauf meldet 'vorab' nach H am Lied, nach einer neuen Folie nicht mehr ({vorab_gemeldet})")
+
+        print("13b) Nur Godi: Mikros, die im Ablauf vorkommen")
+        mg = Mikros(Path(tmp) / "godi.json", None, ab.MIKRO_KATEGORIEN)
+        for name in ("Kanzel", "Chor", "Orgel", "Beamer"):
+            mg.befehl({"aktion": "mikro_kanal_neu", "name": name})
+        mg.befehl({"aktion": "mikro_zuordnung", "kategorie": "predigt", "name": "Kanzel", "wert": "an"})
+        mg.befehl({"aktion": "mikro_zuordnung", "kategorie": "predigt", "name": "Chor", "wert": "aus"})
+        mg.befehl({"aktion": "mikro_zuordnung", "kategorie": "lied", "name": "Chor", "wert": "an"})
+        mg.befehl({"aktion": "mikro_zuordnung", "kategorie": "film", "name": "Beamer", "wert": "an"})
+        ag = ab.Ablauf(Path(tmp), Path(tmp) / "stand_godi.json", {})
+        ag.mikros = mg
+        ag.punkte = [{"text": "Predigt", "kategorie": "predigt", "kamera": "", "erledigt": False, "titel": []},
+                     {"text": "Musik", "kategorie": "pult", "kamera": "", "erledigt": False, "titel": [],
+                      "mikros": {"an": ["Orgel"], "aus": []}}]
+        pruefe(ag.relevante_mikros() == ["Kanzel", "Orgel"], f"Predigt + eigenes Mikro am Punkt ({ag.relevante_mikros()})")
+        (Path(tmp) / "Film.mp4").write_bytes(b"x")
+        with ag.lock:
+            ag.punkte[1]["medien"] = [{"datei": str(Path(tmp) / "Film.mp4"), "vorschlag": False}]
+            ag.version += 1
+        pruefe(ag.relevante_mikros() == ["Beamer", "Kanzel", "Orgel"], f"Video am Punkt: Mikros von Film dazu ({ag.relevante_mikros()})")
 
         # --- Stand 21.12.2026 abends: An-/Aus-Mikros, zurueckstellen, eigene Listen je Punkt ----------
         print("14) An-Mikros und Aus-Mikros, danach zurueck wie vorher")

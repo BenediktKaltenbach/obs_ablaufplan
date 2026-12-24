@@ -64,6 +64,12 @@ body.breit #kopf .teilen { display: block; }
 .streifen { background: var(--flaeche); border: 2px solid transparent; border-radius: 12px; display: flex; flex-direction: column;
   align-items: stretch; padding: 6px; min-width: 0; gap: 6px; }
 .streifen.gewaehlt { border-color: var(--blau); }
+/* Mikros, die der laufende Punkt an haben will (Nutzer, 24.12.2026) */
+/* … und gestrichelt, was der naechste Punkt an haben will (wie die naechste Folie im SongBeamer-Teil) */
+.streifen.naechste:not(.gewaehlt) { border-color: rgba(240,160,60,.5); border-style: dashed; }
+.streifen.jetzt, .streifen.gruppen-streifen.jetzt { background: linear-gradient(180deg, rgba(240,160,60,.30), rgba(240,160,60,.08) 45%, var(--flaeche)); }
+#ton-godi { font-size: 13px !important; min-width: 0 !important; padding: 4px 8px !important; }
+#ton-godi.an { background: rgba(240,160,60,.25); border-color: rgba(240,160,60,.7); }
 .streifen .name { font-weight: 700; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .streifen .unter { display: flex; justify-content: center; gap: 4px; font-size: 11px; color: var(--leise); flex-wrap: wrap; min-height: 18px; }
 .marke { border-radius: 6px; padding: 1px 5px; background: var(--flaeche2); }
@@ -306,6 +312,7 @@ input[type=text], input[type=number] { font: inherit; background: #151a22; color
     <div class="leiste" id="ton-leiste">
       <button id="ton-zurueck" aria-label="Seite zurück">◀</button>
       <div class="seiten" id="ton-seiten" data-kein-wischen>–</div>
+      <button id="ton-godi" title="Nur die Kanäle zeigen, die im geladenen Ablauf vorkommen: OBS, Gruppen, dann die Mikros nach Kanal">Nur Godi</button>
       <button id="ton-vor" aria-label="Seite vor">▶</button>
       <button id="ton-menue-knopf" aria-label="Kanäle einrichten">☰</button>
     </div>
@@ -798,11 +805,28 @@ const einstSpeichern = (e) => localStorage.setItem("tonKanaele", JSON.stringify(
 
 const rang = (e, k) => { const i = e.reihe.indexOf(k.name), v = VORNE.indexOf(k.name); return i >= 0 ? i : v >= 0 ? v - VORNE.length : 1000 + ton.kanaele.indexOf(k); };
 
+// „Nur Godi“ (Nutzer, 24.12.2026): nur, was im geladenen Ablauf vorkommt - zuerst OBS und Gruppen, dann die Mikros
+// nach Kanalnummer. Gilt für dieses Gerät; ohne geladenen Ablauf (relevant = null) bleibt alles wie eingestellt.
+let nurGodi = localStorage.getItem("tonNurGodi") === "1";
+const imGodi = (k, namen) => istGruppe(k) ? k.namen.some((n) => namen.has(n)) : namen.has(k.name);
 function sichtbare() {
   if (!ton) return [];
   const e = einst(), alle = ton.kanaele;
+  if (nurGodi && Array.isArray(ton.relevant)) {
+    const rel = new Set(ton.relevant);
+    const stufe = (k) => istObs(k) ? 0 : istGruppe(k) ? 1 : 2;
+    return alle.filter((k) => istObs(k) || imGodi(k, rel))
+      .sort((a, b) => stufe(a) - stufe(b) || (stufe(a) < 2 ? rang(e, a) - rang(e, b) : (a.nr || 99) - (b.nr || 99) || (+a.kanal || 99) - (+b.kanal || 99)));
+  }
   return alle.filter((k) => !e.aus.includes(k.name)).sort((a, b) => rang(e, a) - rang(e, b));
 }
+function godiKnopf() {
+  const b = $("ton-godi");
+  b.classList.toggle("an", nurGodi);
+  b.disabled = !Array.isArray(ton?.relevant);
+  b.title = b.disabled ? "Kein Ablauf geladen" : nurGodi ? "Zeigt nur, was im Gottesdienst vorkommt – antippen: alle Kanäle" : "Nur die Kanäle zeigen, die im geladenen Ablauf vorkommen";
+}
+$("ton-godi").onclick = () => { nurGodi = !nurGodi; localStorage.setItem("tonNurGodi", nurGodi ? "1" : "0"); ab = 0; tonZeichnen(); };
 function wert(k, p) {
   if (istGruppe(k)) {  // ON: alle/keiner/teils (0.5); Fader: der hoechste
     const w = mitglieder(k).map((m) => wert(m, p));
@@ -871,6 +895,7 @@ function tonZeichnen() {
     zeigen.forEach((k, i) => s.children[i]._auffrischen(k));
   }
   $("ton-seiten").textContent = liste.length ? `Seite ${ab / n + 1} von ${Math.ceil(liste.length / n)}` : "–";
+  godiKnopf();
   $("ton-zurueck").disabled = ab <= 0;
   $("ton-vor").disabled = ab + n >= liste.length;
   jogZeichnen();
@@ -904,7 +929,9 @@ function streifen(k0) {
   d.appendChild(eq);
   d._auffrischen = (neu) => {
     k = neu; d._k = neu;
-    d.className = "streifen" + (istGruppe(k) ? " gruppen-streifen" : "") + (auswahl && auswahl.name === k.name ? " gewaehlt" : "");
+    d.className = "streifen" + (istGruppe(k) ? " gruppen-streifen" : "") + (auswahl && auswahl.name === k.name ? " gewaehlt" : "")
+      + (!istObs(k) && imGodi(k, new Set(ton.jetzt || [])) ? " jetzt"
+         : !istObs(k) && imGodi(k, new Set(ton.naechste || [])) ? " naechste" : "");
     unter.innerHTML = (istObs(k) ? `<span class="marke obs">OBS</span>${k.fehlt ? '<span class="marke stream">fehlt</span>' : ""}`
       : istGruppe(k) ? `<span class="marke">${mitglieder(k).length} Kanäle</span>`
                                  : `<span class="marke">K ${k.nr || k.kanal || "?"}</span>`) +
@@ -1372,7 +1399,8 @@ function menueZeichnen() {
   const e = einst(), n = anzahl();
   const alle = [...ton.kanaele].sort((a, b) => rang(e, a) - rang(e, b));
   const l = $("menue-liste"), listenStand = JSON.stringify([alle.map((k) => [k.name, k.kanal, k.nr]), e, n]);
-  $("sum-kanaele").textContent = `${alle.filter((k) => !e.aus.includes(k.name)).length} gezeigt · ${n} nebeneinander`;
+  $("sum-kanaele").textContent = `${alle.filter((k) => !e.aus.includes(k.name)).length} gezeigt · ${n} nebeneinander`
+    + (nurGodi && Array.isArray(ton.relevant) ? " · gerade „Nur Godi“" : "");
   // nur neu bauen, wenn sich etwas aendert und nicht gerade gezogen wird (nicht unter dem Finger)
   if (!menueZieht && l.dataset.stand !== listenStand) {
     l.dataset.stand = listenStand; l.innerHTML = "";

@@ -207,6 +207,13 @@ class Mikros:
                     soll[n] = True
             return soll
 
+    def naechste_an(self) -> list[str]:
+        """An-Mikros des naechsten Punkts (Ton-Teil der App: gestrichelt, Nutzer 24.12.2026)."""
+        with self.lock:
+            if self._naechste is None and self._naechste_eigen is None:
+                return []
+            return list(self.zuordnung(self._naechste, self._naechste_eigen)["an"])
+
     def ist(self, name: str) -> bool | None:
         k = self._kanal(name)
         if not k or not k["midi"] or self.pult is None or not self.verbunden:
