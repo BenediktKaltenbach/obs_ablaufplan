@@ -448,3 +448,12 @@ App (Vollbild, iOS) braucht es HTTPS → Tailscale mit `*.ts.net`-Zertifikat ein
       Namen) im SongBeamer-Ordner, startet SongBeamer nach dem Hochfahren gleich mit ihr (`songbeamer_starten.log`:
       „Tagesplan: …“). Der vorige Plan liegt als `%APPDATA%\SongBeamer\Autosave.col.vor-tagesplan`.
 - [ ] Hat das Team den Plan direkt in SongBeamer vorbereitet, bleibt er (Log: „SongBeamer hat den Plan schon“).
+
+## Stream-Deck-Plugin 1.3 neu installieren (Nutzer, 24.12.2026)
+- [ ] Nach `git pull` am Kirchenrechner neu bauen und installieren:
+      `.venv\Scripts\python.exe streamdeck\paket_bauen.py`, dann `streamdeck\de.liedfilter.streamDeckPlugin`
+      doppelklicken (Stream Deck ersetzt die alte Version).
+- [ ] Neue Tasten (Kategorie „Regie-Plugin“) aufs Stream Deck ziehen: SongBeamer Folie zurück / weiter, nächstes Lied,
+      H, B. Sie gehen über das Plugin (Mailslot), ohne SongBeamer nach vorne zu holen – das alte AutoHotkey-Skript
+      kann dann weg. Prüfen: H/B werden grün, wenn aktiv; „SB zu“, wenn SongBeamer nicht läuft.
+- [ ] Ablauf-Taste zeigt jetzt auch „Folie ▶ 2/5“ (PowerPoint) und „Ton start ▶“ / „Ton Stop ■“.

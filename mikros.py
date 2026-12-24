@@ -111,6 +111,7 @@ class Mikros:
         self.szene_soll = 2
         self.szene_ist: int | None = None
         self._naechste: str | None = None  # Kategorie des naechsten Punkts
+        self._vorab = False  # Lied mit H beendet: An-Mikros des naechsten Punkts schon an (Nutzer, 24.12.2026)
         self.laden()
 
     # --- Datei -----------------------------------------------------------------
@@ -198,7 +199,13 @@ class Mikros:
             if self._kategorie is None and self._eigen is None:
                 return {}
             z = self.zuordnung(self._kategorie, self._eigen)
-            return {**{n: True for n in z["an"]}, **{n: False for n in z["aus"]}}
+            soll = {**{n: True for n in z["an"]}, **{n: False for n in z["aus"]}}
+            if self._vorab and (self._naechste is not None or self._naechste_eigen is not None):
+                # nach H am Liedende: wer als Naechstes spricht, ist schon zu hoeren, sobald er anfaengt;
+                # die Aus-Liste des naechsten Punkts wartet bis zum Punktwechsel
+                for n in self.zuordnung(self._naechste, self._naechste_eigen)["an"]:
+                    soll[n] = True
+            return soll
 
     def ist(self, name: str) -> bool | None:
         k = self._kanal(name)
@@ -283,12 +290,15 @@ class Mikros:
 
     # --- Ablauf ------------------------------------------------------------------
     def punkt(self, kategorie: str | None, text: str = "", naechste: str | None = None,
-              eigen: dict | None = None, naechste_eigen: dict | None = None) -> None:
+              eigen: dict | None = None, naechste_eigen: dict | None = None, vorab: bool = False) -> None:
         """Vom Ablauf beim Punktwechsel (kategorie None und eigen None = kein Punkt dran).
         eigen = eigene Mikro-Listen des Punkts ({"an": [...], "aus": [...]}, None = Standard der
-        Kategorie); naechste/naechste_eigen = dasselbe fuer den naechsten offenen Punkt (Fader vorab)."""
+        Kategorie); naechste/naechste_eigen = dasselbe fuer den naechsten offenen Punkt (Fader vorab).
+        vorab: dessen An-Mikros schon jetzt einschalten (Lied mit H beendet)."""
         with self.lock:
-            self._kategorie, self._punkt, self._naechste = kategorie, text, naechste
+            if vorab and not self._vorab:
+                log.info("MIKROS: Lied zu Ende (H) – Mikros für den nächsten Punkt schon an")
+            self._kategorie, self._punkt, self._naechste, self._vorab = kategorie, text, naechste, vorab
             self._eigen, self._naechste_eigen = eigen, naechste_eigen
             self._umstellen()
             self.version += 1

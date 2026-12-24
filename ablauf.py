@@ -1779,6 +1779,9 @@ class Ablauf:
         sb = self._sb_von(p)
         if sb and sb.get("datei") and Path(sb["datei"]).name.lower() == dateiname.lower():
             return True
+        gewaehlt = self._gewaehlt(p)  # von Hand/im Fragen-Kasten gewaehlt (Titel kann ganz anders lauten)
+        if gewaehlt and Path(gewaehlt).name.lower() == dateiname.lower():
+            return True
         titel = self._datei_titel.get(dateiname.lower(), "")
         return bool(titel) and titel in self._titel_von(p)
 
@@ -3325,10 +3328,14 @@ class Ablauf:
         else:
             eigen = self._ohne_headset(kategorie, eigen)
         naechste_eigen = self._ohne_headset(naechste, naechste_eigen)
-        fuer = (self.aktuell, text, kategorie, naechste, json.dumps(eigen), json.dumps(naechste_eigen))
+        # Lied mit H beendet (Text weg, gleich kommt B + naechster Punkt): Mikros des naechsten Punkts schon an
+        # (Nutzer, 24.12.2026); kommt danach wieder eine Folie, ist _abgeblendet weg und sie gehen wieder aus
+        vorab = bool(p is not None and q is not None and self._abgeblendet and not self._video_laeuft
+                     and self._ist_lied_des_punkts(p, self._abgeblendet))
+        fuer = (self.aktuell, text, kategorie, naechste, json.dumps(eigen), json.dumps(naechste_eigen), vorab)
         if fuer != self._mikros_fuer:
             self._mikros_fuer = fuer
-            self.mikros.punkt(kategorie, text, naechste, eigen=eigen, naechste_eigen=naechste_eigen)
+            self.mikros.punkt(kategorie, text, naechste, eigen=eigen, naechste_eigen=naechste_eigen, vorab=vorab)
 
     # --- SongBeamer-Ablaufplan (.col) schreiben, Lieder/Medien einfuegen ---------------
     def _col_datei_name(self, p: dict) -> str:

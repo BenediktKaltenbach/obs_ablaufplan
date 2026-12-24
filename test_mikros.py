@@ -191,6 +191,26 @@ def main() -> None:
         pruefe(("cc:1:69", False) not in pult.geschaltet,
                f"schneller Wechsel: Chor wird nicht ausgeschaltet ({pult.geschaltet})")
 
+        print("6b) Lied mit H beendet: Mikros des naechsten Punkts schon an")
+        m.punkt("lied", "Lied", "predigt")
+        time.sleep(0.8)
+        pult.geschaltet.clear()
+        m.punkt("lied", "Lied", "predigt", vorab=True)  # H am Liedende
+        pruefe(warte(lambda: ("cc:1:68", True) in pult.geschaltet, 0.5), "Kanzel (naechster Punkt) bei H sofort an")
+        time.sleep(0.8)
+        pruefe(("cc:1:69", False) not in pult.geschaltet and m.soll()["Chor"],
+               f"Chor (Lied) bleibt an bis zum Punktwechsel ({pult.geschaltet})")
+        m.punkt("lied", "Lied", "predigt")  # doch noch eine Folie nach H
+        pruefe(warte(lambda: ("cc:1:68", False) in pult.geschaltet, 2), "danach wieder eine Folie: Kanzel wieder aus")
+        m.punkt("lied", "Lied", "predigt", vorab=True)
+        warte(lambda: pult.zustand.get("cc:1:68") is True, 1)
+        pult.geschaltet.clear()
+        m.punkt("predigt", "Predigt", None)  # B: naechster Punkt
+        time.sleep(0.3)
+        pruefe(("cc:1:68", True) not in pult.geschaltet and pult.zustand.get("cc:1:68") is True,
+               "Punktwechsel: Kanzel ist schon an, nichts doppelt")
+        pruefe(warte(lambda: ("cc:1:69", False) in pult.geschaltet, 2), "Chor nach dem Lied aus")
+
         m.punkt(None)
         pruefe(m.soll() == {} and m.warnungen() == [], "kein Punkt dran: nichts verlangt")
 
@@ -347,6 +367,19 @@ def main() -> None:
         with a.lock:
             a._geaendert(speichern=False)
         pruefe(gemeldet == [("pult", "predigt")], f"Mikros erfahren auch den naechsten Punkt ({gemeldet})")
+        vorab_gemeldet = []
+        a.mikros.punkt = lambda k, t="", naechste=None, vorab=False, **_: vorab_gemeldet.append((k, naechste, vorab))
+        with a.lock:
+            a.punkte.insert(1, {"text": "Lied: Tochter Zion", "kategorie": "lied", "kamera": "", "erledigt": False,
+                                "titel": [], "sb": {"datei": "C:/Lieder/Tochter Zion.sng"}})
+            a._setze_aktuell(1, "Test")
+            a._geaendert(speichern=False)
+            a._abgeblendet = "tochter zion.sng"  # H am Liedende (Weiter oder in SongBeamer)
+            a._geaendert(speichern=False)
+            a._abgeblendet = None  # danach doch noch eine Folie
+            a._geaendert(speichern=False)
+        pruefe([x[2] for x in vorab_gemeldet][-3:] == [False, True, False] and vorab_gemeldet[-2][1] == "predigt",
+               f"Ablauf meldet 'vorab' nach H am Lied, nach einer neuen Folie nicht mehr ({vorab_gemeldet})")
 
         # --- Stand 21.12.2026 abends: An-/Aus-Mikros, zurueckstellen, eigene Listen je Punkt ----------
         print("14) An-Mikros und Aus-Mikros, danach zurueck wie vorher")
@@ -451,7 +484,7 @@ def main() -> None:
         pruefe({s: gemerkt["punkte"][0]["mikros"][s] for s in ("an", "aus")} == {"an": ["Kanzel", "Orgel"], "aus": ["Chor"]},
                "eigene Mikros werden in der Liste gemerkt")
         gemeldet.clear()
-        m.punkt = lambda k, t="", naechste=None, **kw: gemeldet.append((k, kw))
+        m.punkt = lambda k, t="", naechste=None, vorab=False, **kw: gemeldet.append((k, kw))
         with a.lock:
             a._setze_aktuell(0, "Test")
             a._geaendert(speichern=False)
