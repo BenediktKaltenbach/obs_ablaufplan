@@ -71,6 +71,60 @@ s = [(0, 0, 1920, 1080), (1920, 0, 1280, 720)]
 pruefe(programm.sichtbare_lage({"x": 2000, "y": 50, "width": 1000, "height": 700}, s).get("x") == 2000, "Lage auf dem zweiten Bildschirm bleibt")
 pruefe("x" not in programm.sichtbare_lage({"x": 2000, "y": 50}, s[:1]) and "x" not in programm.sichtbare_lage({}, s), "Bildschirm weg: normale Lage")
 
+# Zweiter Rechner: nie von selbst ein eigenes Plugin, wenn es im Netz eins gibt (Nutzer, 23.12.2026)
+programm.DATEN, programm.FENSTER = tmp / "pd", tmp / "pd" / "fenster.json"
+gef = programm.suchen(["10.9.8."], pruefen=lambda z, t: "KIRCHE" if z == "http://10.9.8.7:8766" else None)
+pruefe(gef == [("http://10.9.8.7:8766", "KIRCHE")], "Suche geht alle Adressen des Netzes durch")
+pruefe(all(n.count(".") == 3 and not n.startswith("127.") for n in programm.eigene_netze()), "eigene Netze ohne Loopback")
+
+
+class Fenster:
+    def __init__(self):
+        self.url, self.texte = None, []
+
+    def load_url(self, u):
+        self.url = u
+
+    def evaluate_js(self, js):
+        self.texte.append(js)
+
+
+def lauf(haupt=False, netz=(), erreichbar_ab=None, klick=None, gemerkt_ok=False):
+    gestartet = []
+    zeit = {"n": 0}
+
+    def erreichbar(basis, pfad="/programm"):
+        zeit["n"] += 1
+        return 200 if gestartet or (erreichbar_ab and zeit["n"] >= erreichbar_ab) else 0
+    programm.erreichbar, programm.hauptrechner = erreichbar, lambda: haupt
+    programm.plugin_starten = lambda: gestartet.append(1)
+    programm.suchen = lambda netze=None, pruefen=None: list(netz)
+    programm.fern_name = lambda a, zeit=2.0: "KIRCHE" if gemerkt_ok else None
+    programm.time.sleep = lambda s: None
+    f, b = Fenster(), programm.Bruecke("http://127.0.0.1:1")
+    if klick:
+        b.waehlen(klick)
+        b.antwort.wait = lambda t: True
+    programm._verbinden(f, "http://127.0.0.1:1", b)
+    return f, gestartet
+
+
+f, g = lauf(haupt=True)
+pruefe(g and f.url.endswith("/programm"), "Regie-Rechner startet sein Plugin wie bisher")
+f, g = lauf(netz=[("http://10.9.8.7:8766", "KIRCHE")])
+pruefe(not g and f.url == "http://10.9.8.7:8766/app" and programm.gemerkt() == "http://10.9.8.7:8766",
+       "zweiter Rechner verbindet sich mit dem Plugin im Netz und merkt es")
+f, g = lauf(gemerkt_ok=True)
+pruefe(not g and f.url == "http://10.9.8.7:8766/app", "gemerktes Plugin wird direkt geöffnet")
+f, g = lauf(klick="hier")
+pruefe(g and f.url.endswith("/programm") and any("antwortet nicht" in t for t in f.texte),
+       "gemerktes Plugin weg: kein eigenes Plugin ohne Klick, erst „hier starten“")
+f, g = lauf(netz=[("http://a:8766", "A"), ("http://b:8766", "B")], klick="http://b:8766")
+pruefe(not g and f.url == "http://b:8766/app" and any("Mehrere" in t for t in f.texte), "mehrere gefunden: Auswahl")
+programm.FENSTER.unlink()
+f, g = lauf()
+pruefe(g and f.url.endswith("/programm"), "erster Start, nirgends ein Plugin: dieser Rechner startet eins")
+
 p = panel_modul.starte_panel(18765, warten_s=0)
 p.ablauf, p.einst = a, e
 

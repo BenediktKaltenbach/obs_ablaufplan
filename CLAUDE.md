@@ -303,6 +303,9 @@ Der Nutzer startet `einrichten.cmd`, oder du führst die Schritte selbst aus. De
       meist MP4 – siehe oben, SongBeamer am Laptop spielt MP4 nicht.
       Mikros in der App (Nutzer, 23.12.2026): an Punkt und „Jetzt“ die Mikro-Chips (`handyMikros`), nur wenn die
       Mikro-Steuerung auf automatisch steht.
+      Ablauf am Handy kompakter (Nutzer, 24.12.2026): Mikro-Chips flach, „Kanal3“ → „3“ (`mikroKurz`, eigene Namen bleiben),
+      ganze Gruppe = ein Chip 👥 (× entfernt alle), „＋🎤“ statt „+ Mikro“, „＋🖼“ statt „+ Bild/PP/V“. Lied-Name in der
+      SongBeamer-Zeile nur, wenn er nicht schon im Titel steht; Präfix „SongBeamer:“ weg, „(eigene Folge)“ bleibt.
       Symbol unten rechts (`symbolleiste.py`, ctypes, Nutzer 23.12.2026): Zustand, Regie im Browser, Protokoll,
       Beenden mit Rückfrage. Eigener Prozessname: `regie_exe.py` kopiert den venv-Starter nach
       `.venv\Scripts\Regie-Plugin.exe` (Versionsangaben + `regie.ico` aus `symbol_bauen.py`); Autostart und OBS-Skript
@@ -329,6 +332,11 @@ Der Nutzer startet `einrichten.cmd`, oder du führst die Schritte selbst aus. De
       eingebetteten Seiten nur Farben darüber; Funktionen dort ändern, nicht doppelt bauen. `einstellungen_schreiben.py` (`FELDER`)
       ändert einzelne Werte in `einstellungen.lokal.toml` und sofort im Plugin (`prog_setzen`). Beim eigenständigen Start geht das
       Fenster mit auf (`[programm] mit_start`). Fensterlage/Protokoll: `programm_daten/`. Test: `test_programm.py`.
+      Zweiter Rechner (Nutzer, 23.12.2026): Ein eigenes Plugin startet das Fenster nur am Regie-Rechner (Autostart
+      `Regie-Plugin.lnk` da) oder beim allerersten Start, wenn im Netz keins antwortet. Sonst sucht es (`programm.suchen`, alle
+      Adressen der eigenen /24-Netze auf 8766 → `/app/apk-version`, ca. 4 s) und zeigt `<adresse>/app` (PIN wie am Handy;
+      Handy-Bedienung am Regie-Rechner muss an sein). Gemerkt als `plugin` in `programm_daten/fenster.json`; antwortet es
+      nicht mehr: „Erneut suchen“ oder leise „Stattdessen hier ein eigenes Plugin starten“, nie von selbst.
       Pegel der OBS-Regler: `ObsTon.pegel` über `InputVolumeMeters` (eigene Verbindung, nur solange `/ton/pegel` abgefragt
       wird), nach Lautstärke und stumm, Skala −60…0 dB wie der Regler.
       Autostart am Kirchenrechner eingerichtet (23.12.2026); `--mit-obs` gilt nicht, wenn er da ist (`autostart_eingerichtet`).

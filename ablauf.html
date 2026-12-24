@@ -54,6 +54,10 @@
   .handy body { font-size: 15px; }
   .handy button, .handy select { min-height: 38px; }
   .handy button.icon { min-width: 38px; }
+  /* Mikro-Chips am Handy flach (Nutzer, 24.12.2026): × und ＋ trotzdem gut zu treffen */
+  .handy .mkc { font-size: 13px; line-height: 24px; }
+  .handy .mkc button.x { min-height: 28px; min-width: 26px; padding: 0 6px; font-size: 15px; }
+  .handy select.mk-plus { min-height: 30px; width: 54px; font-size: 13px; }
   .handy .punkt .oben { align-items: center; }
   #handy-leiste { display: none; }
   /* Handy: die Seite selbst scrollt nicht (sonst schiebt Firefox/Chrome die Browserleiste über
@@ -144,14 +148,16 @@
   .mk-chip.an { background: var(--gruen-bg); border-color: var(--gruen); color: #8ee6ab; }
   .mk-chip.aus { background: var(--rot-bg); border-color: var(--rot); color: #ffb3b0; }
   /* Mikros am Punkt / je Kategorie: Chips mit x, dazu "+ Mikro" */
-  .mkc { display: inline-flex; align-items: center; padding: 0 1px 0 7px; border-radius: 10px; font-size: 11px;
+  .mk-reihe { display: inline-flex; flex-wrap: wrap; gap: 3px; align-items: center; }
+  .mkc { display: inline-flex; align-items: center; padding: 0 0 0 5px; border-radius: 10px; font-size: 11px;
          border: 1px solid var(--rand); white-space: nowrap; line-height: 18px; }
+  .mkc .mi { font-size: 10px; margin-right: 2px; }
   .mkc.an { background: var(--gruen-bg); border-color: var(--gruen); color: #8ee6ab; }
   .mkc.aus { background: var(--rot-bg); border-color: var(--rot); color: #ffb3b0; }
   .mkc.std { border-style: dashed; }
-  .mkc button.x { padding: 0 5px; background: none; border: 0; color: inherit; font-size: 12px; line-height: 16px; opacity: .7; }
+  .mkc button.x { padding: 0 4px; background: none; border: 0; color: inherit; font-size: 12px; line-height: 16px; opacity: .7; }
   .mkc button.x:hover { opacity: 1; background: none; }
-  select.mk-plus { font-size: 11px; padding: 0 2px; color: var(--leise); }
+  select.mk-plus { font-size: 11px; padding: 0 2px; color: var(--leise); width: 42px; }
   .mk-tab { width: 100%; border-collapse: collapse; margin-top: 6px; font-size: 12px; }
   .mk-tab td { padding: 2px 3px; vertical-align: middle; }
   .mk-tab input[type=text] { width: 100%; box-sizing: border-box; }
@@ -320,17 +326,30 @@ function mikroChips(z, ziel, standard) {
   const m = stand.mikros;
   if (!m || !m.kanaele.length || !z) return "";
   const d = ziel.i !== undefined ? `data-i="${ziel.i}"` : `data-kategorie="${ziel.kategorie}"`;
-  const chip = (n, w) => `<span class="mkc ${w}${standard ? " std" : ""}" title="${w === "an"
+  const chip = (n, w, namen) => `<span class="mkc ${w}${standard ? " std" : ""}" title="${namen ? esc(n) + ": " + esc(namen.join(", ")) + " – " : mikroKurz(n) !== n ? esc(n) + " – " : ""}${w === "an"
       ? "An-Mikro: wird für diesen Punkt eingeschaltet und danach wieder aus (wenn es vorher aus war)"
-      : "Aus-Mikro: wird für diesen Punkt ausgeschaltet und danach wieder an (wenn es vorher an war)"}${standard ? " – Standard der Kategorie" : ""}">${w === "an" ? "🎤" : "🔇"} ${esc(n)}<button class="x" data-aktion="mk_weg" ${d} data-name="${esc(n)}" title="Entfernen${ziel.i !== undefined ? " (nur bei diesem Punkt)" : ""}">×</button></span>`;
+      : "Aus-Mikro: wird für diesen Punkt ausgeschaltet und danach wieder an (wenn es vorher an war)"}${standard ? " – Standard der Kategorie" : ""}"><span class="mi">${namen ? "👥" : w === "an" ? "🎤" : "🔇"}</span>${esc(mikroKurz(n))}<button class="x" data-aktion="mk_weg" ${d} data-name="${esc((namen || [n]).join("\n"))}" title="Entfernen${ziel.i !== undefined ? " (nur bei diesem Punkt)" : ""}">×</button></span>`;
   const frei = w => m.kanaele.map(k => k.name).filter(n => !z[w].includes(n));
   const opt = w => Object.entries(m.gruppen || {}).filter(([, g]) => g.some(n => !z[w].includes(n)))
       .map(([g, mit]) => `<option value="${w}:${esc(g)}" data-gruppe="1" title="${esc(mit.join(", "))}">👥 ${esc(g)} ${w}</option>`).join("")
     + frei(w).map(n => `<option value="${w}:${esc(n)}">${esc(n)} ${w}</option>`).join("");
   const plus = (frei("an").length || frei("aus").length) ? `<select class="mk-plus" data-aktion="mk_plus" ${d} title="Mikro hinzufügen: an = für den Punkt einschalten, aus = für den Punkt ausschalten">
-      <option value="">+ Mikro</option><optgroup label="einschalten">${opt("an")}</optgroup><optgroup label="ausschalten">${opt("aus")}</optgroup></select>` : "";
-  return z.an.map(n => chip(n, "an")).join(" ") + " " + z.aus.map(n => chip(n, "aus")).join(" ") + " " + plus;
+      <option value="">＋🎤</option><optgroup label="einschalten">${opt("an")}</optgroup><optgroup label="ausschalten">${opt("aus")}</optgroup></select>` : "";
+  // Steht eine ganze Gruppe drin (z. B. Raum 1-3), nur ein Chip dafür (Nutzer, 24.12.2026: kompakter)
+  const chips = w => {
+    const rest = [...z[w]], aus = [];
+    for (const [g, mit] of Object.entries(m.gruppen || {}))
+      if (mit.length > 1 && mit.every(n => rest.includes(n))) {
+        aus.push(chip(g, w, mit));
+        for (const n of mit) rest.splice(rest.indexOf(n), 1);
+      }
+    return aus.concat(rest.map(n => chip(n, w))).join("");
+  };
+  return `<span class="mk-reihe">${chips("an")}${chips("aus")}${plus}</span>`;
 }
+
+// "Kanal3" -> "3" (Nutzer, 24.12.2026); eigene Namen (Pult, Headset) bleiben
+const mikroKurz = n => (/^kanal\s*(\d+)$/i.exec(n) || [])[1] || n;
 
 // Handy/App: Mikros am Punkt nur, wenn die Mikro-Steuerung an ist (Nutzer, 23.12.2026), wie die Szenen-Auswahl
 const handyMikros = (p, i) => stand.mikros && stand.mikros.automatisch ? punktMikros(p, i) : "";
@@ -519,8 +538,12 @@ function sbZeilen(p, i) {
   let h = "";
   if (p.gewaehlt) h += `<div class="sbinfo" title="Im Fragen-Kasten gewählte Lieddatei (wird geöffnet)">Datei: ${esc(p.gewaehlt)}
       <button class="icon nur-pc" data-aktion="lied_neu" data-i="${i}" title="Andere Datei wählen">↺</button></div>`;
-  if (p.sb || p.folge) h += `<div class="sbinfo" title="${p.sb ? "Datei aus dem SongBeamer-Ablaufplan (wird genau so geöffnet)" : "Lied aus der Bibliothek"}">${p.sb
-      ? "SongBeamer: " + esc(p.sb.name) + (p.sb.stop ? " (STOP)" : "") : "Lied"}${folgeTeil(p, i)}</div>`;
+  // Lied-Name nur, wenn er nicht schon im Titel des Punkts steht (Nutzer, 24.12.2026: sonst doppelt)
+  const klein = t => String(t || "").toLowerCase().replace(/\.sng$/, "").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+  const name = p.sb && !klein(p.text).includes(klein(p.sb.name)) ? esc(p.sb.name) : "";
+  const vorn = name + (p.sb && p.sb.stop ? " (STOP)" : "");
+  const folge = folgeTeil(p, i);
+  if (vorn || folge) h += `<div class="sbinfo" title="${p.sb ? "SongBeamer-Datei: " + esc(p.sb.name) + " (wird genau so geöffnet)" : "Lied aus der Bibliothek"}">${vorn}${vorn ? folge : folge.replace(/^ · /, "")}</div>`;
   for (const w of p.warnungen || []) h += `<div class="warnung">⚠ ${esc(w)}
     <button class="klein ok nur-pc" data-aktion="warnung_weg" data-i="${i}" data-w="${esc(w)}"
       title="Warnung ausblenden – z. B. Instrumentalstück, das bewusst nicht in SongBeamer steht. Wird für diesen Ablauf gemerkt.">OK, ausblenden</button></div>`;
@@ -536,7 +559,7 @@ function zeile(p, i) {
     <div class="oben"><span class="griff" draggable="true" data-i="${i}" title="Ziehen, um den Punkt zu verschieben">⠿</span><span class="text">${esc(p.text)}${p.eigen ? ' <span class="leise" title="Im Dock angelegt, steht nicht in der Ablauf-Datei">(neu)</span>' : ""}${p.anfang && stand.anfang_ab
         ? ` <span class="leise" title="Kommt ${esc(stand.anfang_ab)} von selbst dran (Kameras oder SongBeamer automatisch), vorher mit Weiter.">· ab ${esc(stand.anfang_ab)}</span>` : ""} ${note} ${inVorschau}</span>
       <button class="klein" data-aktion="auswahl" data-i="${i}"
-        title="Bild, PowerPoint oder Video anhängen: wird geöffnet, wenn der Punkt drankommt, und mit Weiter gezeigt">+ Bild/PP/V</button>
+        title="Bild, PowerPoint oder Video anhängen: wird geöffnet, wenn der Punkt drankommt, und mit Weiter gezeigt">${HANDY ? "＋🖼" : "+ Bild/PP/V"}</button>
       <button class="klein" data-aktion="jetzt" data-i="${i}" title="Diesen Punkt jetzt dran nehmen (Kamera geht live)">▶</button>
       <button class="weg entfernen${bestaetigen["loeschen-" + i] ? " scharf" : ""}" data-aktion="loeschen" data-i="${i}" data-key="loeschen-${i}"
         title="Punkt aus dieser Liste entfernen (zweimal klicken). Die Ablauf-Datei bleibt unverändert.">${bestaetigen["loeschen-" + i] ? "Entfernen?" : "×"}</button></div>
@@ -858,7 +881,7 @@ function zeichnen(s) {
         ${sbZeilen(p, s.aktuell)}${mikroJetzt(s.mikros)}${medienZeilen(p, s.aktuell)}${auswahlKasten(s.aktuell)}
         <div class="unten" style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap;align-items:center">${HANDY ? `${s.kameras_auto ? kameraAuswahl(p, s.aktuell) : ""} ${handyMikros(p, s.aktuell)}`
           : `${katAuswahl(p, s.aktuell)} ${kameraAuswahl(p, s.aktuell)} ${punktMikros(p, s.aktuell)}`}
-          <button class="klein" data-aktion="auswahl" data-i="${s.aktuell}" title="Bild, PowerPoint oder Video anhängen">+ Bild/PP/V</button></div>
+          <button class="klein" data-aktion="auswahl" data-i="${s.aktuell}" title="Bild, PowerPoint oder Video anhängen">${HANDY ? "＋🖼" : "+ Bild/PP/V"}</button></div>
         <div class="knoepfe"><button id="b-zurueck" title="Einen Punkt zurück">◀ Zurück</button>
           <button id="b-cue" class="weiter" title="Ein Knopf für alles (auch OBS-Hotkey „Ablauf: Weiter“): Läuft in SongBeamer das Lied dieses Punkts, kommt die nächste Folie – nach der letzten Folie Schwarz und der nächste Punkt. Sonst: der nächste Punkt.">Weiter ▶<small style="display:block;font-weight:400;font-size:11px;color:#cfe2fb">${esc(s.cue)}</small></button></div>
         </div>`;
@@ -1099,9 +1122,14 @@ document.addEventListener("click", ev => {
   else if (el.dataset.aktion === "sb_starten") { el.disabled = true; el.textContent = "Startet …"; befehl({ aktion: "sb_starten" }); }
   else if (el.dataset.aktion === "mk_lernen") befehl({ aktion: "mikro_lernen", name: el.dataset.name });
   else if (el.dataset.aktion === "mk_lernen_abbrechen") befehl({ aktion: "mikro_lernen_abbrechen" });
-  else if (el.dataset.aktion === "mk_weg") {
-    if (el.dataset.i !== undefined) befehl({ aktion: "ablauf_mikro", index: +el.dataset.i, name: el.dataset.name, wert: "" });
-    else befehl({ aktion: "mikro_zuordnung", kategorie: el.dataset.kategorie, name: el.dataset.name, wert: "" });
+  else if (el.dataset.aktion === "mk_weg") {  // ein Mikro oder eine ganze Gruppe (Namen je Zeile)
+    const ziel = el.dataset.i !== undefined ? +el.dataset.i : null, kat = el.dataset.kategorie;
+    (async () => {
+      for (const n of el.dataset.name.split("\n")) {
+        if (ziel !== null) await befehl({ aktion: "ablauf_mikro", index: ziel, name: n, wert: "" });
+        else await befehl({ aktion: "mikro_zuordnung", kategorie: kat, name: n, wert: "" });
+      }
+    })();
   }
   else if (el.dataset.aktion === "mk_std") befehl({ aktion: "ablauf_mikros_standard", index: +el.dataset.i });
   else if (el.dataset.aktion === "mk_fader_normal") befehl({ aktion: "mikro_fader_normal", name: el.dataset.name });
