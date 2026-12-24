@@ -255,6 +255,9 @@ def _dfm_eigenschaft(name: str, text: str) -> list[str]:
         return [f"      {name} = {w[0]}"]
     return [f"      {name} = "] + [f"        {x} +" for x in w[:-1]] + [f"        {w[-1]}"]
 
+# Warnungen aus sbplan.pruefe_lied, die nur gelten, wenn jemand in SongBeamer selbst weiterblaettert
+STROPHEN_HINWEIS_RE = re.compile(r"^Ablauf nennt .*, SongBeamer zeigt |ohne STOP: danach folgen vermutlich")
+
 
 class Ablauf:
     def __init__(self, ordner: Path, stand_datei: Path, einstellungen: dict | None = None):
@@ -1765,12 +1768,21 @@ class Ablauf:
         im_text = [t for t in p["titel"] if re.search(rf"\b{re.escape(t)}\b", norm)]
         return self._titel_datei.get(max(im_text or p["titel"], key=len))
 
-    @staticmethod
-    def _offene_warnungen(p: dict) -> list[str]:
+    def _warnungen(self, p: dict) -> list[str]:
+        """Warnungen des Punkts. Schaltet das Plugin SongBeamer und springt selbst durch die gewuenschten
+        Strophen, ist egal, was SongBeamer sonst noch zeigen wuerde (Nutzer, 24.12.2026: „macht kein Sinn“)."""
+        w = list(p.get("warnungen") or [])
+        if self.automatik and any(STROPHEN_HINWEIS_RE.search(x) for x in w):
+            s = self._strophen(p)
+            if s and s["quelle"] in ("eigen", "ablauf") and s["soll"] and not s["nicht_da"]:
+                w = [x for x in w if not STROPHEN_HINWEIS_RE.search(x)]
+        return w
+
+    def _offene_warnungen(self, p: dict) -> list[str]:
         """Warnungen des Punkts ohne die im Dock weggeklickten (z. B. Instrumentalstueck, das
         bewusst nicht im SongBeamer-Ablaufplan steht)."""
         weg = set(p.get("quittiert") or [])
-        return [w for w in p.get("warnungen") or [] if w not in weg]
+        return [w for w in self._warnungen(p) if w not in weg]
 
     def _ist_lied_des_punkts(self, p: dict, dateiname: str) -> bool:
         """Zeigt/oeffnet SongBeamer (Dateiname) das Lied dieses Punkts?"""
@@ -3802,7 +3814,7 @@ class Ablauf:
                        "notiz": p.get("notiz") or [], "kategorie_ki": bool(p.get("kategorie_ki")) and not p.get("kategorie_hand"),
                        "lied": bool(self._titel_von(p)) or bool(self._sb_von(p)),
                        "warnungen": self._offene_warnungen(p),
-                       "warnungen_quittiert": len(p.get("warnungen") or []) - len(self._offene_warnungen(p)),
+                       "warnungen_quittiert": len(self._warnungen(p)) - len(self._offene_warnungen(p)),
                        "sb": ({"name": _anzeige(Path(p["sb"]["datei"]).stem), "caption": p["sb"]["caption"],
                                "strophen": ", ".join(p["sb"]["vers_order"] or []), "stop": p["sb"]["vers_stop"]}
                               if self._sb_von(p) else None),

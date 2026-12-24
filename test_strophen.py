@@ -147,6 +147,15 @@ def main() -> int:
                "Unbekanntes: Fehlermeldung, Folge bleibt")
         gespeichert = (a.listen_ordner / "test.docx.json").read_text(encoding="utf-8")
         pruefe('"Vers 4"' in gespeichert, "in der Liste gemerkt")
+        hinweise = ["Ablauf nennt Strophe 4, SongBeamer zeigt Vers 1–4", "alte Rechtschreibung: daß"]
+        a.punkte[1]["warnungen"], automatik = list(hinweise), a.automatik
+        a.automatik = True
+        sn = a.schnappschuss()["punkte"][1]
+        pruefe(sn["warnungen"] == hinweise[1:] and sn["warnungen_quittiert"] == 0,
+               "Plugin zeigt die gewuenschten Strophen selbst: kein Strophen-Hinweis, andere bleiben")
+        a.automatik = False
+        pruefe(a.schnappschuss()["punkte"][1]["warnungen"] == hinweise, "SongBeamer von Hand: Hinweis bleibt")
+        a.punkte[1]["warnungen"], a.automatik = [], automatik
         a.befehl({"aktion": "ablauf_folge", "index": 1, "wert": "", "nr": a.nr})
         pruefe("folge" not in a.punkte[1], "leer = wieder automatisch")
 
