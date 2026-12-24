@@ -1119,6 +1119,9 @@ function zeichnen(s) {
 // Ereignisse (einmal, per Delegation)
 document.addEventListener("change", ev => {
   const el = ev.target;
+  // Auswahlfeld nach der Wahl loslassen: solange es den Fokus hat, zeichnet holen() bewusst nicht neu - das
+  // gerade hinzugefügte Mikro (Kategorie, Szene …) erschien sonst erst nach einem Tipp daneben (Nutzer, 24.12.2026)
+  if (el.tagName === "SELECT") setTimeout(() => el.blur(), 0);
   if (el.id === "startzeit") { if (el.value) befehl({ aktion: "ablauf_startzeit", wert: el.value }); return; }
   if (el.id === "auch-plan") { auchPlan = el.checked; return; }
   if (el.id === "medium-datei") { if (el.files && el.files[0] && hochZiel !== null) mediumHochladen(el.files[0], hochZiel); el.value = ""; return; }
@@ -1385,9 +1388,11 @@ function handyOben(s) {
   }
 }
 
-let holtGerade = false;
+let holtGerade = false, holenNochmal = false;
 async function holen() {
-  if (holtGerade) return;  // keine Abfragen stapeln, wenn eine hängt (z. B. WLAN weg)
+  // keine Abfragen stapeln, wenn eine hängt (z. B. WLAN weg) - aber direkt danach nochmal, damit ein eben
+  // gegebener Befehl (Mikro hinzu …) gleich zu sehen ist und nicht erst beim nächsten Takt
+  if (holtGerade) { holenNochmal = true; return; }
   holtGerade = true;
   const abbruch = new AbortController(), uhr = setTimeout(() => abbruch.abort(), 4000);
   try {
@@ -1433,6 +1438,7 @@ async function holen() {
   } finally {
     clearTimeout(uhr);
     holtGerade = false;
+    if (holenNochmal && !warWeg) { holenNochmal = false; setTimeout(holen, 0); }
   }
 }
 holen();
