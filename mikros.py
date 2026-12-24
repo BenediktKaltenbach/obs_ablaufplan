@@ -343,8 +343,11 @@ class Mikros:
         for name, an in soll.items():
             ist = self.ist(name)
             if name not in self._vorher:
-                # Zustand vor dem Punkt merken; unbekannt: An-Mikro war aus, Aus-Mikro war an
-                self._vorher[name] = (not an) if ist is None else ist
+                # Zustand vor dem Punkt merken; unbekannt: An-Mikro war aus, Aus-Mikro war an.
+                # Steht noch ein Schalten aus (Punkte schnell nacheinander), zaehlt dessen Ziel: sonst galt ein Mikro,
+                # das gerade ausgehen sollte, als "vorher an" und blieb danach an (24.12.2026)
+                offen = False if name in self._aus_um else True if name in self._an_offen else ist
+                self._vorher[name] = (not an) if offen is None else offen
             if ist != an or name in self._aus_um or name in self._an_offen:
                 self._planen(name, an, jetzt)
         for name in [n for n in self._vorher if n not in soll]:
@@ -362,6 +365,8 @@ class Mikros:
             return
         self._lauf = True
         self.pult.beobachter.append(self._pult_meldung)
+        if hasattr(self.pult, "mitleser"):
+            self.pult.mitleser.append((self, self._mitlesen))
         threading.Thread(target=self._schleife, name="mikros", daemon=True).start()
 
     def schliessen(self) -> None:
@@ -370,6 +375,12 @@ class Mikros:
         if self.pult is not None and self.verbunden:
             self.pult.schliessen()
             self.verbunden = False
+
+    def _mitlesen(self, schluessel: str, wert: int) -> None:
+        """Der Ton-Teil hat etwas geschaltet oder abgefragt: im Dock gleich zeigen."""
+        with self.lock:
+            if any(schluessel in (k["midi"], k.get("fader")) for k in self.kanaele):
+                self.version += 1
 
     def _pult_meldung(self, schluessel: str, wert: int, roh: bytes) -> None:
         aktion = None

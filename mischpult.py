@@ -188,6 +188,7 @@ class Mischpult:
         self.letzte: dict[str, tuple[int, float]] = {}  # Schluessel -> (Wert, Zeit)
         self.roh: dict[str, bytes] = {}  # Schluessel -> zuletzt gesehene Meldung (Vorlage zum Senden)
         self.beobachter: list = []
+        self.mitleser: list = []  # (wer, funktion(schluessel, wert)): was das Plugin selbst ans Pult geschickt hat
         self._lernen: tuple[threading.Event, list, str] | None = None
         self._q: queue.Queue = queue.Queue()
         # Fehlersuche: warum keine Verbindung (art fuer diagnose_text, info = Geraetename o. ae.)
@@ -383,9 +384,21 @@ class Mischpult:
         else:
             return False
         if ok:
-            with self.lock:
-                self.letzte[schluessel] = (wert, time.time())
+            self.merken(schluessel, wert)
         return ok
+
+    def merken(self, schluessel: str, wert: int, quelle=None) -> None:
+        """Stand festhalten, den das Pult nicht selbst meldet: selbst Gesendetes (kommt nie zurueck) und Antworten auf
+        Abfragen. Mikro-Automatik und Ton-Teil sehen so denselben Stand; vorher wusste keiner, was der andere
+        geschaltet hatte (24.12.2026: Anzeige bis 20 s alt, Mikros blieben an)."""
+        with self.lock:
+            self.letzte[schluessel] = (wert, time.time())
+        for wer, f in list(self.mitleser):
+            if wer is not quelle:
+                try:
+                    f(schluessel, wert)
+                except Exception as fehler:
+                    log.warning("MIDI-Mitleser: %s", fehler)
 
     def fader_setzen(self, schluessel: str, anteil: float) -> bool:
         """Fader auf einen Anteil des Wegs (0..1) stellen. Nur fuer CC-Fader: das 01V96 nimmt
@@ -400,8 +413,9 @@ class Mischpult:
         if ok and cc < 32:
             ok = self.w.midiOutShortMsg(self.aus, (0xB0 | k) | ((cc + 32) << 8) | (fein << 16)) == 0
         if ok:
-            with self.lock:
-                self.letzte[schluessel] = (grob, time.time())
+            self.merken(schluessel, grob)
+            if cc < 32:
+                self.merken(f"cc:{k + 1}:{cc + 32}", fein)
         return ok
 
     def _sysex(self, daten: bytes) -> bool:

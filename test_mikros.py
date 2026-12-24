@@ -396,6 +396,16 @@ def main() -> None:
         m.punkt("sonstiges", "Segen")
         pruefe(warte(lambda: ("cc:1:68", False) in pult.geschaltet, 1.5), "erst danach: Kanzel aus")
 
+        pult.zustand["cc:1:68"] = False  # Punkte schnell nacheinander: Kanzel will gerade ausgehen, wird aber wieder gebraucht
+        m.punkt("pult", "Begrüßung")
+        warte(lambda: pult.zustand["cc:1:68"], 0.5)
+        m.punkt("lied", "Lied")
+        m.punkt("pult", "Gebet")
+        time.sleep(0.5)
+        pruefe(pult.zustand["cc:1:68"] is True, "schnell weiter: Kanzel bleibt für den neuen Punkt an")
+        m.punkt("lied", "Lied")
+        pruefe(warte(lambda: pult.zustand["cc:1:68"] is False, 1.5), "schnell weiter: danach geht sie trotzdem aus")
+
         print("15) Eigene Mikros am Punkt (wie die Kamera)")
         pult.geschaltet.clear()
         pult.zustand.update({"cc:1:68": False, "cc:1:69": True})

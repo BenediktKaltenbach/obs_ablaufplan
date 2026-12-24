@@ -841,7 +841,7 @@ async function tonHolen() {
   } catch (_) {
     $("ton-hinweis").innerHTML = '<div class="hinweis rot">Keine Verbindung zum Regie-Plugin – ich versuche es weiter …</div>';
   }
-  tonUhr = setTimeout(tonHolen, 700);
+  tonUhr = setTimeout(tonHolen, ["127.0.0.1", "localhost"].includes(location.hostname) ? 250 : 700);  // am PC kostet es nichts
 }
 
 function tonZeichnen() {

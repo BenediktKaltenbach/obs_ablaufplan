@@ -216,7 +216,17 @@ class Mischer:
         p = self.pult
         if p is not None and self._angemeldet is not p:
             p.beobachter.append(self.meldung_vom_pult)
+            if hasattr(p, "mitleser"):
+                p.mitleser.append((self, self._mitlesen))
             self._angemeldet = p
+
+    def _mitlesen(self, schluessel: str, wert: int) -> None:
+        """Die Mikro-Automatik hat ON oder Fader geschaltet: gleich zeigen, nicht erst bei der naechsten Abfrage."""
+        if schluessel.startswith("cc:"):
+            _, ch, cc = schluessel.split(":")
+            ziel = self._rueck.get((int(ch), int(cc)))
+            if ziel and ziel[1] in ("on", "fader_h", "fader_l"):
+                self._setze_roh(ziel[0], ziel[1], wert)
 
     def meldung_vom_pult(self, schluessel: str, wert: int, roh: bytes = b"") -> None:
         if schluessel.startswith("cc:"):
@@ -280,7 +290,10 @@ class Mischer:
         p = self.pult
         if p is None or not getattr(p, "aus", None):
             return False
-        return p.w.midiOutShortMsg(p.aus, (0xB0 | (ch - 1)) | (cc << 8) | ((wert & 0x7F) << 16)) == 0
+        ok = p.w.midiOutShortMsg(p.aus, (0xB0 | (ch - 1)) | (cc << 8) | ((wert & 0x7F) << 16)) == 0
+        if ok and hasattr(p, "merken"):
+            p.merken(f"cc:{ch}:{cc}", wert & 0x7F, self)
+        return ok
 
     def setzen(self, kanal: int, param: str, wert: int) -> bool:
         """Wert absolut senden (Fader 0-1023, Gain in 0,1 dB, Q/F/Pan 7 bit, on/eq_on 0/1)."""
@@ -382,8 +395,11 @@ class Mischer:
             v = self._mit_vorzeichen(wert) + self.vorlagen[param]["versatz"]
             lo, hi = GRENZEN.get(param, (-(1 << 27), 1 << 27))
             with self.lock:
-                self.werte.setdefault(b[-1] + 1, {})[param] = max(lo, min(hi, v))
+                neu = self.werte.setdefault(b[-1] + 1, {})[param] = max(lo, min(hi, v))
                 self.version += 1
+            if param == "on" and "on" in adressen(b[-1] + 1) and hasattr(self.pult, "merken"):
+                ch, cc = adressen(b[-1] + 1)["on"]
+                self.pult.merken(f"cc:{ch}:{cc}", 127 if neu else 0, self)  # auch die Mikro-Automatik weiss es dann
             return
         with self.lock:
             self._sx_neu.append((time.monotonic(), b, wert))

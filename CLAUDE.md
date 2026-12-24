@@ -177,6 +177,8 @@ Der Nutzer startet `einrichten.cmd`, oder du führst die Schritte selbst aus. De
       bevorzugt. Abendmahl = nur Austeilung, Rest Liturgie (kategorien.json Version 2 zieht um).
     - „Ohne Headset“ (`_ohne_headset`, 24.12.2026): ersetzt Headset durch Kanzel nur beim Standard der Kategorie; am Punkt
       selbst Eingetragenes gilt immer. Die Chips am Punkt zeigen, was wirklich geschaltet wird.
+    - Pult-Stand (24.12.2026): `Mischpult.merken`/`mitleser` halten Mikro-Automatik (`letzte`) und Ton-Teil (`werte`) gleich.
+      Selbst Gesendetes meldet das Pult nie zurück – nie an `merken` vorbei senden.
     - Assistent `assistent.html` (`/assistent`): dieselben Fragen klassisch, eine pro Seite, mit Zurück
       (`ablauf_frage` mit `zurueck`). Nutzer: die meisten Fragen (v. a. Lieder) beantwortet der Pfarrer
       dort Stück für Stück, ohne Dock drumherum; im Dock nur noch, was offen bleibt.
