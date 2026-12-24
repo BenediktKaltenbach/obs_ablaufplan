@@ -218,6 +218,8 @@ input[type=text], input[type=number] { font: inherit; background: #151a22; color
 .folie.aktuell { border-color: var(--orange); box-shadow: 0 0 0 2px var(--orange); }
 .folie.aktuell.dunkel { border-color: #7a5a24; box-shadow: none; }
 .folie.aktuell.dunkel .zeilen { opacity: .35; }
+/* naechste Folie laut Ablauf (Nutzer, 24.12.2026): ganz sanft, z. B. der Refrain, der im Lied nur einmal steht */
+.folie.naechste:not(.aktuell) { border-color: rgba(240, 160, 60, .45); border-style: dashed; }
 #sb-leer { grid-column: 1 / -1; color: var(--leise); padding: 20px; text-align: center; }
 #sb-leiste button { flex: 1; font-weight: 700; }
 #sb-leiste #sb-plan-knopf { flex: 1.4; font-weight: 600; }
@@ -241,6 +243,14 @@ input[type=text], input[type=number] { font: inherit; background: #151a22; color
 #sb-medium .name { font-size: 20px; font-weight: 600; text-align: center; word-break: break-word; }
 #sb-medium .knoepfe { display: flex; gap: 10px; width: 100%; max-width: 480px; }
 #sb-medium .knoepfe button { flex: 1; min-height: 64px; font-size: 18px; }
+#sb-medium .tonzeit { font-size: 22px; font-variant-numeric: tabular-nums; }
+#sb-medium .tonhinweis, #sb-tonleiste .tonhinweis { font-size: 12px; color: var(--leise); }
+/* Ton, den das Plugin spielt, waehrend SongBeamer schon etwas anderes zeigt: klein oben, mit Stopp */
+#sb-tonleiste { display: flex; align-items: center; gap: 8px; padding: 4px 8px; margin: 0 0 6px; border: 1px solid var(--linie);
+  border-radius: 8px; font-size: 14px; }
+#sb-tonleiste .n { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#sb-tonleiste button { min-height: 34px; padding: 0 12px; }
+#sb-tonleiste[hidden] { display: none; }
 #sb-plus-zeile { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
 #sb-treffer .karte img { width: 100%; aspect-ratio: 16/9; object-fit: cover; border-radius: 4px; background: #000; margin-top: 4px; }
 #sb-plus, .sb-plus { display: block; margin: 6px 0 10px; padding: 6px 14px; font-size: 13px; color: var(--leise); background: none; border: 1px dashed var(--linie); }
@@ -400,6 +410,7 @@ input[type=text], input[type=number] { font: inherit; background: #151a22; color
   <section class="teil" id="teil2">
     <div id="sb-hinweis"></div>
     <div id="sb-kopf"><div id="sb-titel">–</div><span class="klein" id="sb-seite"></span></div>
+    <div id="sb-tonleiste" hidden></div>
     <div id="sb-folien"></div>
     <div class="leiste" id="sb-leiste">
       <button id="sb-plan-knopf">☰ Plan</button>
@@ -1745,8 +1756,30 @@ function mediumZeichnen(f) {
     leiste.append(knopf("‹ Folie zurück", "sb_zurueck"), knopf("Folie weiter ›", "sb_weiter"));
   }
   if (m.typ === "video" || m.typ === "audio") leiste.append(knopf("▶ Abspielen", "sb_video_start"), knopf("■ Stopp", "sb_video_stop"));
+  if (m.typ === "audio") {  // spielt das Plugin selbst (SongBeamer hat dafuer keinen Fernbefehl)
+    const z = document.createElement("div"); z.className = "tonzeit"; z.id = "sb-tonzeit";
+    w.appendChild(z);
+  }
   if (leiste.children.length) w.appendChild(leiste);
+  if (m.typ === "audio") {
+    const h = document.createElement("div"); h.className = "tonhinweis";
+    h.textContent = "Spielt über den PC – SongBeamer zeigt dabei nichts an.";
+    w.appendChild(h);
+  }
   f.appendChild(w);
+}
+const tonUhr = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+function sbTonZeichnen() {
+  const t = sb.ton, z = $("sb-tonzeit"), l = $("sb-tonleiste");
+  if (z) z.textContent = t && t.pfad_gleich ? `${tonUhr(t.pos_s)} / ${tonUhr(t.dauer_s)}` : "";
+  const oben = !!(t && !t.pfad_gleich);  // läuft weiter, obwohl SongBeamer schon etwas anderes zeigt
+  l.hidden = !oben;
+  if (oben) {
+    l.innerHTML = "";
+    const n = document.createElement("span"); n.className = "n"; n.textContent = `🎵 ${t.datei} · ${tonUhr(t.pos_s)} / ${tonUhr(t.dauer_s)}`;
+    const b = document.createElement("button"); b.textContent = "■ Stopp"; b.onclick = () => befehl({ aktion: "sb_ton_stop" });
+    l.append(n, b);
+  }
 }
 function sbZeichnen() {
   if (sb.laedt) return;
@@ -1779,12 +1812,14 @@ function sbZeichnen() {
     sbAlteSeite = null;
     requestAnimationFrame(folienEinpassen);
   }
+  sbTonZeichnen();
   const mb = f.querySelector("#sb-medium img");
   if (mb) mb.classList.toggle("dunkel", sb.schwarz || sb.hintergrund);
   f.querySelectorAll(".folie").forEach((d) => {
     const ist = +d.dataset.seite === sb.seite;
     d.classList.toggle("aktuell", ist);
     d.classList.toggle("dunkel", ist && sb.schwarz);
+    d.classList.toggle("naechste", !!sb.naechste && +d.dataset.seite === sb.naechste);
   });
   if (sb.seite !== sbAlteSeite) {
     sbAlteSeite = sb.seite;

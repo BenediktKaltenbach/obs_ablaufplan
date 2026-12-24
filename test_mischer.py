@@ -555,6 +555,27 @@ sb.z["datei"] = "Lied.sng"
 sb.gesendet.clear()
 t.befehl({"aktion": "sb_video_start"}); t.befehl({"aktion": "sb_video_stop"})
 pruefe(sb.gesendet == [("Presenter_VideoPlay", ""), ("Presenter_VideoStop", "")], f"Video start/stopp ({sb.gesendet})")
+# Audio: spielt das Plugin selbst (SongBeamer hat keinen Fernbefehl dafuer, 24.12.2026)
+import tonspieler
+_mci = []
+def _fake_mci(b):
+    _mci.append(b)
+    return {"mode": "playing", "position": "83000", "length": "1547000"}.get(b.split()[-1], "")
+_mp3 = hg / "Oh Happy Day.mp3"; _mp3.write_bytes(b"x")
+t._ton = tonspieler.Tonspieler(mci=_fake_mci)
+plan[1].update({"datei": str(_mp3), "existiert": True, "typ": "audio"})
+sb.z["datei"] = "Oh Happy Day.mp3"
+_s = t.schnappschuss()
+sb.gesendet.clear()
+pruefe(_s["medium"]["typ"] == "audio" and _s["ton"] is None and t.befehl({"aktion": "sb_video_start"}) and not sb.gesendet
+       and any(b.startswith(f'open "{_mp3}"') for b in _mci) and "play regie_ton" in _mci, f"Audio: Plugin spielt selbst ({_mci})")
+_ton = t.schnappschuss()["ton"]
+pruefe(_ton["laeuft"] and _ton["pos_s"] == 83 and _ton["dauer_s"] == 1547 and _ton["pfad_gleich"], f"Audio: Position ({_ton})")
+plan[1].update({"datei": "", "existiert": False, "typ": "bild"})
+sb.z["datei"] = "Lied.sng"
+_ton = t.schnappschuss()["ton"]
+pruefe(_ton["laeuft"] and not _ton["pfad_gleich"] and t.befehl({"aktion": "sb_ton_stop"}) and "close regie_ton" in _mci
+       and t.schnappschuss()["ton"] is None, "Audio läuft weiter, wenn SongBeamer wechselt; Stopp über die Leiste")
 
 print("6. OBS-Audioquellen als Kanal")
 import obs_ton

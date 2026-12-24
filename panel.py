@@ -239,6 +239,11 @@ def starte_panel(port: int, warten_s: float = 10, fern=None) -> Panel | None:
                 self._abhoeren()
             elif pfad == "/sb/status":
                 stand = panel.sbteil.schnappschuss() if panel.sbteil else {"laedt": True}
+                if panel.sbteil and panel.ablauf is not None:
+                    try:  # naechste Folie laut Ablauf (sanft markiert in der App)
+                        stand["naechste"] = panel.ablauf.naechste_sb_seite()
+                    except Exception as fehler:
+                        log.debug("naechste Folie: %s", fehler)
                 self._antwort(200, json.dumps(stand, ensure_ascii=False).encode())
             elif pfad in ("/assistent", "/assistent/"):
                 self._antwort(200, ASSISTENT_SEITE.read_bytes(), "text/html; charset=utf-8")

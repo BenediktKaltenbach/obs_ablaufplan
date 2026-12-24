@@ -57,6 +57,8 @@ class SbTeil:
         self.standard = ""
         self._einstellungen_lesen()
         self._bild: Path | None = None  # Hintergrund des laufenden Lieds
+        self._ton = None                 # tonspieler.Tonspieler, erst beim ersten Abspielen
+        self._medium_jetzt: tuple[str, str] = ("", "")  # (typ, pfad) des laufenden Mediums
         self._cache: dict[tuple, bytes] = {}
         self._lock = threading.Lock()
         # Aus der App hinzugefuegte Lieder (Datei, Zeit): SongBeamer schreibt Autosave.col erst spaeter, bis dahin
@@ -186,6 +188,7 @@ class SbTeil:
                             medium["k"] = "0"
                     medium["folien"] = len(medienfolien)
         self._medienfolien = medienfolien
+        self._medium_jetzt = (e["typ"], e["datei"] or "") if medium and e is not None else ("", "")
         self._bild = bild
         self._breite = 1280 if medium else BILD_BREITE  # laufendes Bild gross, Lied-Hintergrund klein
         kennung = ""
@@ -198,12 +201,37 @@ class SbTeil:
             "verbunden": bool(z.get("verbunden")), "meldet": bool(z.get("meldet", True)), "laeuft": z.get("laeuft", True),
             "bild": kennung,  # leer = kein Hintergrund; sonst /sb/hintergrund?k=<kennung>
             "seite": z.get("seite"), "schwarz": bool(z.get("schwarz")), "hintergrund": bool(z.get("hintergrund")),
-            "titel": titel, "aktuell": aktuell, "folien": folien, "medium": medium,
+            "titel": titel, "aktuell": aktuell, "folien": folien, "medium": medium, "ton": self.ton_stand(),
             "plan": [{"nr": x["nr"], "titel": x["caption_anzeige"], "typ": x["typ"], "ok": x["existiert"],
                       "neu": bool(x.get("neu"))} for x in plan],
         }
 
+    # --- Ton: Audio spielt das Plugin selbst (SongBeamer hat dafuer keinen Fernbefehl, 24.12.2026) ------
+    def tonspieler(self):
+        if self._ton is None:
+            from tonspieler import Tonspieler
+            self._ton = Tonspieler()
+        return self._ton
+
+    def ton_stand(self) -> dict | None:
+        """Was das Plugin gerade abspielt (None = nichts): Name, Position, Dauer - auch wenn SongBeamer
+        inzwischen etwas anderes zeigt, damit man es in der App stoppen kann."""
+        if self._ton is None or not self._ton.datei:
+            return None
+        datei = self._ton.datei
+        z = self._ton.zustand()
+        if not self._ton.datei:  # gerade zu Ende gespielt
+            return None
+        return {"datei": PureWindowsPath(datei).name, "pfad_gleich": bool(self._medium_jetzt[1])
+                and PureWindowsPath(self._medium_jetzt[1]) == PureWindowsPath(datei), **z}
+
     def befehl(self, b: dict) -> bool:
+        a0 = str(b.get("aktion", ""))
+        typ, pfad = self._medium_jetzt
+        if a0 == "sb_video_start" and typ == "audio":
+            return self.tonspieler().abspielen(pfad)
+        if a0 == "sb_ton_stop" or (a0 == "sb_video_stop" and typ == "audio"):
+            return self._ton is None or self._ton.stoppen()
         sb = self.songbeamer
         if sb is None:
             return False
@@ -235,6 +263,7 @@ class SbTeil:
             return ok
         einfach = {"sb_h": "Presenter_BGOnly", "sb_b": "Presenter_Black",
                    "sb_weiter": "Presenter_NextPage", "sb_zurueck": "Presenter_PrevPage",
+                   "sb_naechstes_lied": "Presenter_NextSong",  # Stream Deck (Nutzer, 24.12.2026)
                    # Video ([songbeamer] video_start/video_stop wie im Ablauf)
                    "sb_video_start": getattr(sb, "video_start", "Presenter_VideoPlay"),
                    "sb_video_stop": getattr(sb, "video_stop", "Presenter_VideoStop")}

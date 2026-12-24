@@ -105,12 +105,14 @@ def main() -> int:
         sb.gesendet.clear()
         erwartet = ["Presenter_NextPage", "Presenter_NextPage", "Presenter_NextPage",
                     ("Presenter_SetPage", "5"), ("Presenter_SetPage", "3")]
-        texte = []
+        texte, naechste = [], []
         for _ in erwartet:
             texte.append(a.cue_plan()[1])
+            naechste.append(a.naechste_sb_seite())
             a.befehl({"aktion": "ablauf_cue", "nr": a.nr})
         pruefe(sb.gesendet == erwartet, f"Seiten: 1, 2, 3 (Refrain), Sprung zu 5 (Vers 3), zu 3 (Refrain) {sb.gesendet}")
         pruefe("springt zu Seite 5" in texte[3] and texte[3].startswith("▶ Vers 3"), f"Text vor dem Sprung: {texte[3]!r}")
+        pruefe(naechste == [1, 2, 3, 5, 3], f"App markiert die nächste Folie laut Ablauf, auch den Refrain zum zweiten Mal ({naechste})")
         sn = a.schnappschuss()["punkte"][0]["folge"]
         pruefe(sn["teile"] == ["1", "R", "3", "R"] and sn["quelle"] == "ablauf" and sn["jetzt"] == 3
                and sn["songbeamer"] == "1 R 2 3 4", f"Dock: Folge und aktueller Teil {sn}")

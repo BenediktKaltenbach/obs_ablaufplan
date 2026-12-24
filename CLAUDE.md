@@ -154,6 +154,9 @@ Der Nutzer startet `einrichten.cmd`, oder du führst die Schritte selbst aus. De
       Fehlversuchen; Beenden und `fern_`-Befehle nur lokal. QR-Codes (Adresse, WLAN) mit `segno`.
       Gespeichert in `fernbedienung.json` (ignoriert, enthält das WLAN-Passwort – nie protokollieren).
       Mobile Daten ohne VPN bewusst nicht gebaut (4-stellige PIN wäre im Internet zu schwach).
+    - Stream-Deck-Plugin 1.3 (24.12.2026): SongBeamer-Tasten Folie zurück/weiter, nächstes Lied (`sb_naechstes_lied` →
+      `Presenter_NextSong`), H, B (grün = aktiv) per Mailslot über das Plugin – ohne Fensterfokus (AutoHotkey holte SongBeamer
+      nicht mehr zuverlässig nach vorne). Nur `paket_bauen.py` gelaufen; mit echtem Stream Deck/Node ungetestet.
     - Stream-Deck-Plugin 1.1: Schalter-Tasten Automatik SongBeamer/Kameras/Mikros mit Zustand
       (grün an, grau aus). Nur im Browser gegen Testdaten geprüft – Laptop hat kein Stream Deck/Node.
     - Video: am Kirchenrechner gebaut (`_video_starten`/`_video_stoppen`, `[ablauf] film_szene`).
@@ -294,8 +297,14 @@ Der Nutzer startet `einrichten.cmd`, oder du führst die Schritte selbst aus. De
       AVI (MJPEG) und WMV gehen. Test-Dateien am Laptop: `Dokumente\SongBeamer\Test-PowerPoint.pptx`,
       `…\Videos\Test-Video.avi` (spielt), `…\Videos\Test-Video.mp4` (spielt nicht) – 23.12.2026.
       Audio (Nutzer, 23.12.2026): `ENDUNGEN["audio"]` (mp3, wav, wma, m4a, ogg, flac, aac) ist Medium wie Video
-      (Suche, `sb_medium`, Abspielen/Stopp in der App). MP3 aus der App geladen + `Presenter_VideoPlay` gesendet; ob
-      SongBeamer sie abspielt, nicht gesehen (Fenster minimiert) – AM RECHNER PRÜFEN.
+      (Suche, `sb_medium`, Abspielen/Stopp in der App). **SongBeamer hat für seinen Audio-Reiter keinen Fernbefehl**
+      (24.12.2026: alle `SBAction_*` in SongBeamer.exe durchsucht; `Presenter_VideoPlay` springt auf den Video-Reiter, MP3 bleibt
+      bei 0:00). Deshalb spielt das Plugin Audio selbst (`tonspieler.py`, Windows-MCI `type mpegvideo`, eigener Faden, nichts
+      zu installieren; Standard-Wiedergabegerät): `sb_video_start/_stop` bei Medium-Typ audio, `sb_ton_stop`; `/sb/status`
+      → `ton` (Position/Dauer, `pfad_gleich`). Läuft weiter, wenn SongBeamer wechselt – dann oben im SongBeamer-Teil eine
+      kleine Leiste mit ■. Mini-Hinweis in der App: „Spielt über den PC – SongBeamer zeigt dabei nichts an“ (Nutzer ok).
+      Nächste Folie laut Ablauf (Nutzer, 24.12.2026): `Ablauf.naechste_sb_seite()` → `/sb/status` `naechste` → Kachel mit
+      gestricheltem, blassem Rand (`.folie.naechste`), z. B. der Refrain, der im Lied nur einmal steht.
       Medien vom Handy (Nutzer, 23.12.2026): „📱 Vom Handy hinzufügen …“ in der Mediensuche → POST
       `/ablauf/medium_hochladen?name=` (stückweise auf die Platte, bis 4 GB, `.teil` → umbenennen, nie überschreiben)
       → `<Ablauf-Ordner>\Medien vom Handy\` (Kirche: OneDrive) → wie aus der Suche zeigen/anhängen. Android-Hülle:

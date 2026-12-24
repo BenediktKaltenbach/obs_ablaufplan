@@ -1,9 +1,9 @@
 {
   "Name": "Regie-Plugin",
   "UUID": "de.liedfilter",
-  "Version": "1.2.0.0",
+  "Version": "1.3.0.0",
   "Author": "Regie-Plugin",
-  "Description": "Ablauf-Dock des Regie-Plugins: eine Taste für alles (nächste Folie, Liedende, nächster Punkt) und Schalter für die Automatik von SongBeamer, Kameras und Mikros – mit Anzeige, ob an oder aus.",
+  "Description": "Ablauf-Dock des Regie-Plugins: eine Taste für alles (nächste Folie, Liedende, nächster Punkt) und Schalter für die Automatik von SongBeamer, Kameras und Mikros – mit Anzeige, ob an oder aus. Dazu SongBeamer-Tasten (Folie zurück/weiter, nächstes Lied, H, B), die SongBeamer direkt ansprechen – ohne dass es im Vordergrund sein muss.",
   "Category": "Regie-Plugin",
   "CategoryIcon": "imgs/kategorie",
   "Icon": "imgs/plugin",
@@ -142,6 +142,105 @@
           "TitleAlignment": "middle",
           "FontSize": "12",
           "ShowTitle": true
+        }
+      ]
+    },
+    {
+      "UUID": "de.liedfilter.sb.zurueck",
+      "Name": "SongBeamer: Folie zurück",
+      "Tooltip": "Eine Folie zurück in SongBeamer – direkt per Fernbefehl, SongBeamer muss nicht vorne sein.",
+      "Icon": "imgs/aktion_zurueck",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "TitleAlignment": "middle",
+          "FontSize": "14",
+          "ShowTitle": true,
+          "Image": "imgs/taste_grau"
+        }
+      ]
+    },
+    {
+      "UUID": "de.liedfilter.sb.weiter",
+      "Name": "SongBeamer: Folie weiter",
+      "Tooltip": "Eine Folie weiter in SongBeamer – direkt per Fernbefehl, SongBeamer muss nicht vorne sein.",
+      "Icon": "imgs/aktion_weiter",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "TitleAlignment": "middle",
+          "FontSize": "14",
+          "ShowTitle": true,
+          "Image": "imgs/taste_grau"
+        }
+      ]
+    },
+    {
+      "UUID": "de.liedfilter.sb.naechstes",
+      "Name": "SongBeamer: nächstes Lied",
+      "Tooltip": "Nächster Eintrag im SongBeamer-Plan – direkt per Fernbefehl.",
+      "Icon": "imgs/aktion_punkt",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "TitleAlignment": "middle",
+          "FontSize": "14",
+          "ShowTitle": true,
+          "Image": "imgs/taste_grau"
+        }
+      ]
+    },
+    {
+      "UUID": "de.liedfilter.sb.h",
+      "Name": "SongBeamer: H (nur Hintergrund)",
+      "Tooltip": "Text weg, Hintergrund bleibt (wie H in SongBeamer). Grün = gerade aktiv.",
+      "Icon": "imgs/aktion_schalter",
+      "Controllers": [
+        "Keypad"
+      ],
+      "DisableAutomaticStates": true,
+      "States": [
+        {
+          "TitleAlignment": "middle",
+          "FontSize": "14",
+          "ShowTitle": true,
+          "Image": "imgs/taste_aus"
+        },
+        {
+          "TitleAlignment": "middle",
+          "FontSize": "14",
+          "ShowTitle": true,
+          "Image": "imgs/taste_an"
+        }
+      ]
+    },
+    {
+      "UUID": "de.liedfilter.sb.b",
+      "Name": "SongBeamer: B (Schwarz)",
+      "Tooltip": "Schwarz (wie B in SongBeamer). Grün = gerade aktiv.",
+      "Icon": "imgs/aktion_schalter",
+      "Controllers": [
+        "Keypad"
+      ],
+      "DisableAutomaticStates": true,
+      "States": [
+        {
+          "TitleAlignment": "middle",
+          "FontSize": "14",
+          "ShowTitle": true,
+          "Image": "imgs/taste_aus"
+        },
+        {
+          "TitleAlignment": "middle",
+          "FontSize": "14",
+          "ShowTitle": true,
+          "Image": "imgs/taste_an"
         }
       ]
     }

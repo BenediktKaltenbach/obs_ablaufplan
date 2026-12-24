@@ -1839,6 +1839,24 @@ class Ablauf:
             return {"teil": __import__("strophen").anzeige(s["info"], teil), "k": k, "n": s["anzahl"].get(teil, 1), "seite": seite + 1, "pos": None, "sprung": False}
         return None
 
+    def naechste_sb_seite(self) -> int | None:
+        """SongBeamer-Folie, die der naechste Weiter-Druck laut Ablauf zeigt - fuer die sanfte Markierung im
+        SongBeamer-Teil der App (Nutzer, 24.12.2026: wichtig, wenn der Refrain im Lied nur einmal steht).
+        None: Automatik aus, kein Lied-Punkt, SongBeamer zeigt ein anderes Lied oder das Lied ist durch."""
+        with self.lock:
+            if not self.automatik or self.aktuell is None or self.songbeamer is None:
+                return None
+            z = self.songbeamer.zustand()
+            p = self.punkte[self.aktuell]
+            try:
+                soll = self._lied_datei(p)
+            except Exception:
+                return None
+            if not soll or not z.get("datei") or Path(soll).name.lower() != str(z["datei"]).lower():
+                return None
+            nf = self._naechste_folie(p, z)
+            return nf.get("seite") if nf and not nf.get("ende") and nf.get("seite") else None
+
     def _folien_anzahl(self, p: dict, dateiname: str) -> int | None:
         """Wie viele Folien SongBeamer fuer dieses Lied zeigt - jedes Mal frisch aus der Datei
         (geaenderte Lieder zaehlen sofort), mit der Strophenfolge aus dem SongBeamer-Ablaufplan

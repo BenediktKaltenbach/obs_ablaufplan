@@ -13,6 +13,25 @@ const BEFEHLE = {
   "de.liedfilter.weiter": "ablauf_cue",      // Folie / Liedende / naechster Punkt, je nach Lage
   "de.liedfilter.zurueck": "ablauf_zurueck",
   "de.liedfilter.punkt": "ablauf_weiter",    // Punkt sofort beenden
+  // SongBeamer direkt (Mailslot-Fernbefehl ueber das Plugin): kein Fensterfokus noetig - anders als
+  // Tastendruecke per AutoHotkey, die SongBeamer erst nach vorne holen muessen (Nutzer, 24.12.2026)
+  "de.liedfilter.sb.zurueck": "sb_zurueck",
+  "de.liedfilter.sb.weiter": "sb_weiter",
+  "de.liedfilter.sb.naechstes": "sb_naechstes_lied",
+  "de.liedfilter.sb.h": "sb_h",
+  "de.liedfilter.sb.b": "sb_b",
+};
+// SongBeamer-Tasten mit Anzeige (gruen = gerade aktiv), aus /ablauf/status
+const SB_AN = {
+  "de.liedfilter.sb.h": s => !!(s.songbeamer && s.songbeamer.hintergrund),
+  "de.liedfilter.sb.b": s => !!(s.songbeamer && s.songbeamer.schwarz && !s.songbeamer.hintergrund),
+};
+const SB_TITEL = {
+  "de.liedfilter.sb.zurueck": "◀\nFolie",
+  "de.liedfilter.sb.weiter": "Folie\n▶",
+  "de.liedfilter.sb.naechstes": "nächstes\nLied ⏭",
+  "de.liedfilter.sb.h": "H",
+  "de.liedfilter.sb.b": "B",
 };
 // Schalter: Name auf der Taste, Befehl, aktueller Wert aus /ablauf/status (null = gibt es nicht)
 const SCHALTER = {
@@ -42,6 +61,7 @@ function senden(nachricht) {
 
 function titelFuer(aktion) {
   if (!stand) return "Regie\naus";
+  if (SB_TITEL[aktion]) return stand.songbeamer && stand.songbeamer.laeuft === false ? SB_TITEL[aktion] + "\nSB zu" : SB_TITEL[aktion];
   if (stand.laedt) return "lädt …";
   if (aktion === "de.liedfilter.weiter") return stand.cue_taste || "Weiter";
   if (aktion === "de.liedfilter.zurueck") return "◀\nZurück";
@@ -56,6 +76,7 @@ function titelFuer(aktion) {
 }
 
 function zustandFuer(aktion) {
+  if (SB_AN[aktion]) return stand && !stand.laedt && SB_AN[aktion](stand) ? 1 : 0;
   const sch = SCHALTER[aktion];
   return sch && stand && !stand.laedt && sch.wert(stand) ? 1 : 0;
 }
@@ -67,7 +88,7 @@ function titelSetzen() {
       senden({ event: "setTitle", context: kontext, payload: { title: titel, target: 0 } });
       gesetzt.set(kontext, titel);
     }
-    if (SCHALTER[aktion]) {
+    if (SCHALTER[aktion] || SB_AN[aktion]) {
       const z = zustandFuer(aktion);
       if (zustaende.get(kontext) !== z) {
         senden({ event: "setState", context: kontext, payload: { state: z } });
@@ -91,7 +112,8 @@ async function druecken(kontext, aktion) {
   const sch = SCHALTER[aktion];
   const befehl = sch ? sch.befehl : BEFEHLE[aktion];
   const wert = sch && stand && !stand.laedt ? sch.wert(stand) : undefined;
-  if (!befehl || !stand || stand.laedt || (sch && (wert === null || wert === undefined))) {
+  const sbTaste = aktion in SB_TITEL;  // SongBeamer-Tasten gehen auch, waehrend der Ablauf laedt
+  if (!befehl || !stand || (stand.laedt && !sbTaste) || (sch && (wert === null || wert === undefined))) {
     senden({ event: "showAlert", context: kontext });
     return;
   }
