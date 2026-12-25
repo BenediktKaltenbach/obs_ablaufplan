@@ -2097,9 +2097,21 @@ class Ablauf:
             return
 
     def vorschau_szene(self) -> str:
-        """Szene des naechsten Punkts fuer die Vorschau am Handy ("" wenn die Kameras von Hand gehen)."""
+        """Was als Naechstes live kommt, fuer die Vorschau in OBS und am Handy ("" = Kameras von Hand).
+        Bei Videos in der Reihenfolge des Weiter-Knopfs (Nutzer, 25.12.2026): Video wartet -> Film,
+        Video laeuft -> Kamera dieses Punkts (Stopp bleibt am Punkt), danach die des naechsten Punkts."""
         with self.lock:
-            j = self.naechster_index() if self.kameras_schalten() else None
+            if not self.kameras_schalten():
+                return ""
+            if self.aktuell is not None and self.aktuell < len(self.punkte) and self._medium is not None:
+                art, _ = self.cue_plan()
+                if art == "video_stop":
+                    return self.kamera_von(self.punkte[self.aktuell])
+                med = self._bestaetigte(self.punkte[self.aktuell])
+                k = {"medium_zeigen": self._medium, "medium_naechstes": self._medium + 1}.get(art)
+                if self.film_szene and k is not None and k < len(med) and typ_von(med[k]) == "video":
+                    return self.film_szene
+            j = self.naechster_index()
             return self.kamera_von(self.punkte[j]) if j is not None and j < len(self.punkte) else ""
 
     def naechster_index(self) -> int | None:
@@ -3322,22 +3334,21 @@ class Ablauf:
         return max(0, round(self._stream_ende_um - time.monotonic()))
 
     def _vorschau_setzen(self, obs, jetzt: float) -> None:
-        """Kamera des naechsten Punkts in die Vorschau - nur wenn sie sich geaendert hat, damit
+        """Was als Naechstes live kommt (vorschau_szene) in die Vorschau - nur wenn sie sich geaendert hat, damit
         eine von Hand gewaehlte Vorschau nicht staendig ueberschrieben wird."""
         with self.lock:
             if (not self.vorschau_an or not self.kameras_schalten() or jetzt < self._vorschau_ab
                     or jetzt < self._nah_ansicht_bis):  # Fenster "Nahaufnahme" nutzt die Vorschau
                 return
             # erst, wenn der Ablauf laeuft - sonst aendert schon der Start von OBS die Vorschau
-            j = self.naechster_index() if self.aktuell is not None else None
-            ziel = self.kamera_von(self.punkte[j]) if j is not None else ""
+            ziel = self.vorschau_szene() if self.aktuell is not None else ""
             if not ziel or ziel == self.vorschau:
                 return
         try:
             if not obs.setze_vorschau(ziel):
                 self._vorschau_ab = jetzt + 10  # Studiomodus aus: spaeter nochmal schauen
                 return
-            log.info("ABLAUF: Vorschau '%s' (naechster Punkt)", ziel)
+            log.info("ABLAUF: Vorschau '%s' (kommt als Naechstes)", ziel)
         except Exception as fehler:
             log.warning("ABLAUF: Vorschau '%s' nicht gesetzt: %s", ziel, fehler)
         with self.lock:

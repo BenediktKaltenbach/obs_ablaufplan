@@ -674,13 +674,30 @@ def main() -> None:
             a._kamera_offen = None
             a.medium_setzen(b_i, str(medien / "Bilder" / "Krippenspiel.mp4"))
         pruefe(sb.z["datei"] == "Krippenspiel.mp4" and a.cue_taste_text() == "Video\nstart ▶", "Video geoeffnet, Taste 'Video start'")
+        class NurVorschau:
+            gesetzt = []
+            def setze_vorschau(self, name):
+                self.gesetzt.append(name)
+                return True
+        nv = NurVorschau()
+        def vorschau():
+            a.vorschau, a._vorschau_ab, a._nah_ansicht_bis = "", 0.0, 0.0
+            a._vorschau_setzen(nv, 1e12)
+            return nv.gesetzt[-1:], a.vorschau_szene()
+        pruefe(vorschau() == (["Film"], "Film"), "Vorschau (OBS und Handy), bevor das Video startet: Film")
         a.befehl({"aktion": "ablauf_cue", "nr": a.nr})
         pruefe(sb.gesendet[-2:] == ["Presenter_NextPage", "Presenter_VideoPlay"] and a._kamera_offen[0] == "Film",
                f"Weiter: Video zeigen und abspielen, Szene Film ({sb.gesendet[-2:]})")
         pruefe(a.cue_plan()[0] == "video_stop" and a.cue_taste_text() == "Video\nStop ■", "danach: 'Video Stop'")
+        pruefe(vorschau() == (["Kamera 2"], "Kamera 2"), "Vorschau waehrend des Videos: Kamera dieses Punkts (nicht des naechsten)")
         a.befehl({"aktion": "ablauf_cue", "nr": a.nr})
         pruefe("Presenter_VideoStop" in sb.gesendet[-3:] and a._kamera_offen[0] == "Kamera 2" and a.aktuell == b_i,
                "Stop: Video aus, Schwarz, zurueck zur Kamera des Punkts, Punkt laeuft weiter")
+        with a.lock:
+            q = P[a.naechster_index()]
+            kq, q["kamera"] = q.get("kamera", ""), "Totale"
+        pruefe(vorschau() == (["Totale"], "Totale"), "Vorschau nach dem Stopp: Kamera des naechsten Punkts")
+        q["kamera"] = kq
         # Video in SongBeamer von Hand gestoppt
         with a.lock:
             a._medium_oeffnen(P[b_i])
