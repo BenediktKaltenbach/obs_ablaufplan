@@ -823,7 +823,12 @@ function mikroBereich(s) {
     <tr><td><input type="text" id="mk-neu-name" placeholder="z. B. Kanzel" value="${esc(mkNeuName)}"></td>
       <td><input type="text" id="mk-neu-kanal" placeholder="17" value="${esc(mkNeuKanal)}" style="width:44px"></td>
       <td colspan="3"><button class="klein" id="b-mk-neu">+ Hinzufügen</button></td></tr></table>
-    ${m.kanaele.length ? `<div class="leise" style="margin-top:8px">Welche Mikros wann: unter „Standard je Kategorie“ und an jedem Punkt.</div>` : ""}
+    ${m.kanaele.length ? `<details data-k="mk-bleibt"${offenDetails.has("mk-bleibt") ? " open" : ""} style="margin-top:8px"><summary>Details: nach dem Punkt anlassen${
+        (n => n.length ? ` <span class="leise">(${n.map(k => esc(k.name)).join(", ")})</span>` : "")(m.kanaele.filter(k => k.bleibt))}</summary>
+      <div class="leise">Mikros gehen nach ihrem Punkt von selbst aus. Blau markierte bleiben an, bis du sie ausschaltest oder ein Punkt sie aus haben will.</div>
+      <div class="zeile" style="margin-top:4px;gap:4px;flex-wrap:wrap">${m.kanaele.map(k => `<button class="klein mk-mitglied${k.bleibt ? " an" : ""}"
+        data-aktion="mk_bleibt" data-name="${esc(k.name)}" data-wert="${k.bleibt ? "" : "1"}" aria-pressed="${!!k.bleibt}">${esc(k.name)}</button>`).join("")}</div></details>
+      <div class="leise" style="margin-top:8px">Welche Mikros wann: unter „Standard je Kategorie“ und an jedem Punkt.</div>` : ""}
     ${m.kanaele.length > 1 ? `<div class="mk-gruppen"><b>Gruppen</b> <span class="leise">– mehrere Mikros (z. B. Band) beim „+ Mikro“ gemeinsam hinzufügen</span>
       ${Object.entries(m.gruppen || {}).map(([g, mit]) => `<div class="zeile" style="margin-top:4px;gap:4px;flex-wrap:wrap">
         <b style="min-width:70px">👥 ${esc(g)}</b>${m.kanaele.map(k => `<button class="klein mk-mitglied${mit.includes(k.name) ? " an" : ""}"
@@ -1235,6 +1240,7 @@ document.addEventListener("click", ev => {
     if (!n) { $("mk-gruppe-name").focus(); return; }
     befehl({ aktion: "mikro_gruppe_neu", name: n }); mkGruppeName = "";
   }
+  else if (el.dataset.aktion === "mk_bleibt") befehl({ aktion: "mikro_bleibt", name: el.dataset.name, wert: !!el.dataset.wert });
   else if (el.dataset.aktion === "mk_gruppe_mitglied") befehl({ aktion: "mikro_gruppe_mitglied", gruppe: el.dataset.gruppe, mikro: el.dataset.name });
   else if (el.dataset.aktion === "mk_gruppe_loeschen")
     zweifach(el, "Löschen?", () => befehl({ aktion: "mikro_gruppe_loeschen", name: el.dataset.name }));

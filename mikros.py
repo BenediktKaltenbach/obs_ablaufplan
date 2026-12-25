@@ -64,6 +64,11 @@ def _fader_max(schluessel: str) -> int:
     return 1023 if schluessel.startswith("sx:") else 127
 
 
+def _bleibt_vorgabe(name: str) -> bool:
+    """Nach dem Punkt anlassen? Voreinstellung: nur das Headset (Nutzer, 25.12.2026)."""
+    return "headset" in name.casefold()
+
+
 def _szene_aus(schluessel: str) -> int | None:
     from mischpult import szene_aus_programm
     try:
@@ -93,7 +98,7 @@ class Mikros:
         self._punkt = ""
         self._eigen: dict | None = None  # eigene Mikro-Listen des laufenden Punkts (None = Standard)
         self._naechste_eigen: dict | None = None
-        self._vorher: dict[str, bool] = {}  # von uns umgestellte Mikros -> Zustand davor (zum Zurueckstellen)
+        self._vorher: dict[str, bool | None] = {}  # von uns umgestellte Mikros -> Zustand davor (zum Zurueckstellen; None = so lassen)
         self._aus_um: dict[str, float] = {}  # Alias -> wann ausschalten
         self._an_offen: list[str] = []  # sofort einzuschalten
         self._fader_offen: list[str] = []  # Video: Fader dieser Mikros pruefen (zu weit unten -> hochziehen)
@@ -126,7 +131,8 @@ class Mikros:
         with self.lock:
             self.kanaele = [{"name": str(k["name"]), "kanal": str(k.get("kanal", "")), "midi": str(k.get("midi", "")),
                              "fader": str(k.get("fader", "")),
-                             "fader_normal": k["fader_normal"] if isinstance(k.get("fader_normal"), int) else None}
+                             "fader_normal": k["fader_normal"] if isinstance(k.get("fader_normal"), int) else None,
+                             "bleibt": k["bleibt"] if isinstance(k.get("bleibt"), bool) else _bleibt_vorgabe(str(k["name"]))}
                             for k in d.get("kanaele", []) if isinstance(k, dict) and k.get("name")]
             self.kategorien = {str(kat): {"an": [str(n) for n in v.get("an", [])], "aus": [str(n) for n in v.get("aus", [])]}
                                for kat, v in d.get("kategorien", {}).items() if isinstance(v, dict)}
@@ -367,12 +373,16 @@ class Mikros:
                 offen = False if name in self._aus_um else True if name in self._an_offen else ist
                 self._vorher[name] = (not an) if offen is None else offen
             if an and not film:
-                self._vorher[name] = False  # Mikro eines Punkts: danach immer aus (Nutzer, 24.12.2026)
+                # Mikro eines Punkts: danach immer aus (Nutzer, 24.12.2026) - ausser "nach dem Punkt anlassen"
+                # (z. B. Headset, Nutzer 25.12.2026): dann lassen, wie es ist
+                self._vorher[name] = None if (self._kanal(name) or {}).get("bleibt") else False
+            elif not an and self._vorher[name] is None:
+                self._vorher[name] = ist is not False  # jetzt ausdruecklich aus: danach wie bei jedem Aus-Mikro
             if ist != an or name in self._aus_um or name in self._an_offen:
                 self._planen(name, an, jetzt)
         for name in [n for n in self._vorher if n not in soll]:
             zurueck = self._vorher.pop(name)
-            if self._kanal(name) is None:
+            if self._kanal(name) is None or zurueck is None:
                 continue
             ist = self.ist(name)
             if ist != zurueck or name in self._aus_um or name in self._an_offen:
@@ -593,7 +603,8 @@ class Mikros:
                 if not name or self._kanal(name):
                     self._melden("Name fehlt oder ist schon vergeben", fehler=True)
                     return
-                self.kanaele.append({"name": name, "kanal": str(b.get("kanal", "")).strip(), "midi": "", "fader": "", "fader_normal": None})
+                self.kanaele.append({"name": name, "kanal": str(b.get("kanal", "")).strip(), "midi": "", "fader": "", "fader_normal": None,
+                                     "bleibt": _bleibt_vorgabe(name)})
             elif a == "mikro_kanal_aendern":
                 k = self._kanal(str(b.get("alt", "")))
                 if k is None:
@@ -620,6 +631,13 @@ class Mikros:
                         z[seite] = [n for n in z[seite] if n != name]
                 for g in self.gruppen.values():
                     g[:] = [n for n in g if n != name]
+            elif a == "mikro_bleibt":  # nach dem Punkt anlassen (statt ausschalten)
+                k = self._kanal(name)
+                if k is None:
+                    return
+                k["bleibt"] = bool(b.get("wert"))
+                log.info("MIKROS: %s nach dem Punkt %s", name, "anlassen" if k["bleibt"] else "ausschalten")
+                self._umstellen()
             elif a == "mikro_vergessen":  # Gelerntes loeschen
                 k = self._kanal(name)
                 if k:
@@ -735,7 +753,7 @@ class Mikros:
                 "hinweise": self.hinweise(),
                 "szene": {"ist": self.szene_ist, "soll": self.szene_soll},
                 "tasten": {t: bool(s) for t, s in self.tasten.items()},
-                "kanaele": [{"name": k["name"], "kanal": k["kanal"], "gelernt": bool(k["midi"]),
+                "kanaele": [{"name": k["name"], "kanal": k["kanal"], "gelernt": bool(k["midi"]), "bleibt": bool(k.get("bleibt")),
                              "an": self.ist(k["name"]), "soll": soll.get(k["name"]),
                              "fader_gelernt": bool(k.get("fader")), "fader": self.fader_stand(k["name"])}
                             for k in self.kanaele],

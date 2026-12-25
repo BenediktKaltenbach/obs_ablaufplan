@@ -343,6 +343,11 @@ input[type=text], input[type=number] { font: inherit; background: #151a22; color
           <div class="zeile wahl"><button id="raum-an">Raum + Stream</button><button id="raum-aus">nur Stream</button></div>
           <div class="klein" id="raum-info"></div>
         </div>
+        <div class="gruppe" id="bleibt-block">
+          <h4>Nach dem Punkt</h4>
+          <div class="zeile wahl"><button id="bleibt-aus">Ausschalten</button><button id="bleibt-an">Anlassen</button></div>
+          <div class="klein">Gilt für die Mikro-Automatik. „Anlassen“: Das Mikro bleibt an, bis du es ausschaltest oder ein Punkt es aus haben will.</div>
+        </div>
         <p class="klein">Werte mit ≈ sind aus dem Handbuch umgerechnet und noch nicht am Pult geprüft.</p>
         </div>
       </div>
@@ -1211,6 +1216,11 @@ function detailZeichnen() {
   $("detail-on").className = "on " + (ow == null ? "weiss-nicht" : ow ? "an" : "aus");
   $("detail-on").textContent = ow == null ? "ON ?" : "ON";
   $("detail-on").onclick = () => onDruecken(k);
+  $("bleibt-block").hidden = typeof k.bleibt !== "boolean";
+  for (const [id, w] of [["bleibt-aus", false], ["bleibt-an", true]]) {
+    $(id).classList.toggle("gewaehlt", k.bleibt === w);
+    $(id).onclick = async () => { await befehl({ aktion: "mikro_bleibt", name: k.name, wert: w }); tonHolen(); };
+  }
   document.querySelectorAll("#detail [data-param]").forEach((b) => {
     b.classList.toggle("gewaehlt", auswahl.param === b.dataset.param);
     b.textContent = `${PARAM[b.dataset.param].name} ${PARAM[b.dataset.param].text(wert(k, b.dataset.param))}`;

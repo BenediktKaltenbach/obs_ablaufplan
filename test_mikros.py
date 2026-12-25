@@ -600,6 +600,43 @@ def main() -> None:
         pruefe(m5.soll() == {"Kanzel": True}, "Video zu Ende: wieder die Mikros des Punkts")
         m5.schliessen()
 
+        print("18b) Nach dem Punkt anlassen (Headset voreingestellt)")
+        (Path(tmp) / "pult7.json").write_text(json.dumps({"kanaele": [
+            {"name": "Headset", "midi": "cc:1:84"}, {"name": "Kanzel", "midi": "cc:1:82"}]}), encoding="utf-8")  # alte Datei
+        pult7 = FalschesPult()
+        m7 = Mikros(Path(tmp) / "pult7.json", pult7, ab.MIKRO_KATEGORIEN)
+        pruefe([k["bleibt"] for k in m7.kanaele] == [True, False], "alte Datei: Headset bleibt an, andere gehen aus")
+        m7.aus_verzoegerung_s, m7.automatisch = 0, True
+        m7.kategorien = {"predigt": {"an": ["Headset", "Kanzel"], "aus": []}, "film": {"an": [], "aus": ["Headset"]},
+                         "abendmahl": {"an": [], "aus": ["Headset"]}}
+        m7.start()
+        zu = lambda **soll: warte(lambda: all(pult7.zustand.get({"H": "cc:1:84", "K": "cc:1:82"}[n]) is w for n, w in soll.items()), 2)
+        pult7.zustand.update({"cc:1:84": False, "cc:1:82": False})
+        pruefe(warte(lambda: m7.verbunden, 2), "verbunden")
+        m7.punkt("predigt", "Predigt")
+        pruefe(zu(H=True, K=True), "Predigt: beide an")
+        m7.punkt("lied", "Lied")
+        pruefe(zu(K=False) and pult7.zustand["cc:1:84"], "danach: Kanzel aus, Headset bleibt an")
+        m7.punkt("film", "Video")
+        pruefe(zu(H=False), "Video will es aus haben: aus")
+        m7.punkt("lied", "Lied")
+        pruefe(zu(H=True), "Video zu Ende: wieder an")
+        m7.punkt("predigt", "Predigt"); zu(H=True, K=True)
+        m7.punkt("abendmahl", "Abendmahl")
+        pruefe(zu(H=False, K=False), "naechster Punkt will es aus haben: aus")
+        m7.punkt("predigt", "Predigt"); zu(H=True, K=True)
+        pult7.taste("cc:1:84", False)  # am Pult von Hand aus
+        m7.punkt("lied", "Lied"); zu(K=False); time.sleep(0.4)
+        pruefe(pult7.zustand["cc:1:84"] is False, "von Hand ausgeschaltet: geht danach nicht von selbst wieder an")
+        m7.punkt("predigt", "Predigt"); zu(H=True, K=True)
+        m7.befehl({"aktion": "mikro_bleibt", "name": "Headset", "wert": False})
+        m7.befehl({"aktion": "mikro_bleibt", "name": "Kanzel", "wert": True})
+        m7.punkt("lied", "Lied")
+        pruefe(zu(H=False) and pult7.zustand["cc:1:82"], "umgestellt waehrend des Punkts: gilt sofort")
+        m7.schliessen()
+        m8 = Mikros(Path(tmp) / "pult7.json", FalschesPult(), ab.MIKRO_KATEGORIEN)
+        pruefe([k["bleibt"] for k in m8.kanaele] == [False, True], "Einstellung bleibt nach Neustart (auch Headset: ausschalten)")
+
         print("19) Video schaltet auch bei 'von Hand'; Fader <= 5 % geht auf 24 %")
         pult6 = FalschesPult()
         m6 = Mikros(Path(tmp) / "pult6.json", pult6, ab.MIKRO_KATEGORIEN)

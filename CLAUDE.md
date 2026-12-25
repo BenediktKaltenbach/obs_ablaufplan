@@ -336,6 +336,9 @@ Der Nutzer startet `einrichten.cmd`, oder du führst die Schritte selbst aus. De
       Film-Mikros wenn Video/Ton am Punkt; `Ablauf.relevante_mikros`, `/ton/status` → `relevant`, null = kein Ablauf).
       Farbig hinterlegt (`.streifen.jetzt`): was der laufende Punkt an haben will (`jetzt` = `Mikros.soll()`, nach H auch
       die des nächsten Punkts). Gruppe „Kanäle ›“ (24.12.2026): zeigt Gruppe + ihre Kanäle (`gruppeOffen`), „‹ Alle“ zurück; bearbeiten über ☰. Gestrichelt (`.streifen.naechste`, `naechste` = `Mikros.naechste_an()` ohne `jetzt`): kommt als Nächstes.
+      „Nach dem Punkt anlassen“ je Mikro (`bleibt` in mischpult.json, Vorgabe nur für Namen mit „Headset“; Nutzer, 25.12.2026):
+      geht nach dem Punkt nicht aus; ein Punkt/Video mit dem Mikro in der Aus-Liste schaltet es trotzdem aus, von Hand aus
+      bleibt aus. Einstellen: Reiter Mikros → Details, App auf der EQ-Seite des Mikros.
       Mikros bei H (Nutzer, 24.12.2026): Lied mit H beendet → `Mikros.punkt(vorab=True)`: An-Mikros des nächsten Punkts schon an.
       Nächste Folie laut Ablauf (Nutzer, 24.12.2026): `Ablauf.naechste_sb_seite()` → `/sb/status` `naechste` → Kachel mit
       gestricheltem, blassem Rand (`.folie.naechste`), z. B. der Refrain, der im Lied nur einmal steht.

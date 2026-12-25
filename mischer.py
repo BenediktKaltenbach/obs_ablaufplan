@@ -1014,7 +1014,8 @@ class Mischer:
                 kanaele.append({"name": k["name"], "kanal": k.get("kanal", ""), "nr": nr,
                                 "werte": dict(self.werte.get(nr, {})) if nr else {},
                                 "raum": self._raum_stand(nr) if nr else None,
-                                "automatik": soll.get(k["name"]) is not None, "art": "pult"})
+                                "automatik": soll.get(k["name"]) is not None, "art": "pult",
+                                "bleibt": k.get("bleibt")})  # None = kein Mikro der Automatik
             obs = self.obs
             if obs is not None:  # auch ohne gewaehlte Quellen: die Liste fuer das Menue
                 obs.anfragen(self.obs_quellen)
