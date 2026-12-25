@@ -457,3 +457,16 @@ App (Vollbild, iOS) braucht es HTTPS → Tailscale mit `*.ts.net`-Zertifikat ein
       H, B. Sie gehen über das Plugin (Mailslot), ohne SongBeamer nach vorne zu holen – das alte AutoHotkey-Skript
       kann dann weg. Prüfen: H/B werden grün, wenn aktiv; „SB zu“, wenn SongBeamer nicht läuft.
 - [ ] Ablauf-Taste zeigt jetzt auch „Folie ▶ 2/5“ (PowerPoint) und „Ton start ▶“ / „Ton Stop ■“.
+
+## Lieder und Strophen regelmäßig selbst prüfen (Idee des Nutzers, 25.12.2026, noch nicht gebaut)
+Nutzer: „Strophen-Matching evtl. in der Zukunft regelmäßig überprüfen, entweder mit einem Ähnlichkeitsmatching oder
+der lokalen KI.“ Vorschlag:
+- [ ] **Ähnlichkeit zuerst** (schnell, vorhersagbar): Text der Ablauf-Zeile auch mit den **Strophenanfängen** der Lieder
+      im SongBeamer-Plan vergleichen, nicht nur mit dem Titel. Beispiel 25.12.2026: „Lobvers: 37,4 Ich sehe dich mit
+      Freuden“ = Strophe 4 von „Ich steh an deiner Krippen hier“ – wurde nicht gefunden, von Hand gesetzt.
+      Passt die Nummer (hier 4) zum Strophenanfang, ist es sicher.
+- [ ] **Lokale KI (`ki.py`, Ollama) nur für den Rest**: Punkte ohne Treffer oder mit mehreren ähnlich guten. Läuft im
+      Hintergrund nach dem Laden, nie im laufenden Gottesdienst.
+- [ ] Nur vorschlagen (wie die Fragen nach dem Laden), nichts still umstellen; von Hand Gewähltes gilt immer.
+- [ ] **Regelmäßiger Test** über alle alten Abläufe mit passender `.col`: Welche Lied-Zeilen finden kein Lied, welche
+      Strophen passen nicht? So fallen Lücken wie „Lied 45,1-4 Herbei o ihr.“ (24.12.2026) vor dem Gottesdienst auf.
