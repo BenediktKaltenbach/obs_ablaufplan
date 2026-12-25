@@ -234,7 +234,7 @@ def starte_panel(port: int, warten_s: float = 10, fern=None) -> Panel | None:
                         stand["relevant"] = panel.ablauf.relevante_mikros() if panel.ablauf.punkte else None
                         m = panel.ablauf.mikros  # farbig: was der laufende Punkt an haben will
                         stand["jetzt"] = sorted(n for n, an in m.soll().items() if an) if m is not None else []
-                        stand["naechste"] = sorted(set(m.naechste_an()) - set(stand["jetzt"])) if m is not None else []
+                        stand["naechste"] = sorted(set(panel.ablauf.naechste_mikros()) - set(stand["jetzt"])) if m is not None else []
                     except Exception:
                         stand["relevant"], stand["jetzt"], stand["naechste"] = None, [], []
                 if panel.abhoeren is not None:

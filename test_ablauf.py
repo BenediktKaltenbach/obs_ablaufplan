@@ -680,16 +680,30 @@ def main() -> None:
                 self.gesetzt.append(name)
                 return True
         nv = NurVorschau()
+        class NurMikros:  # nur die Anzeige "kommt als Naechstes"
+            kanaele = []
+            def zuordnung(self, kategorie, eigen=None):
+                return {"an": [f"Mikro {kategorie}"], "aus": []}
+            def naechste_an(self):
+                return ["Mikro vom naechsten Punkt"]
+        def ton_vorschau():
+            alt, a.mikros = a.mikros, NurMikros()
+            try:
+                return a.naechste_mikros()
+            finally:
+                a.mikros = alt
         def vorschau():
             a.vorschau, a._vorschau_ab, a._nah_ansicht_bis = "", 0.0, 0.0
             a._vorschau_setzen(nv, 1e12)
             return nv.gesetzt[-1:], a.vorschau_szene()
         pruefe(vorschau() == (["Film"], "Film"), "Vorschau (OBS und Handy), bevor das Video startet: Film")
+        pruefe(ton_vorschau() == ["Mikro film"], f"Ton-Vorschau davor: Mikros von Film ({ton_vorschau()})")
         a.befehl({"aktion": "ablauf_cue", "nr": a.nr})
         pruefe(sb.gesendet[-2:] == ["Presenter_NextPage", "Presenter_VideoPlay"] and a._kamera_offen[0] == "Film",
                f"Weiter: Video zeigen und abspielen, Szene Film ({sb.gesendet[-2:]})")
         pruefe(a.cue_plan()[0] == "video_stop" and a.cue_taste_text() == "Video\nStop ■", "danach: 'Video Stop'")
         pruefe(vorschau() == (["Kamera 2"], "Kamera 2"), "Vorschau waehrend des Videos: Kamera dieses Punkts (nicht des naechsten)")
+        pruefe(ton_vorschau() == [f"Mikro {P[b_i]['kategorie']}"], f"Ton-Vorschau waehrenddessen: Mikros dieses Punkts ({ton_vorschau()})")
         a.befehl({"aktion": "ablauf_cue", "nr": a.nr})
         pruefe("Presenter_VideoStop" in sb.gesendet[-3:] and a._kamera_offen[0] == "Kamera 2" and a.aktuell == b_i,
                "Stop: Video aus, Schwarz, zurueck zur Kamera des Punkts, Punkt laeuft weiter")
@@ -697,6 +711,7 @@ def main() -> None:
             q = P[a.naechster_index()]
             kq, q["kamera"] = q.get("kamera", ""), "Totale"
         pruefe(vorschau() == (["Totale"], "Totale"), "Vorschau nach dem Stopp: Kamera des naechsten Punkts")
+        pruefe(ton_vorschau() == ["Mikro vom naechsten Punkt"], "Ton-Vorschau nach dem Stopp: naechster Punkt")
         q["kamera"] = kq
         # Video in SongBeamer von Hand gestoppt
         with a.lock:

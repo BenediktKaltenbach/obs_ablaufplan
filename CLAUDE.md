@@ -326,6 +326,7 @@ Der Nutzer startet `einrichten.cmd`, oder du führst die Schritte selbst aus. De
       (`sb.video`, `sb.ton`), Ablauf: `medium.zeit`.
       Vorschau (OBS und Handy, `Ablauf.vorschau_szene`; Nutzer, 25.12.2026) folgt bei Videos dem Weiter-Knopf: vor dem Start
       „Film“, während des Videos die Kamera dieses Punkts (Stopp bleibt am Punkt), danach die des nächsten Punkts.
+      Ebenso die gestrichelten Kanäle im Ton-Teil (`naechste_mikros`, auch bei Audio; nur Anzeige).
       Liedpunkt im Ablauf (Nutzer, 24.12.2026): „＋♪“ zeigt nur Lieder (SongBeamer-Plan, Vorschläge mit Statistik
       `/ablauf/liedwahl?i=`, Suche) und Musik – keine Bilder/Videos. Wahl → `ablauf_lied_setzen` (`lied_hand`: geht vor der
       Plan-Zuordnung, Prüfung sucht genau diese Datei im Plan), auf Wunsch `sb_hinzufuegen` (Häkchen, Standard an).

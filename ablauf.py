@@ -2103,16 +2103,41 @@ class Ablauf:
         with self.lock:
             if not self.kameras_schalten():
                 return ""
-            if self.aktuell is not None and self.aktuell < len(self.punkte) and self._medium is not None:
-                art, _ = self.cue_plan()
-                if art == "video_stop":
-                    return self.kamera_von(self.punkte[self.aktuell])
-                med = self._bestaetigte(self.punkte[self.aktuell])
-                k = {"medium_zeigen": self._medium, "medium_naechstes": self._medium + 1}.get(art)
-                if self.film_szene and k is not None and k < len(med) and typ_von(med[k]) == "video":
-                    return self.film_szene
+            film = self._film_als_naechstes()
+            if film == "video_stop":
+                return self.kamera_von(self.punkte[self.aktuell])
+            if film == "video" and self.film_szene:
+                return self.film_szene
             j = self.naechster_index()
             return self.kamera_von(self.punkte[j]) if j is not None and j < len(self.punkte) else ""
+
+    def _film_als_naechstes(self) -> str:
+        """Was der naechste Weiter-Druck am Medium des Punkts tut (unter Sperre): "video"/"audio" = startet,
+        "video_stop"/"ton_stop" = stoppt und bleibt am Punkt, "" = nichts davon."""
+        if self.aktuell is None or self.aktuell >= len(self.punkte) or self._medium is None:
+            return ""
+        art, _ = self.cue_plan()
+        if art in ("video_stop", "ton_stop"):
+            return art
+        med = self._bestaetigte(self.punkte[self.aktuell])
+        k = {"medium_zeigen": self._medium, "medium_naechstes": self._medium + 1}.get(art)
+        typ = typ_von(med[k]) if k is not None and k < len(med) else ""
+        return typ if typ in ("video", "audio") else ""
+
+    def naechste_mikros(self) -> list[str]:
+        """An-Mikros nach dem naechsten Schritt (Ton-Teil der App: gestrichelt) - nur Anzeige, geschaltet wird in
+        _mikros_melden. Wie die Bild-Vorschau (Nutzer, 25.12.2026): vor Video/Ton die Mikros von "Film",
+        waehrenddessen die des laufenden Punkts, sonst die des naechsten Punkts."""
+        with self.lock:
+            if self.mikros is None:
+                return []
+            film = self._film_als_naechstes()
+            if film in ("video", "audio"):
+                return list(self.mikros.zuordnung("film")["an"])
+            if film:
+                p = self.punkte[self.aktuell]
+                return list(self.mikros.zuordnung(p["kategorie"], self._ohne_headset(p["kategorie"], p.get("mikros")))["an"])
+            return self.mikros.naechste_an()
 
     def naechster_index(self) -> int | None:
         """Der Punkt, der als Naechstes drankommt (fuer die Vorschau)."""
