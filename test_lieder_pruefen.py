@@ -71,6 +71,41 @@ def main() -> int:
         finally:
             sbplan.aktueller_plan = alt
 
+        print("2b) Lied fehlt: freie Lieder des offenen SongBeamer-Plans anbieten (Nutzer, 25.12.2026)")
+        import datetime
+        stille = lied(tmp, "Stille Nacht", ["Stille Nacht, heilige Nacht"])
+        sbplan.aktueller_plan = lambda ordner=None: (tmp / "x.col", [engel, stille])
+
+        def neu_laden(datum: datetime.date, name: str = "y.docx") -> ab.Ablauf:
+            a = ab.Ablauf(tmp, tmp / f"stand_{name}_{datum}.json", {"kameras_auto": False})
+            a._aus_zeilen(name, [f"Gottesdienst {datum:%d.%m.%Y} 10:00", "Lied 54,1-2 Hört der Engel.",
+                                     "Lied 46 Ganz woanders", "Predigt"])
+            for p in a.punkte:  # hier ohne Bibliothek: Titel wie nach einem Treffer in der Bibliothek
+                if p["kategorie"] == "lied":
+                    p["titel"] = [p["text"]]
+            a.lied_datei = lambda pfad: Path(pfad) if Path(pfad).is_file() else None
+            a._pruefen_jetzt()
+            return a
+        try:
+            heute = datetime.date.today()
+            a = neu_laden(heute - datetime.timedelta(days=3))
+            pruefe(not a.schnappschuss()["pruefung"].get("frei"), "vergangener Ablauf: nichts anbieten")
+            a = neu_laden(heute)
+            i = next(k for k, p in enumerate(a.punkte) if "46" in p["text"])
+            frei = a.schnappschuss()["pruefung"].get("frei") or []
+            pruefe([Path(e["pfad"]).name for e in frei] == ["Stille Nacht.sng"], f"Ablauf von heute: das freie Lied ({frei})")
+            pruefe(any(w.startswith("fehlt im SongBeamer") for w in a.punkte[i]["warnungen"]), "Warnung am fehlenden Lied")
+            a.befehl({"aktion": "ablauf_lied_setzen", "index": i, "pfad": stille["datei"], "nr": a.nr})
+            a._pruefen_jetzt()
+            p = a.punkte[i]
+            pruefe((p["sb"] or {}).get("datei") == stille["datei"] and not p["warnungen"]
+                   and not a.schnappschuss()["pruefung"].get("frei"), "angetippt: Lied gesetzt, Warnung und Angebot weg")
+            sbplan.aktueller_plan = lambda ordner=None: (tmp / "x.col", [stille, lied(tmp, "Fremd", ["Ganz fremd"])])
+            a = neu_laden(heute, "z.docx")
+            pruefe(not a.schnappschuss()["pruefung"].get("frei"), "Plan eines anderen Gottesdienstes (nichts passt): nichts anbieten")
+        finally:
+            sbplan.aktueller_plan = alt
+
         print("3) Pruefung alter Ablaeufe")
         r = lp.eine_pruefen(["Orgelvorspiel", "Lied 54,1-3 Hört der Engel.", "Lobvers: 37,4 Ich sehe dich mit Freuden", "Lied 99 Ganz unbekannt", "Predigt"], plan)
         pruefe([x["stand"] for x in r] == ["gefunden", "vorschlag", "fehlt"], f"{[x['stand'] for x in r]}")

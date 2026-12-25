@@ -45,6 +45,7 @@ class Pult:
 
 
 mischer.ABFRAGE_ALLE_S = 1e9  # keine Abfrage im Hintergrund waehrend der Zaehlungen
+mischer.SUMMEN_ABFRAGE_S = 1e9
 VOLL = dict(mischer.BEKANNT)  # Lernen/Suchen (Abschnitte 2-4c) nur mit Fader und ON pruefen, die festen EQ-Adressen in 4d
 mischer.BEKANNT = {p: VOLL[p] for p in ("fader", "on")}
 mischer.ABFRAGE_WARTE_S = 0.05
@@ -780,6 +781,32 @@ _ms._sysex_meldung(_ms.vorlagen["on"]["kopf"] + "10", 1)
 pruefe(_mp.ist_an("cc:1:80") is True and _ms.werte[17]["on"] == 1, "Antwort auf eine Abfrage (Kanal 17 an) kennt auch die Automatik")
 _mp.fader_setzen("cc:1:21", 0.5)
 pruefe(abs(_ms.werte[21].get("fader", 0) - 512) <= 2, f"Fader der Automatik im Ton-Teil sofort ({_ms.werte[21].get('fader')})")
+
+print("12. Summen-Fader: Raum = Bus 1-4 zusammen, Bus/Aux einzeln, ohne ON (Nutzer, 25.12.2026)")
+_ps = Pult()
+_mk = SimpleNamespace(pult=_ps, verbunden=True, automatisch=False, soll=lambda: {}, kanaele=[])
+_su = mischer.Mischer(_mk, tmp / "summen.json")
+pruefe(_su.schnappschuss()["summen"]["raum"] is None, "Stand anfangs unbekannt")
+mischer.SUMMEN_ABFRAGE_S = 0
+_su.summen_abfragen()
+mischer.SUMMEN_ABFRAGE_S = 1e9
+pruefe(len(_ps.lang) == 16 and all(b[2] == 0x30 and b[6] in (0x2B, 0x39) for b in _ps.lang), f"Abfrage Bus 1-8 + Aux 1-8 ({len(_ps.lang)})")
+for i, v in enumerate((800, 600, 0, 700)):  # Pult meldet Bus 1-4 (Bus 3 ganz unten)
+    _ps.melden(f"sx:43103e7f012b00{i:02x}", v)
+_ps.melden("sx:43103e7f013900" + "02", 300)  # Aux 3
+st = _su.schnappschuss()["summen"]
+pruefe(st["raum"] == 800 and next(e for e in st["einzeln"] if e["typ"] == "aux" and e["nr"] == 3)["fader"] == 300, "Meldungen kommen an")
+_ps.lang.clear()
+_su.befehl({"aktion": "ton_summe", "typ": "raum", "wert": 900})
+neu = {(b[8], (b[11] << 7) | b[12]) for b in _ps.lang}
+pruefe(neu == {(0, 900), (1, 700), (2, 0), (3, 800)}, f"Raum hoch: alle um denselben Betrag, ganz unten bleibt unten ({sorted(neu)})")
+_ps.lang.clear()
+_su.befehl({"aktion": "ton_summe", "typ": "aux", "nr": 3, "wert": 512})
+pruefe(len(_ps.lang) == 1 and _ps.lang[0][6] == 0x39 and _ps.lang[0][8] == 2, "Aux 3 einzeln")
+_ps.lang.clear()
+_su.befehl({"aktion": "ton_summe", "typ": "bus", "nr": 9, "wert": 512})
+_su.befehl({"aktion": "ton_summe", "typ": "on", "nr": 1, "wert": 0})
+pruefe(not _ps.lang, "Bus 9 und ON gibt es nicht")
 
 print()
 print("FEHLER:", FEHLER)

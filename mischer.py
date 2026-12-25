@@ -49,6 +49,11 @@ GRENZEN = {"fader": (0, 1023), "pan": (0, 127), "on": (0, 1), "eq_on": (0, 1), "
 LERNEN_S = 30          # hoechstens so lange; mit 4 Schaltern eines Kanals frueher fertig
 LERNEN_RUHE_S = 1.0    # so lange nach dem letzten neuen Schalter noch warten
 RAUM_BUSSE = 4
+# Summen-Fader (Nutzer, 25.12.2026): Bus 1-4 als EIN Regler „Raum“, Antippen zeigt Bus 1-8 und Aux 1-8 einzeln.
+# Adressen aus kryops/01v96-remote: Bus-Fader Element 0x2B, Aux-Fader 0x39, Index = Nummer - 1, Daten wie beim
+# Kanal-Fader (10 bit). AM PULT PRUEFEN. Bewusst ohne ON (Nutzer: „On/Off sollte gar nicht existieren“).
+SUMMEN = {"bus": ("43103e7f012b00", 8), "aux": ("43103e7f013900", 8)}
+SUMMEN_ABFRAGE_S = 20
 PAAR_FENSTER_S = 0.08   # CC und Parameter Change derselben Bewegung kommen so dicht hintereinander
 PAAR_NOETIG = 2          # so oft dieselbe Zuordnung gesehen -> gilt
 EQ_PARAMS = ("eq_on", *[f"{b}_{x}" for b in BAENDER for x in ("g", "f", "q")])
@@ -157,6 +162,8 @@ class Mischer:
         self._kandidaten: dict[tuple[str, str], list[int]] = {}  # (Parameter, Kopf) -> beobachtete Versaetze
         self._abgefragt = 0.0
         self.raum: list[dict] = []    # gelernte Bus-Vorlagen: {"kopf": hex ohne Kanal-Byte, "an": Wert}
+        self.summen: dict[tuple[str, int], int] = {}  # ("bus"|"aux", 1-8) -> Fader 0-1023, vom Pult gemeldet
+        self._summen_gefragt = 0.0
         self.raum_kanal_byte = -1     # Position des Kanal-Bytes im Kopf (vom Ende), siehe _lernen_auswerten
         self.lernen_bis = 0.0
         self._gelernt: list[tuple[str, int]] = []
@@ -329,6 +336,52 @@ class Mischer:
                 self.version += 1
         return ok
 
+    def summen_stand(self) -> dict:
+        """Fuer die App: Raum (Fader = der hoechste von Bus 1-4) und alle Bus-/Aux-Summen einzeln (None = unbekannt)."""
+        with self.lock:
+            einzeln = [{"typ": t, "nr": i, "fader": self.summen.get((t, i))} for t, (_, n) in SUMMEN.items() for i in range(1, n + 1)]
+        raum = [e["fader"] for e in einzeln if e["typ"] == "bus" and e["nr"] <= RAUM_BUSSE and e["fader"] is not None]
+        return {"raum": max(raum) if raum else None, "einzeln": einzeln}
+
+    def summe_setzen(self, typ: str, nr: int, wert: int) -> bool:
+        """Eine Summe setzen; typ "raum": Bus 1-4 um denselben Betrag (Abstand bleibt, ganz unten bleibt unten,
+        unbekannte bekommen den Wert selbst)."""
+        p = self.pult
+        if p is None or not getattr(p, "aus", None):
+            return False
+        wert = max(0, min(1023, int(wert)))
+        if typ == "raum":
+            with self.lock:
+                alt = {i: self.summen.get(("bus", i)) for i in range(1, RAUM_BUSSE + 1)}
+            bekannt = [v for v in alt.values() if v is not None]
+            d = wert - max(bekannt) if bekannt else 0
+            neu = {("bus", i): (wert if v is None else v if v == 0 and d > 0 else max(0, min(1023, v + d))) for i, v in alt.items()}
+        elif typ in SUMMEN and 1 <= nr <= SUMMEN[typ][1]:
+            neu = {(typ, nr): wert}
+        else:
+            return False
+        ok = True
+        for (t, i), v in neu.items():
+            ok &= self._aendern(SUMMEN[t][0], i - 1, v)
+        if ok:
+            with self.lock:
+                self.summen.update(neu)
+                self.version += 1
+        return ok
+
+    def summen_abfragen(self) -> None:
+        """Stand aller Bus-/Aux-Summen beim Pult erfragen (hoechstens alle SUMMEN_ABFRAGE_S, nur wenn die App schaut)."""
+        p = self.pult
+        if p is None or not getattr(p, "aus", None) or time.monotonic() - self._summen_gefragt < SUMMEN_ABFRAGE_S:
+            return
+        self._summen_gefragt = time.monotonic()
+        for kopf, n in SUMMEN.values():
+            for i in range(n):
+                b = bytearray(bytes.fromhex(kopf) + bytes([i]))
+                b[1] = 0x30 | (b[1] & 0x0F)
+                p._sysex(b"\xF0" + bytes(b) + b"\xF7")
+                time.sleep(0.002)
+
     # --- Raum (Bus 1-4) ----------------------------------------------------------
     @staticmethod
     def _mit_vorzeichen(w: int) -> int:
@@ -382,6 +435,12 @@ class Mischer:
         if len(b) < 5:
             return
         nk = _norm(b[:-1].hex())
+        typ = next((t for t, (h, n) in SUMMEN.items() if _norm(h) == nk and b[-1] < n), None)
+        if typ:  # Bus-/Aux-Summe (auch Antwort auf eine Anfrage)
+            with self.lock:
+                self.summen[(typ, b[-1] + 1)] = max(0, min(1023, wert))
+                self.version += 1
+            return
         if self._offen is not None:
             with self.lock:
                 if self._offen is not None:
@@ -935,6 +994,13 @@ class Mischer:
                 return
             if not self.setzen(kanal, str(b.get("param", "")), wert):
                 self._melden("Pult nicht erreichbar – nichts gesendet", True)
+        elif a == "ton_summe":  # Summen-Fader: typ raum (Bus 1-4 zusammen), bus oder aux
+            try:
+                wert, nr = int(b.get("wert")), int(b.get("nr") or 0)
+            except (TypeError, ValueError):
+                return
+            if not self.summe_setzen(str(b.get("typ", "")), nr, wert):
+                self._melden("Pult nicht erreichbar – nichts gesendet", True)
         elif a == "ton_raum":
             if not self.raum_setzen(kanal, bool(b.get("an"))):
                 self._melden("Raum-Schalter noch nicht gelernt oder Pult nicht erreichbar", True)
@@ -1001,6 +1067,8 @@ class Mischer:
         self.eq_abgleichen()
         if getattr(self.mikros, "verbunden", False):
             self.bei_bedarf_abfragen()
+            if time.monotonic() - self._summen_gefragt >= SUMMEN_ABFRAGE_S:
+                threading.Thread(target=self.summen_abfragen, daemon=True).start()
         m = self.mikros
         soll = {}
         try:
@@ -1028,7 +1096,7 @@ class Mischer:
                     werte["on"] = 0 if st["stumm"] else 1
                 kanaele.append({"name": n, "kanal": "OBS", "nr": None, "art": "obs", "werte": werte, "raum": None,
                                 "automatik": False, "fehlt": obs is not None and bool(obs.alle) and n not in obs.alle})
-            return {"verbunden": bool(getattr(m, "verbunden", False)), "kanaele": kanaele,
+            return {"verbunden": bool(getattr(m, "verbunden", False)), "kanaele": kanaele, "summen": self.summen_stand(),
                     "obs": None if self.obs is None else {"verbunden": self.obs.verbunden, "alle": list(self.obs.alle)},
                     "ansichten": self.ansichten, "eq_vorlagen": self.eq_vorlagen,
                     "gruppen": {str(g): list(n) for g, n in (getattr(m, "gruppen", None) or {}).items()},

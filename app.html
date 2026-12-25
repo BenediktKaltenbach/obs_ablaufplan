@@ -779,9 +779,11 @@ for (const [b, n] of BAENDER) {
 PARAM.obs_vol = { name: "Lautstärke", text: (v) => v == null ? "?" : v <= -600 ? "−∞" : (v / 10).toFixed(1) + " dB", fein: 1, grob: 10, min: -600, max: 0 };
 const istObs = (k) => k.art === "obs";
 const istGruppe = (k) => k.art === "gruppe";
-const kid = (k) => istObs(k) ? "obs:" + k.name : istGruppe(k) ? k.name : k.nr;
+const istSumme = (k) => k.art === "summe";
+const RAUM_SUMME = "🔊 Speaker";
+const kid = (k) => istObs(k) ? "obs:" + k.name : istGruppe(k) ? k.name : istSumme(k) ? "summe:" + k.typ + k.snr : k.nr;
 const faderParam = (k) => istObs(k) ? "obs_vol" : "fader";
-const steuerbar = (k) => istObs(k) ? !k.fehlt : istGruppe(k) ? mitglieder(k).length > 0 : !!k.nr;
+const steuerbar = (k) => istObs(k) ? !k.fehlt : istGruppe(k) ? mitglieder(k).length > 0 : istSumme(k) ? !!ton?.verbunden : !!k.nr;
 function mitglieder(g) {  // zwei Namen fuer denselben Pult-Kanal zaehlen einmal
   const nr = new Set();
   return g.namen.map((n) => ton.kanaele.find((k) => !istGruppe(k) && k.name === n)).filter((k) => k && k.nr && !nr.has(k.nr) && nr.add(k.nr));
@@ -802,7 +804,7 @@ function tonMerken() {
 }
 // Nutzer (23.12.2026): Raum (Gruppe) und PC stehen standardmaessig ganz vorne. Eine Reihenfolge von frueher
 // (ohne "vorne") gilt fuer die beiden nicht; wer danach selbst umsortiert, dessen Reihenfolge bleibt.
-const VORNE = ["👥 Raum", "PC"];
+const VORNE = ["🔊 Speaker", "👥 Raum", "PC"];
 const einst = () => {
   const e = JSON.parse(localStorage.getItem("tonKanaele") || '{"reihe":[],"aus":[]}');
   if (!e.vorne) e.reihe = e.reihe.filter((n) => !VORNE.includes(n));
@@ -817,17 +819,19 @@ const rang = (e, k) => { const i = e.reihe.indexOf(k.name), v = VORNE.indexOf(k.
 let nurGodi = localStorage.getItem("tonNurGodi") === "1";
 const imGodi = (k, namen) => istGruppe(k) ? k.namen.some((n) => namen.has(n)) : namen.has(k.name);
 // Gruppe geöffnet („Kanäle ›“, Nutzer 24.12.2026): die Gruppe und daneben ihre Kanäle zum einzeln Regeln
-let gruppeOffen = null;
+let gruppeOffen = null, summenOffen = false;
 function sichtbare() {
   if (!ton) return [];
-  const e = einst(), alle = ton.kanaele;
+  const e = einst(), alle0 = ton.kanaele;
+  if (summenOffen) return alle0.filter(istSumme);  // Raum, dann Bus 1–8, Aux 1–8
+  const alle = alle0.filter((k) => !k.einzeln);
   const g = gruppeOffen && alle.find((k) => istGruppe(k) && k.name === gruppeOffen);
   if (g) return [g, ...g.namen.map((n) => alle.find((k) => !istGruppe(k) && k.name === n)).filter(Boolean)];
   gruppeOffen = null;
   if (nurGodi && Array.isArray(ton.relevant)) {
     const rel = new Set(ton.relevant);
-    const stufe = (k) => istObs(k) ? 0 : istGruppe(k) ? 1 : 2;
-    return alle.filter((k) => istObs(k) || imGodi(k, rel))
+    const stufe = (k) => istObs(k) || istSumme(k) ? 0 : istGruppe(k) ? 1 : 2;  // Raum-Summe gehört immer dazu
+    return alle.filter((k) => istObs(k) || istSumme(k) || imGodi(k, rel))
       .sort((a, b) => stufe(a) - stufe(b) || (stufe(a) < 2 ? rang(e, a) - rang(e, b) : (a.nr || 99) - (b.nr || 99) || (+a.kanal || 99) - (+b.kanal || 99)));
   }
   return alle.filter((k) => !e.aus.includes(k.name)).sort((a, b) => rang(e, a) - rang(e, b));
@@ -871,6 +875,13 @@ async function tonHolen() {
     if (d) {
       if (!d.laedt) d.kanaele.unshift(...Object.entries(d.gruppen || {}).map(([g, namen]) =>
         ({ name: "👥 " + g, gruppe: g, namen, art: "gruppe", nr: null, werte: {}, raum: null, automatik: false })));
+      // Summen-Fader (Nutzer, 25.12.2026): „🔊 Speaker“ = Bus 1–4 zusammen, „Bus/Aux ›“ zeigt Bus 1–8 und Aux 1–8 einzeln
+      if (!d.laedt && d.summen) {
+        const fw = (v) => v == null ? {} : { fader: v };
+        d.kanaele.push({ name: RAUM_SUMME, art: "summe", typ: "raum", snr: 0, nr: null, werte: fw(d.summen.raum), raum: null, automatik: false },
+          ...d.summen.einzeln.map((e) => ({ name: (e.typ === "bus" ? "Bus " : "Aux ") + e.nr, art: "summe", typ: e.typ, snr: e.nr, einzeln: true,
+            nr: null, werte: fw(e.fader), raum: null, automatik: false })));
+      }
       ton = d; tonZeichnen();
     }
     $("p1").classList.toggle("warn", !!d && !d.verbunden);
@@ -906,9 +917,10 @@ function tonZeichnen() {
     if (s.dataset.sch !== sch) { s.dataset.sch = sch; s.innerHTML = ""; for (const k of zeigen) s.appendChild(streifen(k)); }
     zeigen.forEach((k, i) => s.children[i]._auffrischen(k));
   }
-  $("ton-seiten").textContent = gruppeOffen ? `‹ ${gruppeOffen} · alle Kanäle` + (liste.length > n ? ` (${ab / n + 1}/${Math.ceil(liste.length / n)})` : "")
+  $("ton-seiten").textContent = summenOffen ? "‹ Speaker · Bus und Aux" + (liste.length > n ? ` (${ab / n + 1}/${Math.ceil(liste.length / n)})` : "")
+    : gruppeOffen ? `‹ ${gruppeOffen} · alle Kanäle` + (liste.length > n ? ` (${ab / n + 1}/${Math.ceil(liste.length / n)})` : "")
     : liste.length ? `Seite ${ab / n + 1} von ${Math.ceil(liste.length / n)}` : "–";
-  $("ton-seiten").classList.toggle("zurueck", !!gruppeOffen);
+  $("ton-seiten").classList.toggle("zurueck", !!gruppeOffen || summenOffen);
   godiKnopf();
   $("ton-zurueck").disabled = ab <= 0;
   $("ton-vor").disabled = ab + n >= liste.length;
@@ -936,7 +948,13 @@ function streifen(k0) {
   const w = document.createElement("div"); w.className = "wert"; d.appendChild(w);
   const on = document.createElement("button"); on.onclick = () => onDruecken(k); d.appendChild(on);
   const eq = document.createElement("button"); eq.className = "eq-knopf"; eq.textContent = istObs(k) ? "🎧 Abhören" : istGruppe(k) ? "Kanäle ›" : "EQ ›";
+  if (istSumme(k)) {  // keine ON-Taste (Nutzer, 25.12.2026); Raum: Antippen zeigt Bus/Aux einzeln
+    on.style.visibility = "hidden";
+    eq.textContent = k.typ === "raum" ? "Bus/Aux ›" : "";
+    if (k.typ !== "raum") eq.style.visibility = "hidden";
+  }
   eq.onclick = () => {
+    if (istSumme(k)) { summenOffen = !summenOffen; gruppeOffen = null; ab = 0; tonZeichnen(); return; }
     if (istObs(k)) { if (hoer) abhoerenStopp(); else abhoerenStart(); tonZeichnenSanft(); return; }
     if (istGruppe(k)) { gruppeOffen = gruppeOffen === k.name ? null : k.name; ab = 0; tonZeichnen(); return; }
     auswahl = { name: k.name, param: auswahl?.name === k.name ? auswahl.param : istObs(k) ? "obs_vol" : "low_g" }; $("detail").classList.add("offen"); $("teil1").classList.add("detail-offen"); tonZeichnen(); };
@@ -944,11 +962,13 @@ function streifen(k0) {
   d._auffrischen = (neu) => {
     k = neu; d._k = neu;
     if (istGruppe(k)) eq.textContent = gruppeOffen === k.name ? "‹ Alle" : "Kanäle ›";
+    if (istSumme(k) && k.typ === "raum") eq.textContent = summenOffen ? "‹ Alle" : "Bus/Aux ›";
     d.className = "streifen" + (istGruppe(k) ? " gruppen-streifen" : "") + (auswahl && auswahl.name === k.name ? " gewaehlt" : "")
       + (!istObs(k) && imGodi(k, new Set(ton.jetzt || [])) ? " jetzt"
          : !istObs(k) && imGodi(k, new Set(ton.naechste || [])) ? " naechste" : "");
     unter.innerHTML = (istObs(k) ? `<span class="marke obs">OBS</span>${k.fehlt ? '<span class="marke stream">fehlt</span>' : ""}`
       : istGruppe(k) ? `<span class="marke">${mitglieder(k).length} Kanäle</span>`
+      : istSumme(k) ? `<span class="marke">${k.typ === "raum" ? "Bus 1–4" : "Summe"}</span>`
                                  : `<span class="marke">K ${k.nr || k.kanal || "?"}</span>`) +
       (k.automatik ? '<span class="marke auto" title="Die Automatik schaltet diesen Kanal">A</span>' : "") +
       (k.raum === false ? '<span class="marke stream">nur Stream</span>' : "");
@@ -961,7 +981,7 @@ function streifen(k0) {
     const ow = wert(k, "on");
     on.className = "on " + (ow == null ? "weiss-nicht" : ow === 0.5 ? "teils" : ow ? "an" : "aus");
     on.textContent = ow == null ? "ON ?" : ow === 0.5 ? "teils" : "ON";
-    on.disabled = !steuerbar(k); eq.disabled = !steuerbar(k) && !istGruppe(k);
+    on.disabled = !steuerbar(k); eq.disabled = !steuerbar(k) && !istGruppe(k) && !istSumme(k);
     if (istObs(k)) { eq.textContent = hoer ? "■ Stopp" : "🎧 Abhören"; eq.classList.toggle("gewaehlt", !!hoer); }
   };
   return d;
@@ -1104,7 +1124,8 @@ function setze(k, p, v) {
     const los = () => {
       const o = offen[sch]; if (!o) return;
       const w = o.wert; o.gesendet = w;
-      befehl(istObs(k) ? { aktion: "ton_setzen", obs: k.name, param: p, wert: w } : { aktion: "ton_setzen", kanal: k.nr, param: p, wert: w }).then(() => setTimeout(() => {
+      befehl(istObs(k) ? { aktion: "ton_setzen", obs: k.name, param: p, wert: w } : istSumme(k) ? { aktion: "ton_summe", typ: k.typ, nr: k.snr, wert: w }
+        : { aktion: "ton_setzen", kanal: k.nr, param: p, wert: w }).then(() => setTimeout(() => {
         if (offen[sch] && offen[sch].wert !== offen[sch].gesendet) los(); else delete offen[sch];
       }, 70));
     };
@@ -1412,13 +1433,13 @@ let eqZug = null;
 })();
 
 // Menue: Auswahl, Reihenfolge, neuer Kanal, Breite, Raum lernen
-$("ton-seiten").onclick = () => { if (gruppeOffen) { gruppeOffen = null; ab = 0; tonZeichnen(); } };
+$("ton-seiten").onclick = () => { if (gruppeOffen || summenOffen) { gruppeOffen = null; summenOffen = false; ab = 0; tonZeichnen(); } };
 $("ton-menue-knopf").onclick = () => { $("ton-menue").classList.add("offen"); menueZeichnen(); };
 $("menue-zu").onclick = () => { $("ton-menue").classList.remove("offen"); tonZeichnen(); };
 function menueZeichnen() {
   if (!ton || ton.laedt) return;
   const e = einst(), n = anzahl();
-  const alle = [...ton.kanaele].sort((a, b) => rang(e, a) - rang(e, b));
+  const alle = ton.kanaele.filter((k) => !k.einzeln).sort((a, b) => rang(e, a) - rang(e, b));
   const l = $("menue-liste"), listenStand = JSON.stringify([alle.map((k) => [k.name, k.kanal, k.nr]), e, n]);
   $("sum-kanaele").textContent = `${alle.filter((k) => !e.aus.includes(k.name)).length} gezeigt · ${n} nebeneinander`
     + (nurGodi && Array.isArray(ton.relevant) ? " · gerade „Nur Godi“" : "");
@@ -1591,7 +1612,7 @@ $("szene-merken").onclick = async () => {
   if (await befehl({ aktion: "ton_szene_name", nr: +nr, name })) { $("szene-nr").value = $("szene-name").value = ""; tonHolen(); }
 };
 function gruppenZeichnen() {
-  const l = $("gruppen-liste"), gr = ton.gruppen || {}, namen = ton.kanaele.filter((k) => !istObs(k) && !istGruppe(k)).map((k) => k.name);
+  const l = $("gruppen-liste"), gr = ton.gruppen || {}, namen = ton.kanaele.filter((k) => !istObs(k) && !istGruppe(k) && !istSumme(k)).map((k) => k.name);
   const stand = JSON.stringify([gr, namen]);
   if (l.dataset.stand === stand) return;
   l.dataset.stand = stand; l.innerHTML = "";

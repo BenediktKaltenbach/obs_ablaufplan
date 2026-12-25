@@ -339,6 +339,14 @@ Der Nutzer startet `einrichten.cmd`, oder du führst die Schritte selbst aus. De
       „Nach dem Punkt anlassen“ je Mikro (`bleibt` in mischpult.json, Vorgabe nur für Namen mit „Headset“; Nutzer, 25.12.2026):
       geht nach dem Punkt nicht aus; ein Punkt/Video mit dem Mikro in der Aus-Liste schaltet es trotzdem aus, von Hand aus
       bleibt aus. Einstellen: Reiter Mikros → Details, App auf der EQ-Seite des Mikros.
+      Summen-Fader (Nutzer, 25.12.2026): Streifen „🔊 Speaker“ (Nutzer: nicht „Raum“, das ist die Mikro-Gruppe) = Bus 1–4 zusammen (gleicher Betrag, Abstand bleibt), immer auch bei
+      „Nur Godi“, ohne ON-Taste (Nutzer: „On/Off sollte gar nicht existieren“). „Bus/Aux ›“ zeigt Bus 1–8 und Aux 1–8 einzeln.
+      `Mischer.summen` / `summe_setzen` / `summen_abfragen` (alle 20 s, nur wenn die App schaut), `/ton/status` → `summen`,
+      Befehl `ton_summe`. Adressen aus kryops/01v96-remote (Bus-Fader 0x2B, Aux-Fader 0x39) – AM PULT PRÜFEN.
+      Fehlendes Lied (Nutzer, 25.12.2026): unter „fehlt im SongBeamer-Ablaufplan“ die freien Lieder des offenen Plans zum
+      Antippen (`pruefung.frei`), nur wenn der Plan zum Gottesdienst gehört (andere Lieder passen oder Ablauf von heute,
+      nie bei vergangenem Ablauf/anderem Plan). Programmfenster „Vorbereiten“: unter dem Laden die Kategorien ohne Stichworte, mit Szene (auch bei Kameras von Hand), 🔍 Nahaufnahme, Mikros
+      (`/ablauf?teil=laden&mit=kategorien`).
       Mikros bei H (Nutzer, 24.12.2026): Lied mit H beendet → `Mikros.punkt(vorab=True)`: An-Mikros des nächsten Punkts schon an.
       Nächste Folie laut Ablauf (Nutzer, 24.12.2026): `Ablauf.naechste_sb_seite()` → `/sb/status` `naechste` → Kachel mit
       gestricheltem, blassem Rand (`.folie.naechste`), z. B. der Refrain, der im Lied nur einmal steht.

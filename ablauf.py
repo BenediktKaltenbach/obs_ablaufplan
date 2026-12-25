@@ -1961,6 +1961,7 @@ class Ablauf:
             punkte = [(p["text"], p["kategorie"], bool(p["titel"]), bool(p.get("anfang")) or self._ohne_lied(p)) for p in self.punkte]
             gewaehlt = [bool(self._gewaehlt(p)) for p in self.punkte]
             hand = [self._gewaehlt(p) if p.get("lied_hand") else None for p in self.punkte]
+            datum = self.datum
         col, items = sbplan.aktueller_plan([self.ordner])
         lieder = [e for e in items if e.get("typ") == "lied"]
         allgemein: list[str] = []
@@ -2007,7 +2008,16 @@ class Ablauf:
             vorschlaege.append(v and {"datei": v["eintrag"]["datei"], "strophe": v["strophe"], "strophen": v["strophen"]})
         uebrig = [e for e in lieder if id(e) not in benutzt]
         gesucht = sum(1 for w, zu in zip(warnungen, zuordnung) if zu or w)
-        if lieder and gesucht >= 2 and not any(zuordnung):
+        anderer_plan = bool(lieder and gesucht >= 2 and not any(zuordnung))
+        # Fehlt ein Lied: die freien Lieder des offenen SongBeamer-Plans zum Antippen anbieten (Nutzer, 25.12.2026) -
+        # nur wenn der Plan zu diesem Gottesdienst gehört: andere Lieder passen schon oder der Ablauf ist von heute,
+        # nie bei einem vergangenen Ablauf oder dem Plan eines anderen Gottesdienstes
+        heute = datetime.date.today().isoformat()
+        gehoert = bool(col is not None and uebrig and not anderer_plan and not (datum and datum < heute)
+                       and (any(zuordnung) or datum == heute))
+        frei = [{"pfad": str(e["datei"]), "name": sbplan.anzeige(Path(e["datei"]).stem)}
+                for e in uebrig if e.get("datei")] if gehoert else []
+        if anderer_plan:
             # Kein einziges Lied passt: SongBeamer hat den Plan eines anderen Gottesdienstes offen
             with self.lock:
                 passend = self.col_pfad()
@@ -2032,8 +2042,11 @@ class Ablauf:
             vorher = (self.pruefung.get("global"), bild())
             for p, zu, w, v in zip(self.punkte, zuordnung, warnungen, vorschlaege):
                 p["sb"], p["warnungen"], p["vorschlag"] = zu, w, v
+            frei_vorher = self.pruefung.get("frei")
             self.pruefung = {"global": allgemein, "zeit": datetime.datetime.now().strftime("%H:%M"),
-                             "plan": col.name if col else ""}
+                             "plan": col.name if col else "", "frei": frei}
+            if frei != frei_vorher:
+                self._geaendert(speichern=False)
             if vorher != (allgemein, bild()):
                 anzahl = sum(1 for w in warnungen if w)
                 log.info("ABLAUF: SongBeamer-Ablaufplan geprueft: %d Zuordnungen, %d Punkte mit Warnung%s",
