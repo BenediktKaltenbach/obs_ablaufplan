@@ -350,7 +350,7 @@ Der Nutzer startet `einrichten.cmd`, oder du führst die Schritte selbst aus. De
       Fehlendes Lied (Nutzer, 25.12.2026): unter „fehlt im SongBeamer-Ablaufplan“ die freien Lieder des offenen Plans zum
       Antippen (`pruefung.frei`), nur wenn der Plan zum Gottesdienst gehört (andere Lieder passen oder Ablauf von heute,
       nie bei vergangenem Ablauf/anderem Plan). Programmfenster „Vorbereiten“: unter dem Laden die Kategorien ohne Stichworte, mit Szene (auch bei Kameras von Hand), 🔍 Nahaufnahme, Mikros
-      (`/ablauf?teil=laden&mit=kategorien`).
+      (`/ablauf?teil=laden&mit=kategorien`), darunter die Mikro-Gruppen (`gruppenBereich`).
       Namen für einen Gottesdienst (Nutzer, 25.12.2026): `Ablauf.kanal_namen` (Mikro → Name, z. B. Kanal1 → „Carla Gesang“), mit
       der Liste des Ablaufs gespeichert, neuer Ablauf = leer; Befehl `ablauf_kanal_name`, `/ton/status` → `namen`. Nur Anzeige
       (Ton-Streifen mit festem Namen klein darunter, Mikro-Chips über `mikroKurz`); geschaltet wird über den festen Namen.

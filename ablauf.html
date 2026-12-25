@@ -801,6 +801,17 @@ function handyBereich(s) {
   return h;
 }
 
+// Mikro-Gruppen: im Reiter Mikros und im Programmfenster unter „Vorbereiten“ (Nutzer, 25.12.2026)
+function gruppenBereich(m, titel) {
+  return m.kanaele.length > 1 ? `<div${titel ? ` class="mk-gruppen"` : ""}>${titel ? "<b>Gruppen</b> " : ""}<span class="leise">${titel ? "– m" : "M"}ehrere Mikros (z. B. Band) beim „+ Mikro“ gemeinsam hinzufügen. Antippen = gehört dazu. Gilt für alle Gottesdienste.</span>
+      ${Object.entries(m.gruppen || {}).map(([g, mit]) => `<div class="zeile" style="margin-top:4px;gap:4px;flex-wrap:wrap">
+        <b style="min-width:70px">👥 ${esc(g)}</b>${m.kanaele.map(k => `<button class="klein mk-mitglied${mit.includes(k.name) ? " an" : ""}"
+          data-aktion="mk_gruppe_mitglied" data-gruppe="${esc(g)}" data-name="${esc(k.name)}" title="${mit.includes(k.name) ? "Aus der Gruppe nehmen" : "In die Gruppe"}${mikroKurz(k.name) !== k.name ? " – " + esc(k.name) : ""}">${esc((stand.kanal_namen || {})[k.name] || k.name)}</button>`).join("")}
+        <button class="weg entfernen${bestaetigen["mkg-" + g] ? " scharf" : ""}" data-aktion="mk_gruppe_loeschen" data-name="${esc(g)}" data-key="mkg-${esc(g)}" title="Gruppe löschen (zweimal klicken); die Mikros bleiben">×</button></div>`).join("")}
+      <div class="zeile" style="margin-top:4px"><input type="text" id="mk-gruppe-name" placeholder="z. B. Band" value="${esc(mkGruppeName)}" style="width:120px">
+        <button class="klein" id="b-mk-gruppe">+ Gruppe</button></div></div>` : "";
+}
+
 function mikroBereich(s) {
   const m = s.mikros;
   if (!m) return "";
@@ -840,13 +851,7 @@ function mikroBereich(s) {
       <div class="zeile" style="margin-top:4px;gap:4px;flex-wrap:wrap">${m.kanaele.map(k => `<button class="klein mk-mitglied${k.bleibt ? " an" : ""}"
         data-aktion="mk_bleibt" data-name="${esc(k.name)}" data-wert="${k.bleibt ? "" : "1"}" aria-pressed="${!!k.bleibt}">${esc(k.name)}</button>`).join("")}</div></details>
       <div class="leise" style="margin-top:8px">Welche Mikros wann: unter „Standard je Kategorie“ und an jedem Punkt.</div>` : ""}
-    ${m.kanaele.length > 1 ? `<div class="mk-gruppen"><b>Gruppen</b> <span class="leise">– mehrere Mikros (z. B. Band) beim „+ Mikro“ gemeinsam hinzufügen</span>
-      ${Object.entries(m.gruppen || {}).map(([g, mit]) => `<div class="zeile" style="margin-top:4px;gap:4px;flex-wrap:wrap">
-        <b style="min-width:70px">👥 ${esc(g)}</b>${m.kanaele.map(k => `<button class="klein mk-mitglied${mit.includes(k.name) ? " an" : ""}"
-          data-aktion="mk_gruppe_mitglied" data-gruppe="${esc(g)}" data-name="${esc(k.name)}" title="${mit.includes(k.name) ? "Aus der Gruppe nehmen" : "In die Gruppe"}">${esc(k.name)}</button>`).join("")}
-        <button class="weg entfernen${bestaetigen["mkg-" + g] ? " scharf" : ""}" data-aktion="mk_gruppe_loeschen" data-name="${esc(g)}" data-key="mkg-${esc(g)}" title="Gruppe löschen (zweimal klicken); die Mikros bleiben">×</button></div>`).join("")}
-      <div class="zeile" style="margin-top:4px"><input type="text" id="mk-gruppe-name" placeholder="z. B. Band" value="${esc(mkGruppeName)}" style="width:120px">
-        <button class="klein" id="b-mk-gruppe">+ Gruppe</button></div></div>` : ""}
+    ${gruppenBereich(m, true)}
     <div class="zeile" style="margin-top:8px"><span class="leise">Ausschalten erst nach</span>
       <input type="number" class="mk-zahl" id="mk-verz" min="0" max="30" step="0.5" value="${m.verzoegerung}"> <span class="leise">s</span></div>
     <div class="leise" style="margin-top:4px">Schalter „Mikros“ oben: automatisch = beim Punktwechsel schalten; von Hand = nur warnen.</div>`;
@@ -1107,7 +1112,8 @@ function zeichnen(s) {
     h = (s.meldung ? `<div class="hinweis${s.meldung.fehler ? " rot" : ""}">${esc(s.meldung.text)}</div>` : "")
       + (teile[TEIL] ? teile[TEIL].inhalt : `<div class="leer">${TEIL === "mikros" ? "Kein Mischpult eingerichtet." : "Hier nicht verfügbar."}</div>`)
       // Programmfenster „Vorbereiten“ (Nutzer, 25.12.2026): unter dem Laden die Kategorien ohne Stichworte (Szene, Mikros)
-      + (TEIL === "laden" && MIT_KATEGORIEN ? `<h3 style="margin:18px 0 4px">Kategorien</h3>${katKurz}` : "");
+      + (TEIL === "laden" && MIT_KATEGORIEN ? `<h3 style="margin:18px 0 4px">Kategorien</h3>${katKurz}${
+        s.mikros && s.mikros.kanaele.length > 1 ? `<h3 style="margin:22px 0 4px">Gruppen</h3>${gruppenBereich(s.mikros, false)}` : ""}` : "");
     popupHtml = "";
   } else if (TEIL) {
     h = h.replace("%%REITER%%", "") + abl.replace("%%LADEN%%", "");
