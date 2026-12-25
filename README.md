@@ -1,36 +1,65 @@
 # Regie-Plugin
 
-Die Gottesdienst-Regie für OBS: der **Liedfilter** (Liedtexte im Stream nur für erlaubte
-Lieder), das **Ablauf-Dock** (Kameras, SongBeamer, Mikros, Stream) und Tasten fürs Stream Deck.
-Ordner, Dateien und Kennungen heißen aus Kompatibilitätsgründen weiter `liedfilter`.
+Gottesdienste streamen mit wenigen Ehrenamtlichen: Das Regie-Plugin verbindet **OBS**,
+**SongBeamer** und ein **digitales Mischpult** mit dem **Ablaufplan** des Gottesdienstes. Ein
+Weiter-Knopf schaltet Folien, Kameras und Mikros. Bedient wird es in OBS, am Handy oder Tablet
+oder mit einem Stream Deck. Dazu kommt ein **Liedfilter**, der Liedtexte im Stream nur für Lieder
+einblendet, deren Rechte das erlauben.
 
-Die Bedienung im Gottesdienst steht in [ANLEITUNG.md](ANLEITUNG.md).
+![Die App auf dem Tablet: Ablauf, Ton und SongBeamer nebeneinander](docs/bilder/app-tablet.jpg)
 
-## Was es ist
+*Alle Bilder zeigen erfundene Beispieldaten.*
 
-- SongBeamer zeigt die Liedtexte. OBS streamt sie auf YouTube.
-- Die Lizenz deckt nicht jedes Lied im Stream ab.
-- Der Liedfilter liest per Texterkennung mit, was SongBeamer zeigt.
-- Er blendet die Liedtexte in OBS nur ein, wenn das Lied in `whitelist.csv` erlaubt ist.
-- Alles läuft lokal auf dem Rechner.
+## Was es kann
+
+- **Ablauf aus Word:** liest den Ablauf als `.docx`, ordnet jedem Punkt eine Kategorie, ein Lied,
+  eine Kamera und Mikros zu und fragt nur, wo etwas unklar ist.
+- **Ein Knopf für alles:** Weiter blättert Folien (in der Strophenfolge des Ablaufs), blendet am
+  Liedende ab, zeigt Medien und startet den nächsten Punkt.
+- **Kameras:** Szene des Punkts live, die nächste schon in der OBS-Vorschau, Nahaufnahmen je
+  Kategorie, Anfangs- und Schluss-Szene, Stream-Start und -Ende nach Zeitplan.
+- **Mikros und Ton:** schaltet am Pult (Yamaha 01V96 über MIDI) die Mikros je Punkt. Die App hat
+  dazu Fader, Pegel, EQ und Gruppen.
+- **SongBeamer fernsteuern:** Lieder, Folien, Bilder, PowerPoint, Videos und Ton, auch vom Handy.
+- **Liedfilter:** erkennt per Windows-Texterkennung, welches Lied SongBeamer zeigt, und blendet
+  den Text in OBS nur ein, wenn das Lied in `whitelist.csv` freigegeben ist.
+- **Alles lokal:** keine Cloud, keine Konten. Handys verbinden sich im eigenen WLAN mit PIN.
+
+## Dokumentation
+
+- [Funktionen mit Bildern](docs/funktionen.md)
+- [Aufbau und Abläufe mit Schaubildern](docs/architektur.md)
+- [Bedienung im Gottesdienst](ANLEITUNG.md)
+
+## Voraussetzungen
+
+- Windows 10 oder 11 mit deutscher Texterkennung (Windows-Sprachpaket „Deutsch“, OCR)
+- Python 3.11 oder neuer (`einrichten.cmd` richtet alles ein)
+- OBS Studio 30 oder neuer mit eingeschaltetem WebSocket-Server
+- SongBeamer, für Rückmeldungen mit eingeschaltetem Knopf „Netzwerk“
+- Freiwillig: Yamaha 01V96 (oder ein Pult mit gleicher MIDI-Tabelle) über USB, Stream Deck,
+  Ollama für die KI-Einordnung von Abläufen
 
 ## Teile
 
 - **Liedfilter mit Bedienfeld** (`liedfilter.py`, `panel.html`)
-  - Startet mit OBS über das OBS-Skript `liedfilter_obs.lua`.
+  - Startet mit OBS über das OBS-Skript `liedfilter_obs.lua` oder eigenständig über den Autostart.
   - Das Bedienfeld ist das OBS-Dock „Liedfilter“: Zeigen, Ausblenden, Freigeben.
 - **Ablauf-Dock** (`ablauf.py`, `ablauf.html`)
   - Zeigt den Ablaufplan des Gottesdienstes.
-  - Ein Weiter-Knopf für alles: Folien, Liedende, nächster Punkt, Kamera.
+  - Ein Weiter-Knopf für alles: Folien, Liedende, nächster Punkt, Kamera, Mikros.
+- **App** (`app.html`, `android/`): Ablauf, Ton und SongBeamer für Handy und Tablet.
+- **Programmfenster „Regie“** (`programm.py`): eigenes Fenster statt Browser.
 - **Stream-Deck-Plugin** (`streamdeck\`)
-  - Tasten „Weiter“, „Zurück“ und „Punkt überspringen“, wie im Ablauf-Dock.
+  - Tasten für Weiter, Zurück, Punkt überspringen, Automatik-Schalter und SongBeamer.
 - **SongBeamer-Starter** (`songbeamer_starten.py`)
-  - Startet SongBeamer erst, wenn der Liedfilter mithört.
-  - Wird über den Autostart gestartet (`autostart_umstellen.ps1`).
+  - Startet SongBeamer erst, wenn das Plugin mithört.
 - **Whitelist-Werkzeug** (`bibliothek.py`)
   - Baut `whitelist.csv` aus der SongBeamer-Bibliothek.
   - Fragt Wikidata und hymnary.org nach Lebensdaten der Textdichter.
   - Trägt nie selbst `ja` in die Spalte `erlaubt` ein. Das tun nur Menschen.
+
+Ordner, Dateien und Kennungen heißen aus Kompatibilitätsgründen weiter `liedfilter`.
 
 ## Einstellungen: zwei Dateien
 
