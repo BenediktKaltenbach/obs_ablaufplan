@@ -144,6 +144,7 @@ def _lauf(e, mit_obs: bool) -> None:
             from obs_anbindung import neuer_pegel_client
             panel.obston = ObsTon(lambda: neuer_client(e), lambda melden: neuer_pegel_client(e, melden))  # OBS-Audioquellen als Kanaele
             panel.mischer = Mischer(mikros, obs=panel.obston)
+            ablauf.pult_abfragen, ablauf.pult_an = panel.mischer.stand_holen, panel.mischer.kanaele_an
             panel.mischer.gemeinsam = ablauf.gemeinsam  # EQ-Vorlagen fuer alle Rechner (OneDrive)
             from abhoeren import Abhoeren
             panel.abhoeren = Abhoeren(str(e.ton.get("abhoeren_geraet", "")), obs=panel.obston)

@@ -760,6 +760,19 @@ class Mischer:
                 self._fang = None
                 self.version += 1
 
+    def kanaele_an(self) -> set[str]:
+        """Namen der Kanaele, die laut Pult gerade an sind; getrennt = keine (der Stand waere alt)."""
+        if not getattr(self.mikros, "verbunden", False):
+            return set()
+        kanaele = [(k["name"], self._nr(k)) for k in self._kanal_liste()]
+        with self.lock:
+            return {name for name, nr in kanaele if nr and self.werte.get(nr, {}).get("on") == 1}
+
+    def stand_holen(self) -> None:
+        """Einmal alle Kanaele beim Pult erfragen (nur bekannte Adressen, stellt nie etwas um)."""
+        if self.vorlagen or self.raum:
+            self.abgleich(self._alle_kanaele())
+
     def bei_bedarf_abfragen(self) -> None:
         """Ton-Teil wird angesehen: hoechstens alle ABFRAGE_ALLE_S alles abfragen (im Hintergrund).
         Fehlen noch Adressen, einmal je Start vorher selbst suchen."""

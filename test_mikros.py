@@ -369,6 +369,42 @@ def main() -> None:
             ag.version += 1
         pruefe(ag.relevante_mikros() == ["Beamer", "Kanzel", "Orgel"], f"Video am Punkt: Mikros von Film dazu ({ag.relevante_mikros()})")
 
+        print("13c) Nur Godi: auch, was ab 10 min vor Beginn an war, ohne im Plan zu stehen")
+        an: set[str] = set()
+        mg.ist = lambda n: n in an
+        jetzt = ab.datetime.datetime.now()
+        def beginn_in(minuten):
+            t = jetzt + ab.datetime.timedelta(minutes=minuten)
+            ag.datum, ag.startzeit, ag._waren_an_um = t.date().isoformat(), t.strftime("%H:%M"), 0.0
+        an.add("Chor")
+        beginn_in(20)
+        pruefe("Chor" not in ag.relevante_mikros(), "20 min vor Beginn an: zählt noch nicht")
+        beginn_in(5)
+        gefragt = []
+        ag.pult_abfragen, mg.verbunden = lambda: gefragt.append(1), True
+        pruefe("Chor" in ag.relevante_mikros(), "5 min vor Beginn an: wird gezeigt")
+        an.clear()
+        ag._waren_an_um = 0.0
+        pruefe("Chor" in ag.relevante_mikros() and gefragt == [1], "wieder aus: bleibt; Pult einmal gefragt")
+        for name, kanal in (("Altar", "7"), ("Altar 2", "7")):
+            mg.befehl({"aktion": "mikro_kanal_neu", "name": name})
+            next(k for k in mg.kanaele if k["name"] == name)["kanal"] = kanal
+        an.update(("Altar", "Altar 2"))
+        ag._waren_an_um = 0.0
+        pruefe({"Altar", "Altar 2"} & set(ag.relevante_mikros()) == {"Altar"}, "zwei Namen für einen Pult-Kanal: nur einmal")
+        mg.befehl({"aktion": "mikro_kanal_neu", "name": "Kanzel 2"})
+        ag.pult_an, ag._waren_an_um = lambda: {"Kanzel 2"}, 0.0
+        pruefe("Kanzel 2" in ag.relevante_mikros(), "ohne gelernte ON-Taste: Stand des Pults zählt")
+        ag.datei = "godi.docx"
+        ag._geaendert()
+        neu = ab.Ablauf(Path(tmp), Path(tmp) / "stand_godi.json", {})
+        pruefe("Chor" in neu.waren_an, "nach Neustart noch gemerkt")
+        for p in ag.punkte:
+            p["erledigt"] = True
+        ag.waren_an, ag._waren_an_um = [], 0.0
+        ag.relevante_mikros()
+        pruefe(ag.waren_an == [], "nach dem letzten Punkt wird nichts mehr dazugenommen")
+
         # --- Stand 21.12.2026 abends: An-/Aus-Mikros, zurueckstellen, eigene Listen je Punkt ----------
         print("14) An-Mikros und Aus-Mikros, danach zurueck wie vorher")
         pult = FalschesPult()

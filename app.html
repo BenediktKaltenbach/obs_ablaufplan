@@ -69,7 +69,7 @@ body.breit #kopf .teilen { display: block; }
 .streifen.naechste:not(.gewaehlt) { border-color: rgba(240,160,60,.5); border-style: dashed; }
 .streifen.jetzt, .streifen.gruppen-streifen.jetzt { background: linear-gradient(180deg, rgba(240,160,60,.30), rgba(240,160,60,.08) 45%, var(--flaeche)); }
 #ton-seiten.zurueck { color: var(--text, #fff); cursor: pointer; text-decoration: underline dotted; }
-#jog #ton-godi { font-size: 12px; padding: 8px 0; line-height: 1.1; }
+#ton-godi { width: 100%; padding: 13px 12px; font-weight: 700; }
 #ton-godi.an { background: rgba(240,160,60,.25); border-color: rgba(240,160,60,.7); }
 .streifen .name { font-weight: 700; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .streifen .unter { display: flex; justify-content: center; gap: 4px; font-size: 11px; color: var(--leise); flex-wrap: wrap; min-height: 18px; }
@@ -312,7 +312,6 @@ input[type=text], input[type=number] { font: inherit; background: #151a22; color
         <div id="jog-feld"><div class="griff"></div></div>
         <button id="jog-runter" aria-label="ein Schritt runter">▼</button>
         <button id="jog-tempo">fein</button>
-        <button id="ton-godi" title="Nur die Kanäle zeigen, die im geladenen Ablauf vorkommen: OBS, Gruppen, dann die Mikros nach Kanal">Nur Godi</button>
       </div>
     </div>
     <div class="leiste" id="ton-leiste">
@@ -359,6 +358,8 @@ input[type=text], input[type=number] { font: inherit; background: #151a22; color
     <div class="ueber" id="ton-menue">
       <div class="titel"><b>Ton einrichten</b><button id="menue-zu">Fertig</button></div>
       <div class="inhalt">
+        <button id="ton-godi" role="switch">Nur Godi</button>
+        <div class="klein" id="ton-godi-info" style="margin:6px 2px 12px"></div>
         <details class="abschnitt" data-a="kanaele" open>
           <summary>Kanäle und Reihenfolge<span class="sum-info" id="sum-kanaele"></span></summary>
           <div class="rumpf">
@@ -833,9 +834,12 @@ const einst = () => {
 };
 const einstSpeichern = (e) => localStorage.setItem("tonKanaele", JSON.stringify({ ...e, vorne: 1 }));
 
-const rang = (e, k) => { const i = e.reihe.indexOf(k.name), v = VORNE.indexOf(k.name); return i >= 0 ? i : v >= 0 ? v - VORNE.length : 1000 + ton.kanaele.indexOf(k); };
+// OBS steht vor dem Speaker-Regler (Nutzer, 25.12.2026), solange niemand den Speaker selbst einsortiert hat
+const rang = (e, k) => { if (istObs(k) && !e.reihe.includes(RAUM_SUMME)) return -1000 + ton.kanaele.indexOf(k);
+  const i = e.reihe.indexOf(k.name), v = VORNE.indexOf(k.name); return i >= 0 ? i : v >= 0 ? v - VORNE.length : 1000 + ton.kanaele.indexOf(k); };
 
-// „Nur Godi“ (Nutzer, 24.12.2026): nur, was im geladenen Ablauf vorkommt - zuerst OBS und Gruppen, dann die Mikros
+// „Nur Godi“ (Nutzer, 24.12.2026): nur, was im geladenen Ablauf vorkommt oder ab
+// 10 min vor Beginn an war (25.12.2026), Schalter im Menü ☰ - zuerst OBS und Gruppen, dann die Mikros
 // nach Kanalnummer. Gilt für dieses Gerät; ohne geladenen Ablauf (relevant = null) bleibt alles wie eingestellt.
 let nurGodi = localStorage.getItem("tonNurGodi") === "1";
 const imGodi = (k, namen) => istGruppe(k) ? k.namen.some((n) => namen.has(n)) : namen.has(k.name);
@@ -851,9 +855,9 @@ function sichtbare() {
   gruppeOffen = null;
   if (nurGodi && Array.isArray(ton.relevant)) {
     const rel = new Set(ton.relevant);
-    const stufe = (k) => istObs(k) || istSumme(k) ? 0 : istGruppe(k) ? 1 : 2;  // Raum-Summe gehört immer dazu
+    const stufe = (k) => istObs(k) ? 0 : istSumme(k) ? 1 : istGruppe(k) ? 2 : 3;  // OBS, Speaker (immer dabei), Gruppen, Mikros
     return alle.filter((k) => istObs(k) || istSumme(k) || imGodi(k, rel))
-      .sort((a, b) => stufe(a) - stufe(b) || (stufe(a) < 2 ? rang(e, a) - rang(e, b) : (a.nr || 99) - (b.nr || 99) || (+a.kanal || 99) - (+b.kanal || 99)));
+      .sort((a, b) => stufe(a) - stufe(b) || (stufe(a) < 3 ? rang(e, a) - rang(e, b) : (a.nr || 99) - (b.nr || 99) || (+a.kanal || 99) - (+b.kanal || 99)));
   }
   return alle.filter((k) => !e.aus.includes(k.name)).sort((a, b) => rang(e, a) - rang(e, b));
 }
@@ -861,7 +865,10 @@ function godiKnopf() {
   const b = $("ton-godi");
   b.classList.toggle("an", nurGodi);
   b.disabled = !Array.isArray(ton?.relevant);
-  b.title = b.disabled ? "Kein Ablauf geladen" : nurGodi ? "Zeigt nur, was im Gottesdienst vorkommt – antippen: alle Kanäle" : "Nur die Kanäle zeigen, die im geladenen Ablauf vorkommen";
+  b.setAttribute("aria-checked", nurGodi);
+  b.textContent = `Nur Godi: ${nurGodi ? "an" : "aus"}`;
+  $("ton-godi-info").textContent = b.disabled ? "Geht erst, wenn ein Ablauf geladen ist."
+    : "Zeigt nur OBS, Speaker und die Kanäle, die im Ablauf vorkommen oder ab 10 Minuten vor Beginn an waren.";
 }
 $("ton-godi").onclick = () => { nurGodi = !nurGodi; localStorage.setItem("tonNurGodi", nurGodi ? "1" : "0"); ab = 0; tonZeichnen(); };
 function wert(k, p) {
@@ -941,6 +948,7 @@ function tonZeichnen() {
   $("ton-seiten").textContent = summenOffen ? "‹ Speaker · Bus und Aux" + (liste.length > n ? ` (${ab / n + 1}/${Math.ceil(liste.length / n)})` : "")
     : gruppeOffen ? `‹ ${gruppeOffen} · alle Kanäle` + (liste.length > n ? ` (${ab / n + 1}/${Math.ceil(liste.length / n)})` : "")
     : liste.length ? `Seite ${ab / n + 1} von ${Math.ceil(liste.length / n)}` : "–";
+  if (nurGodi && Array.isArray(ton.relevant) && !gruppeOffen && !summenOffen) $("ton-seiten").textContent += " · Nur Godi";
   $("ton-seiten").classList.toggle("zurueck", !!gruppeOffen || summenOffen);
   godiKnopf();
   $("ton-zurueck").disabled = ab <= 0;

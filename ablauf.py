@@ -124,6 +124,7 @@ def _anzeige(name: str) -> str:
 PRUEF_ABSTAND_S = 20  # so oft wird der SongBeamer-Ablaufplan neu geprueft
 KAMERA_FRIST_S = 5     # aeltere Umschaltwuensche (OBS war weg) verfallen
 VORSCHAU_NACH_S = 2.0  # Vorschau erst nach der Ueberblendung setzen (OBS tauscht sonst evtl. zurueck)
+GODI_VORLAUF_MIN = 10  # „Nur Godi“: Kanaele, die ab so vielen Minuten vor Beginn an waren, gehoeren dazu
 GOTTESDIENST_DAUER_H = 6  # so lange nach der Startzeit gilt der Tag des Ablaufs noch als "heute" (ueber Mitternacht)
 HOTKEY_FRIST_S = 5     # aeltere Tastendruecke (Liedfilter war nicht verbunden) verfallen
 
@@ -304,6 +305,12 @@ class Ablauf:
         # Namen fuer diesen Gottesdienst (Nutzer, 25.12.2026): Mikro/Kanal -> Name, z. B. {"Kanal1": "Carla Gesang"}.
         # Nur Anzeige (Ton-Teil, Mikro-Chips); geschaltet wird weiter ueber den festen Namen.
         self.kanal_namen: dict[str, str] = {}
+        # Kanaele, die im Gottesdienst (ab 10 min davor) an waren, auch ohne Plan (fuer „Nur Godi“)
+        self.waren_an: list[str] = []
+        self.pult_abfragen = None  # vom Mischer: Stand aller Kanaele beim Pult erfragen
+        self.pult_an = None        # vom Mischer: Namen der Kanaele, die laut Pult an sind (auch ohne gelernte ON-Taste)
+        self._pult_gefragt_fuer = ""
+        self._waren_an_um = 0.0
         self._optionen_weg: set[str] = set()  # weggeklickte allgemeine Fragen
         self.fragen_offen = True            # Fragen-Kasten im Dock (nach dem Laden offen)
         # SongBeamer-Ablaufplan (.col) aus dem Plan: je Punkt eine Ueberschrift-Zeile (ohne Datei)?
@@ -1330,7 +1337,7 @@ class Ablauf:
             self.datei = name
             self.ueberschrift = zeilen[0]
             self.optionen, self._optionen_weg, self.fragen_offen = {}, set(), True
-            self.kanal_namen = {}
+            self.kanal_namen, self.waren_an = {}, []
             # neuer Ablauf: SongBeamer und Mikros automatisch (Nutzerwunsch 22.12.2026)
             self.automatik = True
             if self.mikros is not None and not self.mikros.automatisch:
@@ -3334,6 +3341,7 @@ class Ablauf:
                 self._szenen_geholt = 0.0
                 self.vorschau = ""
             self._anfang_pruefen()
+            self._waren_an_merken()
             self._stream_start_pruefen()
             stream_start, self._stream_start_offen = self._stream_start_offen, False
             self._mikros_melden()
@@ -3483,12 +3491,42 @@ class Ablauf:
             self.meldung = {"text": text, "fehler": fehler, "zeit": time.time(), "nur_pc": nur_pc}
             self.version += 1
 
+    def im_gottesdienst(self) -> bool:
+        """Von GODI_VORLAUF_MIN vor der Startzeit bis alle Punkte erledigt sind, am Tag des Ablaufs."""
+        if not self.punkte or not self.startzeit or all(p["erledigt"] for p in self.punkte):
+            return False
+        heute = self._heute()
+        if self.datum and self.datum != heute:
+            return False
+        h, m = map(int, self.startzeit.split(":"))
+        beginn = datetime.datetime.combine(datetime.date.fromisoformat(heute), datetime.time(h, m))
+        return (beginn - datetime.timedelta(minutes=GODI_VORLAUF_MIN) <= datetime.datetime.now()
+                < beginn + datetime.timedelta(hours=GOTTESDIENST_DAUER_H))
+
+    def _waren_an_merken(self) -> None:
+        """Hoechstens jede Sekunde: Kanaele festhalten, die im Gottesdienst an sind (Nutzer, 25.12.2026). Unter Sperre."""
+        jetzt = time.monotonic()
+        if self.mikros is None or jetzt - self._waren_an_um < 1 or not self.im_gottesdienst():
+            return
+        self._waren_an_um = jetzt
+        schl = self._anfang_schluessel()
+        if self._pult_gefragt_fuer != schl and self.pult_abfragen is not None and self.mikros.verbunden:
+            self._pult_gefragt_fuer = schl  # einmal: was schon vorher an war, meldet das Pult nicht von selbst
+            threading.Thread(target=self.pult_abfragen, daemon=True).start()
+        laut_pult = self.pult_an() if self.pult_an is not None else set()
+        neu = [n for n in (k["name"] for k in self.mikros.kanaele)
+               if n not in self.waren_an and (self.mikros.ist(n) or n in laut_pult)]
+        if neu:
+            self.waren_an += neu
+            self._geaendert()
+
     def relevante_mikros(self) -> list[str]:
         """Mikros, die in diesem Gottesdienst irgendwo angehen (An-Listen aller Punkte, mit „ohne Headset“;
-        Video/Ton am Punkt: die von „Film“) - fuer „Nur Godi“ im Ton-Teil der App (Nutzer, 24.12.2026)."""
+        Video/Ton am Punkt: die von „Film“), und alle, die ab 10 min vor Beginn an waren - fuer „Nur Godi“ im Ton-Teil der App (Nutzer, 24.12.2026)."""
         if self.mikros is None:
             return []
         with self.lock:
+            self._waren_an_merken()  # auch ohne OBS, solange die App schaut
             schl = (self.nr, self.version, json.dumps(self.optionen, sort_keys=True))
             if getattr(self, "_relevant_cache", (None,))[0] == schl:
                 return self._relevant_cache[1]
@@ -3501,6 +3539,13 @@ class Ablauf:
                 film = film or any(typ_von(m) in ("video", "audio") for m in self._bestaetigte(p))
             if film:
                 namen.update(self.mikros.zuordnung("film")["an"])
+            # dazu, was an war, obwohl es nicht im Plan steht; zwei Namen fuer denselben Pult-Kanal: der im Plan gilt
+            nummer = {k["name"]: str(k.get("kanal") or k["name"]) for k in self.mikros.kanaele}
+            belegt = {nummer.get(n, n) for n in namen}
+            for n in self.waren_an:
+                if n in nummer and nummer[n] not in belegt:
+                    namen.add(n)
+                    belegt.add(nummer[n])
             aus = sorted(namen)
             self._relevant_cache = (schl, aus)
             return aus
@@ -4064,6 +4109,7 @@ class Ablauf:
                  "anfang_fuer": self._anfang_fuer,
                  "ordner": str(self.ordner) if self.ordner_aus_dock else "",
                  "optionen": self.optionen, "optionen_weg": sorted(self._optionen_weg), "kanal_namen": self.kanal_namen,
+                 "waren_an": self.waren_an,
                  "punkte": [{k: v for k, v in p.items() if k not in ("titel", "sb", "warnungen", "vorschlag")}
                             for p in self.punkte]}
         try:
@@ -4076,6 +4122,10 @@ class Ablauf:
     # --- Bearbeitete Liste je Ablauf-Datei ------------------------------------------
     def _listen_datei(self) -> Path:
         return self.listen_ordner / (Path(self.datei).name + ".json")
+
+    def _waren_an_lesen(self, d: dict) -> None:
+        roh = d.get("waren_an")
+        self.waren_an = [str(n)[:60] for n in roh[:64]] if isinstance(roh, list) else []
 
     @staticmethod
     def _namen_pruefen(roh) -> dict[str, str]:
@@ -4092,6 +4142,7 @@ class Ablauf:
                  "startzeit_von_hand": self._startzeit_von_hand,
                  "geloescht": sorted(self._geloescht), "hinweise_quittiert": sorted(self._quittiert_global),
                  "optionen": self.optionen, "optionen_weg": sorted(self._optionen_weg), "kanal_namen": self.kanal_namen,
+                 "waren_an": self.waren_an,
                  "punkte": [{"text": p["text"], "kategorie": p["kategorie"], "kamera": p["kamera"],
                              "mikros": p.get("mikros"), "folge": p.get("folge"),
                              "kategorie_hand": bool(p.get("kategorie_hand")),
@@ -4141,6 +4192,7 @@ class Ablauf:
             self.optionen = {k: v for k, v in d["optionen"].items() if k == "headset" and isinstance(v, bool)}
         self._optionen_weg = {str(x) for x in d.get("optionen_weg", [])}
         self.kanal_namen = self._namen_pruefen(d.get("kanal_namen"))
+        self._waren_an_lesen(d)
         if d.get("startzeit_von_hand") and re.fullmatch(r"\d{2}:\d{2}", str(d.get("startzeit", ""))):
             self.startzeit, self._startzeit_von_hand = d["startzeit"], True  # im Dock korrigiert
             self._startzeit_offen = True  # auch in die Anfangsszene eintragen
@@ -4252,6 +4304,7 @@ class Ablauf:
             self.optionen = {k: v for k, v in d["optionen"].items() if k == "headset" and isinstance(v, bool)}
         self._optionen_weg = {str(x) for x in d.get("optionen_weg", [])}
         self.kanal_namen = self._namen_pruefen(d.get("kanal_namen"))
+        self._waren_an_lesen(d)
         a = d.get("aktuell")
         self.aktuell = a if isinstance(a, int) and 0 <= a < len(self.punkte) else None
         liste = self._liste_lesen() or {}
