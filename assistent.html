@@ -127,7 +127,7 @@ function zeichnen() {
     if (f.art === "lied")
       h += `<div class="wahl nebeneinander">${f.optionen.map((o, j) => `<button class="karte${wahl === j ? " an" : ""}" data-j="${j}">
           <div class="name">${esc(o.text)}</div>
-          <div class="info">${esc(o.ordner)}${o.anzahl ? " · " + o.anzahl + "× benutzt" : " · noch nie benutzt"}${o.wechsel ? " · Pfarrer/Gemeinde im Wechsel" : ""}</div>
+          <div class="info">${esc(o.ordner)}${o.anzahl ? " · " + o.anzahl + "× benutzt" : o.anzahl === 0 ? " · noch nie benutzt" : ""}${o.wechsel ? " · Pfarrer/Gemeinde im Wechsel" : ""}</div>
           ${(o.vorschau || []).map(v => `<div class="vs">${esc(v)}</div>`).join("")}</button>`).join("")}</div>
         ${f.mehr ? `<div class="leise" style="margin-top:8px">… und ${f.mehr} weitere Fassungen</div>` : ""}`;
     else if (f.art === "strophen") {

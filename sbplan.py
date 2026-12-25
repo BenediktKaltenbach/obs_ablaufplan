@@ -1192,6 +1192,60 @@ def _titel_aus_zeile(text: str) -> str:
     return " ".join(t.split())
 
 
+def _anfang_punkte(gesucht: str, anfang: str) -> float:
+    """Wie gut beginnt ``anfang`` (Strophentext) mit ``gesucht`` (Text aus dem Ablauf)? 0-100, beide normalisiert."""
+    n, worte = len(gesucht.split()), anfang.split()
+    beste = 0.0
+    for k in (n - 1, n, n + 1):  # ein Wort mehr oder weniger ("Gläub'gen" / "Gläubigen")
+        if 0 < k <= len(worte):
+            stueck = " ".join(worte[:k])
+            beste = max(beste, float(_fuzz.ratio(gesucht, stueck)) if _fuzz is not None
+                        else 100 * difflib.SequenceMatcher(None, gesucht, stueck).ratio())
+    return beste
+
+
+_LIED_LISTE_RE = re.compile(rf"\b\d{{1,4}}\s*,\s*(?P<l>{_LISTE})", re.IGNORECASE)
+
+
+def suche_strophenanfang(col_items: list[dict], text: str, schwelle: float = 92.0) -> dict | None:
+    """Lied im Ablaufplan ueber den Anfang einer Strophe finden (Nutzer, 25.12.2026): ``"Lobvers: 37,4 Ich sehe
+    dich mit Freuden"`` ist Strophe 4 von "Ich steh an deiner Krippen hier".
+
+    Rueckgabe ``{"eintrag", "teil", "strophe", "strophen", "punkte"}`` (``strophen``: was gesungen werden soll,
+    ``None`` = nicht zu erkennen) oder ``None``: zu kurz, kein Treffer oder zwei Lieder aehnlich gut.
+    Nur ein Vorschlag - entscheiden soll ein Mensch."""
+    gesucht = _titel_norm(_titel_aus_zeile(text))
+    if len(gesucht) < 10 or len(gesucht.split()) < 3:
+        return None
+    treffer: dict[str, tuple[float, dict, str]] = {}  # je Datei der beste Teil
+    for e in col_items:
+        datei = e.get("datei") or ""
+        if Path(datei).suffix.casefold() != ".sng":
+            continue
+        try:
+            info = sng_info(datei)
+        except OSError:
+            continue
+        for (name, _), folien in zip(info["teile"], info["texte"]):
+            if not folien:
+                continue
+            punkte = _anfang_punkte(gesucht, _titel_norm(re.sub(r"^\s*\d{1,2}\.\s+", "", " ".join(folien[0][:3]))))
+            if punkte >= schwelle and punkte > treffer.get(datei, (0.0,))[0]:
+                treffer[datei] = (punkte, e, name)
+    if not treffer:
+        return None
+    folge = sorted(treffer.values(), key=lambda t: -t[0])
+    if len(folge) > 1 and folge[1][0] > folge[0][0] - 4 and _titel_norm(Path(folge[0][1]["datei"]).stem) \
+            != _titel_norm(Path(folge[1][1]["datei"]).stem):
+        return None  # zwei verschiedene Lieder fangen so an
+    punkte, eintrag, teil = folge[0]
+    nr = _vers_nr(teil)
+    m = _LIED_LISTE_RE.search(text)
+    genannt = (_liste_zahlen(m.group("l")) if m else None) or strophen_aus_text(text) or []
+    strophen = genannt if nr in genannt else [nr] if nr is not None and nr > 1 else None
+    return {"eintrag": eintrag, "teil": teil, "strophe": nr, "strophen": strophen, "punkte": punkte}
+
+
 def suche_im_plan(col_items: list[dict], titel_norm_fn=None, text: str = "",
                   schwelle: float = 82.0) -> dict | None:
     """Den Ablaufplan-Eintrag zu einer Zeile des Gottesdienstablaufs finden.

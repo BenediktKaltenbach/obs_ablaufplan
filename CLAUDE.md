@@ -165,6 +165,9 @@ Der Nutzer startet `einrichten.cmd`, oder du führst die Schritte selbst aus. De
     - Strophen (`strophen.py`, `test_strophen.py`): Soll-Folge = eigene (✎/⏺ aufgenommen) > Ablauftext
       („1-3“, Refrain des Lieds dazwischen) > SongBeamer. Weiter springt per `Presenter_SetPage`
       (ungetestet). Teilnamen in Dock/Stream Deck. Gespeichert als `folge` am Punkt.
+    - Strophenanfänge (Nutzer, 25.12.2026): `sbplan.suche_strophenanfang` („Lobvers: 37,4 Ich sehe dich …“ = Strophe 4 von
+      „Ich steh an deiner Krippen hier“) → `vorschlag` am Punkt → Frage „Ist dieses Lied gemeint?“; setzt nie etwas von selbst.
+      `lieder_pruefen.py` prüft täglich mit der Lied-Statistik alle alten Abläufe → `lieder_pruefung.txt`.
     - Lernmodus (`lernen.py`, `test_lernen.py`): Regeln aus `ablauf_listen\` (≥ 2 Abläufe von Hand,
       Mehrheit), abgeschaltete in `gelernt.json`. Nur im Reiter Kategorien sichtbar, nicht im Ablauf
       (Nutzerwunsch).

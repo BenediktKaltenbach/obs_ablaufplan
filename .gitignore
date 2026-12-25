@@ -19,6 +19,7 @@ whitelist.vor-*.csv
 liedfilter.log*
 songbeamer_starten.log
 einrichtung_bericht.txt
+lieder_pruefung.txt
 einrichtung_testbild.jpg
 
 # Laufzeitstand von Liedfilter und Ablauf-Dock

@@ -628,6 +628,7 @@ class Ablauf:
             def ist_lied(z: str) -> bool:
                 return kategorie_erkennen(z, stichworte) in ("lied", "") or bool(PSALM_ODER_NUMMER_RE.search(z))
 
+            self._lieder_pruefen(ablaeufe, plaene, stichworte)
             index = liederindex.bauen(ablaeufe, plaene, self._songs(), lese_zeilen, ist_lied, datum_finden,
                                       liederindex.umzug_lesen(self._index_pfad().with_name(liederindex.UMZUG_NAME)))
             # Der Starter des Pfarrers sieht meist weniger alte SongBeamer-Plaene als der Kirchenrechner:
@@ -656,6 +657,22 @@ class Ablauf:
         finally:
             with self.lock:
                 self._index_laeuft = False
+
+    def _lieder_pruefen(self, ordner: list[Path], plaene: list[Path], stichworte: dict) -> None:
+        """Mit der Lied-Statistik (hoechstens taeglich): Findet der Vergleich die Lieder und Strophen der alten
+        Ablaeufe? Bericht in lieder_pruefung.txt neben dem Stand, eine Zeile im Protokoll (lieder_pruefen.py)."""
+        try:
+            import liederindex
+            import lieder_pruefen as lp
+            import sbplan
+            with self.lock:
+                dateien = [q for q in self._ablauf_pfade() if q.suffix.lower() == ".docx"]
+            erg = lp.pruefen(dateien, liederindex.plan_dateien(plaene, self._songs()),
+                             lambda z: kategorie_erkennen(z, stichworte), sbplan.sb_ordner()["recent_dir"])
+            self.stand_datei.with_name(lp.BERICHT).write_text(lp.bericht(erg), encoding="utf-8")
+            log.info("ABLAUF: Lieder geprueft: %s (%s)", lp.zusammenfassung(erg), lp.BERICHT)
+        except Exception as fehler:  # nur eine Kontrolle: nie die Statistik oder den Ablauf stoeren
+            log.warning("ABLAUF: Lieder-Pruefung nicht moeglich: %s", fehler)
 
     def _ohne_lied(self, p: dict) -> bool:
         """Instrumentalstueck („Oh, du fröhliche (Instrumental)“ oder Kategorie Instrumental): kein Liedtext, also nie
@@ -705,7 +722,7 @@ class Ablauf:
                 json.dumps(self.standard_kameras, sort_keys=True),
                 json.dumps(self.pruefung.get("plan")),
                 tuple((p["text"], p["kategorie"], p.get("lied"), tuple(p["titel"]), bool(p["erledigt"]),
-                       (p.get("sb") or {}).get("datei"), bool((p.get("sb") or {}).get("vers_order")),
+                       (p.get("sb") or {}).get("datei"), json.dumps(p.get("vorschlag")), bool((p.get("sb") or {}).get("vers_order")),
                        tuple(p.get("folge") or ()), tuple(p.get("fragen_weg") or ())) for p in self.punkte))
         if self._fragen_cache and self._fragen_cache[0] == schl:
             return self._fragen_cache[1]
@@ -724,6 +741,14 @@ class Ablauf:
             if not p["kategorie"] and "kategorie" not in weg:
                 fr.append({**basis, "id": f"kategorie:{i}", "art": "kategorie", "frage": "Was ist das für ein Punkt?",
                            "optionen": [{"wert": k["key"], "text": k["label"]} for k in self.kategorien]})
+            v = p.get("vorschlag")
+            if v and "lied" not in weg and not p.get("sb") and not self._gewaehlt(p) and not self._ohne_lied(p):
+                name = _anzeige(Path(v["datei"]).stem) + (f" – Strophe {v['strophe']}" if v["strophe"] else "")
+                fr.append({**basis, "id": f"lied:{i}", "art": "lied", "frage": "Ist dieses Lied gemeint?",
+                           "optionen": [{"wert": self._portabel(v["datei"]), "text": name,
+                                         "ordner": "beginnt so wie im Ablauf", "anzahl": None, "passend": False,
+                                         "wechsel": False, "vorschau": liederindex.vorschau(v["datei"])}], "mehr": 0})
+                continue
             if self._abgleich is None or not self._ist_liedpunkt(p):
                 continue
             if not p.get("sb") and not self._gewaehlt(p) and "lied" not in weg:
@@ -866,7 +891,9 @@ class Ablauf:
                 p.pop("kategorie_hand", None)
             elif art == "lied":
                 p.pop("lied", None)
-                p.pop("lied_hand", None)
+                if p.pop("lied_hand", None):  # die Strophen galten diesem Lied (kamen mit dem Vorschlag)
+                    p.pop("folge", None)
+                self._pruefung_um = 0.0
             elif art == "strophen":
                 p.pop("folge", None)
         elif b.get("weg"):
@@ -882,6 +909,12 @@ class Ablauf:
                 return
             p["lied"] = self._portabel(d)
             log.info("ABLAUF: Lied fuer '%s' gewaehlt: %s", p["text"], Path(d).name)
+            v = p.get("vorschlag")
+            if v and Path(v["datei"]).name.lower() == Path(d).name.lower():  # ueber den Strophenanfang gefunden
+                p["lied_hand"] = True  # der Titel im Ablauf passt nicht zum Lied: genau diese Datei im Plan suchen
+                self._pruefung_um = 0.0
+                if v["strophen"]:
+                    p["folge"] = st.aus_strophen(sbplan.sng_info(d), v["strophen"])[0] or None
         elif art == "strophen":
             nummern = [int(x) for x in (b.get("wert") or []) if str(x).isdigit()]
             pfad = self._lied_datei(p)
@@ -1937,6 +1970,7 @@ class Ablauf:
             allgemein.append("Im SongBeamer-Ablaufplan stehen keine Lieder")
         zuordnung: list[dict | None] = []
         warnungen: list[list[str]] = []
+        vorschlaege: list[dict | None] = []  # Lied ueber einen Strophenanfang gefunden: Frage im Dock
         benutzt: set[int] = set()
         for (text, kat, hat_titel, anfang), hat_wahl, von_hand in zip(punkte, gewaehlt, hand):
             zu, w = None, []
@@ -1965,8 +1999,12 @@ class Ablauf:
                     w = ["fehlt im SongBeamer-Ablaufplan – die gewählte Datei wird geöffnet"]
                 elif kat == "lied" and (hat_titel or nummer) or nummer:
                     w = ["fehlt im SongBeamer-Ablaufplan – wird nicht geöffnet"]
+            v = None
+            if zu is None and not anfang and not von_hand and not hat_wahl and lieder:
+                v = sbplan.suche_strophenanfang([e for e in lieder if id(e) not in benutzt] or lieder, text)
             zuordnung.append(zu)
             warnungen.append(w)
+            vorschlaege.append(v and {"datei": v["eintrag"]["datei"], "strophe": v["strophe"], "strophen": v["strophen"]})
         uebrig = [e for e in lieder if id(e) not in benutzt]
         gesucht = sum(1 for w, zu in zip(warnungen, zuordnung) if zu or w)
         if lieder and gesucht >= 2 and not any(zuordnung):
@@ -1989,12 +2027,14 @@ class Ablauf:
             if self.nr != nr or len(self.punkte) != len(punkte):
                 self._pruefung_um = 0.0  # Liste hat sich inzwischen geaendert: bald nochmal
                 return
-            vorher = (self.pruefung.get("global"), [(p.get("sb"), p.get("warnungen")) for p in self.punkte])
-            for p, zu, w in zip(self.punkte, zuordnung, warnungen):
-                p["sb"], p["warnungen"] = zu, w
+            def bild() -> list:
+                return [(p.get("sb"), p.get("warnungen"), p.get("vorschlag")) for p in self.punkte]
+            vorher = (self.pruefung.get("global"), bild())
+            for p, zu, w, v in zip(self.punkte, zuordnung, warnungen, vorschlaege):
+                p["sb"], p["warnungen"], p["vorschlag"] = zu, w, v
             self.pruefung = {"global": allgemein, "zeit": datetime.datetime.now().strftime("%H:%M"),
                              "plan": col.name if col else ""}
-            if vorher != (allgemein, [(p.get("sb"), p.get("warnungen")) for p in self.punkte]):
+            if vorher != (allgemein, bild()):
                 anzahl = sum(1 for w in warnungen if w)
                 log.info("ABLAUF: SongBeamer-Ablaufplan geprueft: %d Zuordnungen, %d Punkte mit Warnung%s",
                          sum(1 for z in zuordnung if z), anzahl, f", {len(allgemein)} allgemein" if allgemein else "")
@@ -3889,7 +3929,7 @@ class Ablauf:
                  "stream_start_fuer": self._stream_start_fuer, "stream_start_aus_fuer": self._stream_start_aus_fuer,
                  "ordner": str(self.ordner) if self.ordner_aus_dock else "",
                  "optionen": self.optionen, "optionen_weg": sorted(self._optionen_weg),
-                 "punkte": [{k: v for k, v in p.items() if k not in ("titel", "sb", "warnungen")}
+                 "punkte": [{k: v for k, v in p.items() if k not in ("titel", "sb", "warnungen", "vorschlag")}
                             for p in self.punkte]}
         try:
             neu = self.stand_datei.with_suffix(".tmp")
