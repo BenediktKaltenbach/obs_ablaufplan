@@ -489,8 +489,19 @@ der lokalen KI.“ Vorschlag:
   Reiter Mikros oder in der Ton-App auf den Kanalnamen tippen. Gilt nur für den geladenen Ablauf.
 - [ ] Bei der Gelegenheit prüfen: Speaker-Regler (Bus 1–4) und Bus/Aux-Ansicht in der Ton-App bewegen die Summen am Pult
       (Adressen aus kryops/01v96-remote, ungeprüft).
+      Stand 25.12.2026: Lesen geht (Regler am Pult bewegt, Werte kamen an). Senden an Bus 1–4 um −20 Schritte: das Pult
+      meldete auf Nachfrage genau die neuen Werte. Offen: in der App ziehen, hören, ob der Raum folgt, und Aux.
 
 ## Aufzeichnung vom 4. Advent analysieren (Nutzer, 25.12.2026)
+**Ergebnis (25.12.2026, Tonspur und Protokoll, neun Einzelbilder):**
+- Gepresst waren „Eingang“ (17:00–17:04, −7,7 LUFS, Spitze/Durchschnitt nur 5 dB, Spitze −0,8 dBFS) und „Toccata“
+  (17:08–17:13, −13,7 LUFS, 6,5 dB), kurz auch 17:15–17:18. Im Mittel hatten alle anderen Punkte 10–19 dB. Am 25.12. nirgends. Ursache aus der Aufnahme allein
+  nicht bestimmbar.
+- Sprache war 15–20 dB leiser als die Musik (Lesungen/Gebete −38 bis −44 LUFS, Bläser/Lieder −20 bis −29).
+- Schwelle für „gepresst“ (Vorschlag): 10 s lang Spitze/Durchschnitt unter 6 dB und lauter als −14 LUFS. Am 25.12.
+  0 Treffer, dieser Gottesdienst war aber insgesamt leiser. „Zu heiß“ und Rauschunterdrückung noch nicht ausgewertet.
+- Liedtexte: „Wie soll ich dich empfangen“, „Maria“ und Psalm 24 wurden von Hand gezeigt (nicht freigegeben);
+  „Es wird nicht immer dunkel sein“ wurde nicht erkannt.
 - [ ] Die MP4-Aufzeichnung vom 4. Advent (20.12.2026) suchen (OBS-Aufnahmeordner, Einstellungen → Ausgabe →
       Aufnahme) und auswerten. Vor allem der Ton: Stellen, an denen es im Stream schlecht klang, ohne dass etwas
       übersteuerte (Gain zu hoch). Je Stelle: Lautheit (LUFS), Abstand Spitze/Durchschnitt (gepresst?), Rauschen,
