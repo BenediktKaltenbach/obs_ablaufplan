@@ -169,6 +169,8 @@ Der Nutzer startet `einrichten.cmd`, oder du führst die Schritte selbst aus. De
       (ungetestet). Teilnamen in Dock/Stream Deck. Gespeichert als `folge` am Punkt.
     - Strophenanfänge (Nutzer, 25.12.2026): `sbplan.suche_strophenanfang` („Lobvers: 37,4 Ich sehe dich …“ = Strophe 4 von
       „Ich steh an deiner Krippen hier“) → `vorschlag` am Punkt → Frage „Ist dieses Lied gemeint?“; setzt nie etwas von selbst.
+      Rest: lokale KI (`ki.lied_finden`, `Ablauf._ki_lieder_suchen`, 25.12.2026) → Frage „Ist vielleicht dieses Lied gemeint?“,
+      nie im Gottesdienst, beim Stream oder bei Aufnahme. Probe mit qwen3:8b: gut bei übersetzten Titeln, rät bei fehlenden Liedern manchmal.
       `lieder_pruefen.py` prüft täglich mit der Lied-Statistik alle alten Abläufe → `lieder_pruefung.txt`.
     - Lernmodus (`lernen.py`, `test_lernen.py`): Regeln aus `ablauf_listen\` (≥ 2 Abläufe von Hand,
       Mehrheit), abgeschaltete in `gelernt.json`. Nur im Reiter Kategorien sichtbar, nicht im Ablauf

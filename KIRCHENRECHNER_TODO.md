@@ -349,7 +349,7 @@ App (Vollbild, iOS) braucht es HTTPS → Tailscale mit `*.ts.net`-Zertifikat ein
       (beim Sprechen kaum Ausschlag). Dann kann die App davor warnen.
 - [ ] Lied hinzufügen (23.12.2026): In der App unter SongBeamer → ☰ Plan → „＋ Lied hinzufügen“ ein Lied wählen.
       Taucht es in SongBeamer hinten im Ablaufplan auf? Und nach ein paar Sekunden auch in der App-Liste?
-- [ ] Android-App (Version 6): beim ersten Start bzw. nach „Adresse ändern“ → „Im WLAN suchen“ findet das Plugin
+- [x] (Nutzer, 25.12.2026: erledigt) Android-App (Version 6): beim ersten Start bzw. nach „Adresse ändern“ → „Im WLAN suchen“ findet das Plugin
       im Kirchen-WLAN von selbst? (Gäste-WLAN mit „Geräte isolieren“ verhindert das – dann Adresse von Hand.)
 
 ## 7. Kategorien verfeinern (Wunsch vom 21.12.2026)
@@ -445,7 +445,7 @@ App (Vollbild, iOS) braucht es HTTPS → Tailscale mit `*.ts.net`-Zertifikat ein
 - [ ] Hat das Team den Plan direkt in SongBeamer vorbereitet, bleibt er (Log: „SongBeamer hat den Plan schon“).
 
 ## Stream-Deck-Plugin 1.3 neu installieren (Nutzer, 24.12.2026)
-- [ ] Nach `git pull` am Kirchenrechner neu bauen und installieren:
+- [x] (25.12.2026 installiert) Nach `git pull` am Kirchenrechner neu bauen und installieren:
       `.venv\Scripts\python.exe streamdeck\paket_bauen.py`, dann `streamdeck\de.liedfilter.streamDeckPlugin`
       doppelklicken (Stream Deck ersetzt die alte Version).
 - [ ] Neue Tasten (Kategorie „Regie-Plugin“) aufs Stream Deck ziehen: SongBeamer Folie zurück / weiter, nächstes Lied,
@@ -464,8 +464,9 @@ der lokalen KI.“ Vorschlag:
       im SongBeamer-Plan vergleichen, nicht nur mit dem Titel. Beispiel 25.12.2026: „Lobvers: 37,4 Ich sehe dich mit
       Freuden“ = Strophe 4 von „Ich steh an deiner Krippen hier“ – wurde nicht gefunden, von Hand gesetzt.
       Passt die Nummer (hier 4) zum Strophenanfang, ist es sicher.
-- [ ] **Lokale KI (`ki.py`, Ollama) nur für den Rest**: Punkte ohne Treffer oder mit mehreren ähnlich guten. Läuft im
-      Hintergrund nach dem Laden, nie im laufenden Gottesdienst.
+- [x] **Lokale KI (`ki.py`, Ollama) nur für den Rest** (25.12.2026): Liedzeilen ohne Treffer, vor allem übersetzte Titel. Läuft
+      im Hintergrund nach dem Laden, nie im Gottesdienst, beim Stream oder bei Aufnahme. Nur eine Frage, nie von selbst.
+      (Mehrere ähnlich gute Dateien: dafür gibt es schon die Frage „Welche Datei ist gemeint?“.)
 - [x] Nur vorschlagen (wie die Fragen nach dem Laden), nichts still umstellen; von Hand Gewähltes gilt immer.
 - [x] **Regelmäßiger Test** über alle alten Abläufe mit passender `.col`: Welche Lied-Zeilen finden kein Lied, welche
       Strophen passen nicht? So fallen Lücken wie „Lied 45,1-4 Herbei o ihr.“ (24.12.2026) vor dem Gottesdienst auf.
@@ -484,7 +485,7 @@ der lokalen KI.“ Vorschlag:
       einstellen“ nach einem Kamerawechsel, Headset bleibt nach dem Punkt an.
 
 ## Kanalnamen am Pult vergeben (Nutzer, 25.12.2026)
-- [ ] Am 01V96 die festen Kanäle benennen: Pult, Altar, Kanzel, Headset, Raum 1–3, PC usw. (am Pult je Kanal Kurzname,
+- [x] (Nutzer, 25.12.2026: nicht relevant, entfällt) Am 01V96 die festen Kanäle benennen: Pult, Altar, Kanzel, Headset, Raum 1–3, PC usw. (am Pult je Kanal Kurzname,
       4 Zeichen, und Langname; oder mit Studio Manager). Die Namen gehören zur Pult-Szene: danach die Szene am Pult
       speichern (das Plugin speichert nie Pult-Szenen).
 - Wechselnde Namen für einen Gottesdienst (z. B. „Carla Gesang“ für Kanal 1) macht das Plugin selbst: Spalte „Alias für heute“ im

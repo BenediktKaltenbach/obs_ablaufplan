@@ -181,6 +181,8 @@ gerade dran ist, darunter die nächsten.
   der Kategorie; hält sie eine Zeile für bloßen Text, kommt die zum Punkt davor (nur, solange
   der Gottesdienst noch nicht läuft). Was von Hand eingestellt ist, ändert sie nie. Die
   Antworten werden gemerkt (`ki_cache.json`), beim nächsten Laden sind sie sofort da.
+  Findet das Plugin zu einem Lied nichts im SongBeamer-Plan (z. B. weil der Titel übersetzt ist), fragt es ebenfalls
+  die KI und dann dich: „Ist vielleicht dieses Lied gemeint?“ Sie liegt öfter daneben, also bitte prüfen.
 - **Kopf und Reiter:** Ganz oben bleiben immer Überschrift, Beginn und die Schalter
   (SongBeamer, Kameras, Mikros). Darunter die Reiter **Ablauf · Kategorien · Mikros · Laden**.
 - **Dock „Ablauf-Einstellungen“** (freiwillig): zeigt Laden, Standard je Kategorie und Mikros

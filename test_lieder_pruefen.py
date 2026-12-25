@@ -106,6 +106,50 @@ def main() -> int:
         finally:
             sbplan.aktueller_plan = alt
 
+        print("2d) Lokale KI fuer den Rest (Nutzer, 25.12.2026), Modell nachgestellt")
+        import ki
+        import time
+        christus = lied(tmp, "In Christus", ["In Christus ist mein ganzer Halt"])
+        sbplan.aktueller_plan = lambda ordner=None: (tmp / "x.col", [engel, christus, stille])
+        alt_ki, gefragt = (ki.modelle, ki.lied_finden), []
+        ki.modelle = lambda *a, **k: ["qwen3:8b"]
+
+        def antwort(zeile, lieder, modell, **k):
+            gefragt.append(zeile)
+            return next((i for i, (n, _) in enumerate(lieder) if n == "In Christus"), None) if "Alone" in zeile else None
+        ki.lied_finden = antwort
+
+        def ki_ablauf(name: str, **sendung) -> ab.Ablauf:
+            a = ab.Ablauf(tmp, tmp / f"stand_{name}.json", {"kameras_auto": False, "ki_modell": "qwen3:8b"})
+            a._aus_zeilen(f"{name}.docx", [f"Gottesdienst {datetime.date.today() + datetime.timedelta(days=3):%d.%m.%Y} 10:00",
+                                           "Lied 54,1-2 Hört der Engel.", "Lied: In Christ Alone", "Lied: Ganz woanders", "Predigt"])
+            next(p for p in a.punkte if "Engel" in p["text"])["titel"] = ["Hört der Engel"]  # wie nach einem Treffer in der Bibliothek
+            a.sendung.update(sendung)
+            for _ in range(2):
+                a._pruefen_jetzt()
+                bis = time.monotonic() + 5
+                while a._ki_lieder_laeuft and time.monotonic() < bis:
+                    time.sleep(0.02)
+            return a
+        try:
+            a = ki_ablauf("ki")
+            i = next(k for k, p in enumerate(a.punkte) if "Alone" in p["text"])
+            f = next((f for f in a._fragen() if f["id"] == f"lied:{i}"), None)
+            pruefe(bool(f) and "vielleicht" in f["frage"] and "KI" in f["optionen"][0]["ordner"], f"Frage mit KI-Hinweis: {f and f['frage']}")
+            pruefe(a.punkte[i]["sb"] is None and not a.punkte[i].get("lied"), "nichts von selbst eingestellt")
+            pruefe(a.punkte[i + 1].get("vorschlag") is None, "keins davon: kein Vorschlag")
+            pruefe(sorted(gefragt) == ["Lied: Ganz woanders", "Lied: In Christ Alone"], f"jede offene Zeile genau einmal gefragt: {gefragt}")
+            a._frage_beantworten({"id": f"lied:{i}", "wert": f["optionen"][0]["wert"]})
+            a._pruefen_jetzt()
+            pruefe((a.punkte[i]["sb"] or {}).get("datei") == christus["datei"], "Antwort: Lied gesetzt")
+            gefragt.clear()
+            ki_ablauf("ki_stream", stream=True)
+            ki_ablauf("ki_aufnahme", aufnahme=True)
+            pruefe(not gefragt, "nie bei laufendem Stream oder laufender Aufnahme")
+        finally:
+            sbplan.aktueller_plan = alt
+            ki.modelle, ki.lied_finden = alt_ki
+
         print("2c) Namen fuer diesen Gottesdienst (Nutzer, 25.12.2026)")
         a = ab.Ablauf(tmp, tmp / "stand_namen.json", {"kameras_auto": False})
         a._aus_zeilen("namen.docx", ["Gottesdienst 25.12.2026 10:00", "Predigt"])

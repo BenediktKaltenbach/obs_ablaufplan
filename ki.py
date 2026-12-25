@@ -124,3 +124,31 @@ def ablauf_einordnen(ueberschrift: str, zeilen: list[str], modell: str,
         erg.append({"ablaufpunkt": bool(e.get("ablaufpunkt", True)),
                     "kategorie": kat if kat in erlaubt else ""})
     return erg
+
+
+LIED_ANWEISUNG = """Du hilfst bei der Technik eines evangelischen Gottesdienstes. Im Ablauf steht eine Liedzeile.
+Du bekommst die Lieder, die fuer diesen Gottesdienst vorbereitet sind, nummeriert, mit Titel und den Anfaengen der Strophen.
+Welches Lied ist mit der Zeile gemeint? Die Zeile kann Tippfehler haben, abgekuerzt sein, einen anderen Titel desselben
+Lieds nennen (z. B. uebersetzt) oder eine Stelle aus dem Liedtext.
+Oft ist das gemeinte Lied NICHT dabei. Dann antworte mit nr 0. Ein aehnliches Thema (Weihnachten, Lob, Gott, Segen) oder ein
+einzelnes gleiches Wort reicht nicht. Im Zweifel 0.
+"grund": in hoechstens 15 Worten, welche Woerter der Zeile in welchem Lied vorkommen. Danach "nr".
+Antworte nur mit JSON nach dem vorgegebenen Schema."""
+
+
+def lied_finden(zeile: str, lieder: list[tuple[str, list[str]]], modell: str, adresse: str = ADRESSE,
+                timeout: float = 120, behalten: str | int = 0) -> int | None:
+    """Welches der Lieder [(Titel, Strophenanfaenge)] meint die Ablauf-Zeile? -> Index oder None (keins davon).
+    Nur ein Vorschlag, entscheiden soll ein Mensch. behalten: wie lange das Modell geladen bleibt (Ollama keep_alive)."""
+    text = f"Zeile im Ablauf: {zeile}\n\nVorbereitete Lieder:\n" + "\n".join(
+        f"{i + 1}. {titel}" + "".join(f"\n   - {a[:70]}" for a in anfaenge[:8]) for i, (titel, anfaenge) in enumerate(lieder))
+    antwort = _anfrage("/api/chat", {
+        "model": modell,
+        "messages": [{"role": "system", "content": LIED_ANWEISUNG}, {"role": "user", "content": text}],
+        "format": {"type": "object", "properties": {"grund": {"type": "string", "maxLength": 120}, "nr": {"type": "integer"}},
+                   "required": ["grund", "nr"]},
+        "stream": False, "think": False, "keep_alive": behalten,
+        "options": {"temperature": 0, "num_ctx": 8192, "num_predict": 200},
+    }, timeout, adresse)
+    nr = json.loads(antwort["message"]["content"]).get("nr")
+    return nr - 1 if isinstance(nr, int) and 1 <= nr <= len(lieder) else None

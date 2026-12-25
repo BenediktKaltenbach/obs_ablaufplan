@@ -418,6 +418,9 @@ class Ablauf:
         self.ki_modell: str = str(e.get("ki_modell", ""))
         self.ki_cache_datei = Path(stand_datei).with_name("ki_cache.json")
         self.ki_laeuft = False
+        # Lieder, die der normale Abgleich nicht findet (z. B. uebersetzte Titel): (Zeile, freie Lieder) -> Datei oder None
+        self._ki_lieder: dict[tuple, str | None] = {}
+        self._ki_lieder_laeuft = False
         self._startzeit_von_hand = False  # Startzeit im Dock geaendert (gilt dann auch beim naechsten Laden)
         # Abgleich mit dem SongBeamer-Ablaufplan (Autosave.col): genaue Lieddateien, Strophen,
         # Warnungen. Laeuft im Hintergrund, blockiert nie den Weiter-Knopf.
@@ -748,11 +751,14 @@ class Ablauf:
                 fr.append({**basis, "id": f"kategorie:{i}", "art": "kategorie", "frage": "Was ist das für ein Punkt?",
                            "optionen": [{"wert": k["key"], "text": k["label"]} for k in self.kategorien]})
             v = p.get("vorschlag")
+            if v and v.get("ki") and self._kandidaten(p):
+                v = None  # die Lied-Statistik weiss mehr als die KI
             if v and "lied" not in weg and not p.get("sb") and not self._gewaehlt(p) and not self._ohne_lied(p):
                 name = _anzeige(Path(v["datei"]).stem) + (f" – Strophe {v['strophe']}" if v["strophe"] else "")
-                fr.append({**basis, "id": f"lied:{i}", "art": "lied", "frage": "Ist dieses Lied gemeint?",
+                fr.append({**basis, "id": f"lied:{i}", "art": "lied", "frage": "Ist vielleicht dieses Lied gemeint?" if v.get("ki") else "Ist dieses Lied gemeint?",
                            "optionen": [{"wert": self._portabel(v["datei"]), "text": name,
-                                         "ordner": "beginnt so wie im Ablauf", "anzahl": None, "passend": False,
+                                         "ordner": "Vermutung der KI, oft falsch – bitte prüfen" if v.get("ki")
+                                         else "beginnt so wie im Ablauf", "anzahl": None, "passend": False,
                                          "wechsel": False, "vorschau": liederindex.vorschau(v["datei"])}], "mehr": 0})
                 continue
             if self._abgleich is None or not self._ist_liedpunkt(p):
@@ -2049,6 +2055,16 @@ class Ablauf:
             warnungen.append(w)
             vorschlaege.append(v and {"datei": v["eintrag"]["datei"], "strophe": v["strophe"], "strophen": v["strophen"]})
         uebrig = [e for e in lieder if id(e) not in benutzt]
+        ki_frei = tuple(sorted({str(e["datei"]) for e in uebrig if str(e.get("datei") or "").lower().endswith(".sng")}))
+        ki_offen = []
+        for i, ((text, kat, _, anfang), hat_wahl, von_hand) in enumerate(zip(punkte, gewaehlt, hand)):
+            if kat == "lied" and not (anfang or hat_wahl or von_hand or zuordnung[i] or vorschlaege[i]):
+                if (text, ki_frei) not in self._ki_lieder:
+                    # Schon bei mehr freien Liedern keins gefunden: bei weniger erst recht nicht
+                    if not any(z == text and d is None and set(ki_frei) <= set(f) for (z, f), d in list(self._ki_lieder.items())):
+                        ki_offen.append(text)
+                elif self._ki_lieder[text, ki_frei]:
+                    vorschlaege[i] = {"datei": self._ki_lieder[text, ki_frei], "strophe": None, "strophen": None, "ki": True}
         gesucht = sum(1 for w, zu in zip(warnungen, zuordnung) if zu or w)
         anderer_plan = bool(lieder and gesucht >= 2 and not any(zuordnung))
         # Fehlt ein Lied: die freien Lieder des offenen SongBeamer-Plans zum Antippen anbieten (Nutzer, 25.12.2026) -
@@ -2094,6 +2110,45 @@ class Ablauf:
                 log.info("ABLAUF: SongBeamer-Ablaufplan geprueft: %d Zuordnungen, %d Punkte mit Warnung%s",
                          sum(1 for z in zuordnung if z), anzahl, f", {len(allgemein)} allgemein" if allgemein else "")
                 self._geaendert(speichern=False)
+            if (self.ki_modell and ki_offen and frei and ki_frei and not self._ki_lieder_laeuft and self._ki_erlaubt()):
+                self._ki_lieder_laeuft = True
+                threading.Thread(target=self._ki_lieder_suchen, args=(nr, list(dict.fromkeys(ki_offen)), ki_frei),
+                                 name="ki-lieder", daemon=True).start()
+
+    def _ki_erlaubt(self) -> bool:
+        """Nie im Gottesdienst und nie, waehrend OBS sendet oder aufnimmt: das Modell braucht viel Rechenzeit."""
+        return not (self.im_gottesdienst() or self.sendung.get("stream") or self.sendung.get("aufnahme"))
+
+    def _ki_lieder_suchen(self, nr: int, zeilen: list[str], frei: tuple[str, ...]) -> None:
+        """Eigener Faden: Liedzeilen, zu denen der normale Abgleich nichts findet, der lokalen KI vorlegen (Nutzer,
+        25.12.2026). Findet z. B. uebersetzte Titel, raet aber auch daneben - deshalb nur eine Frage im Dock."""
+        import ki
+        import sbplan
+        gefunden = 0
+        try:
+            vorhanden = ki.modelle()
+            if vorhanden is None or not any(m == self.ki_modell or m.split(":")[0] == self.ki_modell for m in vorhanden):
+                log.info("ABLAUF: KI-Liedsuche uebersprungen (Ollama oder Modell %s fehlt)", self.ki_modell)
+                for z in zeilen:
+                    self._ki_lieder[z, frei] = None
+                return
+            lieder = [(sbplan.anzeige(Path(d).stem), [f[0][0] for f in sbplan.sng_info(d)["texte"] if f and f[0]]) for d in frei]
+            for n, z in enumerate(zeilen):
+                with self.lock:
+                    if nr != self.nr or not self._ki_erlaubt():
+                        return
+                self._ki_lieder[z, frei] = None  # auch nach einem Fehler nicht alle 20 s neu fragen
+                i = ki.lied_finden(z, lieder, self.ki_modell, behalten=0 if n == len(zeilen) - 1 else "1m")
+                self._ki_lieder[z, frei] = None if i is None else frei[i]
+                gefunden += i is not None
+            log.info("ABLAUF: KI-Liedsuche: %d Zeilen, %d Vorschlaege", len(zeilen), gefunden)
+        except Exception as fehler:
+            log.warning("ABLAUF: KI-Liedsuche fehlgeschlagen: %s", fehler)
+        finally:
+            with self.lock:
+                self._ki_lieder_laeuft = False
+                if gefunden:
+                    self._pruefung_um = 0.0  # Vorschlaege gleich uebernehmen
 
     def _lied_oeffnen(self, p: dict) -> bool:
         """Kommt ein Liedpunkt dran: das Lied in SongBeamer oeffnen. Der Text erscheint erst
