@@ -20,7 +20,7 @@ flowchart LR
         OCR["Windows-Texterkennung"]
         KI["Ollama<br/>(freiwillig)"]
     end
-    Pult["Digitalpult<br/>(Yamaha 01V96)"]
+    Pult["Digitalpult<br/>(MIDI über USB)"]
     YT["YouTube"]
     Handy["Handy / Tablet<br/>Web-App oder Android-App"]
     SD["Stream Deck"]
@@ -40,6 +40,48 @@ flowchart LR
 Alles läuft lokal. Das Plugin schickt keine Daten ins Internet, mit zwei Ausnahmen: Für die
 Whitelist fragt `bibliothek.py` auf Wunsch Wikidata und hymnary.org nach Lebensdaten von
 Textdichtern, und den Stream schickt OBS selbst zu YouTube.
+
+## Kern und Anbindungen
+
+Der Kern (Ablauf, Weiter-Knopf, Kategorien, Mikro-Logik, Oberflächen) ist weitgehend
+gerätunabhängig. Er spricht über schmale Anbindungen mit OBS, dem Präsentationsprogramm und dem Pult.
+Wer ein anderes Gerät nutzt, ersetzt nur die passende Anbindung.
+
+```mermaid
+flowchart TB
+    subgraph Kern["Kern – gerätunabhängig"]
+        direction LR
+        A["Ablauf und Weiter-Knopf"]
+        K["Kategorien und Regeln"]
+        M["Mikro-Logik je Punkt"]
+        U["Oberflächen: Dock, App,<br/>Programmfenster, Stream Deck"]
+    end
+    subgraph Anb["Anbindungen – austauschbar"]
+        direction LR
+        O["obs_anbindung.py<br/>OBS WebSocket"]
+        S["songbeamer.py, sbplan.py<br/>SongBeamer"]
+        P["mischpult.py<br/>MIDI allgemein, Lernen per Tastendruck"]
+        T["pult_tabelle.py<br/>Parameter des Yamaha 01V96"]
+    end
+    Kern --> O
+    Kern --> S
+    Kern --> P
+    P --> T
+    style T stroke-dasharray: 5 5
+```
+
+- **Mikros schalten** geht mit jedem Pult, das seine ON-Tasten als MIDI-Nachricht meldet und
+  annimmt: Das Plugin lernt die Nachricht, wenn man im Dock „Lernen“ klickt und die Taste drückt.
+  Den Namen des MIDI-Geräts stellt man in `[mischpult] name` ein.
+- **Die Ton-App** (Fader, EQ, Pegel ohne Lernen) braucht die Parametertabelle des Pults. Heute gibt
+  es sie für den Yamaha 01V96 (`pult_tabelle.py`, Abfrage-Adressen in `mischer.py`). Für ein anderes
+  Pult kommt eine Tabelle gleicher Form dazu; die Ton-App selbst bleibt, wie sie ist.
+- **Präsentationsprogramm:** Die Fernsteuerung von SongBeamer steckt in `songbeamer.py`, das Lesen
+  von Ablaufplan und Liedern in `sbplan.py`. Der Ablauf selbst fragt nur „öffne dieses Lied“,
+  „nächste Folie“, „schwarz“.
+- **Ohne Code** passt man an: Kategorien und Stichworte, Szenen je Kategorie, Mikros je Kategorie
+  und Punkt, Kanalnamen, Anfangs- und Schluss-Szene, Stream-Zeiten. Was man an mehreren Abläufen
+  von Hand ändert, lernt das Plugin als Regel für die nächsten.
 
 ## Die Teile im Code
 

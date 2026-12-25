@@ -6,6 +6,10 @@ Weiter-Knopf schaltet Folien, Kameras und Mikros. Bedient wird es in OBS, am Han
 oder mit einem Stream Deck. Dazu kommt ein **Liedfilter**, der Liedtexte im Stream nur für Lieder
 einblendet, deren Rechte das erlauben.
 
+Gebaut ist es so, dass es sich mit wenig Aufwand an eine andere Gemeinde anpassen lässt: Kategorien,
+Szenen, Mikros und Kanalnamen stellt man in der Oberfläche ein, Mikros lernt das Plugin per
+Tastendruck am Pult, und alles Gerätespezifische steckt in einzelnen, austauschbaren Modulen.
+
 ![Die App auf dem Tablet: Ablauf, Ton und SongBeamer nebeneinander](docs/bilder/app-tablet.jpg)
 
 *Alle Bilder zeigen erfundene Beispieldaten.*
@@ -18,12 +22,27 @@ einblendet, deren Rechte das erlauben.
   Liedende ab, zeigt Medien und startet den nächsten Punkt.
 - **Kameras:** Szene des Punkts live, die nächste schon in der OBS-Vorschau, Nahaufnahmen je
   Kategorie, Anfangs- und Schluss-Szene, Stream-Start und -Ende nach Zeitplan.
-- **Mikros und Ton:** schaltet am Pult (Yamaha 01V96 über MIDI) die Mikros je Punkt. Die App hat
-  dazu Fader, Pegel, EQ und Gruppen.
+- **Mikros und Ton:** schaltet am Pult per MIDI die Mikros je Punkt. Jedes Mikro wird einmal
+  gelernt: im Dock „Lernen“ klicken, am Pult die ON-Taste drücken. Die App hat dazu Fader, Pegel,
+  EQ und Gruppen (heute mit der Parametertabelle des Yamaha 01V96).
 - **SongBeamer fernsteuern:** Lieder, Folien, Bilder, PowerPoint, Videos und Ton, auch vom Handy.
 - **Liedfilter:** erkennt per Windows-Texterkennung, welches Lied SongBeamer zeigt, und blendet
   den Text in OBS nur ein, wenn das Lied in `whitelist.csv` freigegeben ist.
 - **Alles lokal:** keine Cloud, keine Konten. Handys verbinden sich im eigenen WLAN mit PIN.
+
+## An eine andere Gemeinde anpassen
+
+| Was | Wie | Code ändern? |
+|---|---|---|
+| Kategorien, Stichworte, Standard-Szene und -Mikros | Dock, Reiter „Kategorien“ | nein |
+| OBS-Szenen, Anfangs- und Schluss-Szene, Stream-Zeiten | Dock bzw. `einstellungen.lokal.toml` | nein |
+| Mikros und Kanäle | Dock, Reiter „Mikros“: Namen eintragen, ON-Taste lernen | nein |
+| Ablauf-Ordner, Liedordner, Liedtext-Quelle | Assistent `einrichten.cmd` | nein |
+| Kategorien aus alten Abläufen übernehmen | lernt das Plugin selbst aus von Hand bearbeiteten Abläufen | nein |
+| Ton-App mit einem anderen Pult (Fader, EQ) | Parametertabelle und Abfrage-Adressen wie in `pult_tabelle.py` und `mischer.py` | eine Tabelle |
+| anderes Präsentationsprogramm statt SongBeamer | Anbindung wie `songbeamer.py` und `sbplan.py` | eine Anbindung |
+
+Mehr dazu in [Aufbau und Abläufe](docs/architektur.md#kern-und-anbindungen).
 
 ## Dokumentation
 
@@ -37,8 +56,9 @@ einblendet, deren Rechte das erlauben.
 - Python 3.11 oder neuer (`einrichten.cmd` richtet alles ein)
 - OBS Studio 30 oder neuer mit eingeschaltetem WebSocket-Server
 - SongBeamer, für Rückmeldungen mit eingeschaltetem Knopf „Netzwerk“
-- Freiwillig: Yamaha 01V96 (oder ein Pult mit gleicher MIDI-Tabelle) über USB, Stream Deck,
-  Ollama für die KI-Einordnung von Abläufen
+- Freiwillig: ein digitales Mischpult mit MIDI über USB (Mikro-Automatik mit jedem Pult, das
+  ON-Tasten als MIDI meldet; die Ton-App kennt heute den Yamaha 01V96), Stream Deck, Ollama für die
+  KI-Einordnung von Abläufen
 
 ## Teile
 

@@ -22,7 +22,7 @@ Punkt für Punkt.
   Am Punkt kann man beides ändern, Punkte verschieben (⠿), entfernen (×) oder sofort starten (▶).
 - **+ Lied/Medium:** Lied, Bild, PowerPoint, Video oder Ton an einen Punkt hängen.
 - Weitere Reiter: **Kategorien** (Stichworte, Standard-Szene, Standard-Mikros, Nahaufnahmen),
-  **Mikros** (Kanäle anlernen, Gruppen, Namen für diesen Gottesdienst), **Laden** (Ablauf-Datei
+  **Mikros** (Kanäle per Tastendruck am Pult anlernen, Gruppen, Namen für diesen Gottesdienst), **Laden** (Ablauf-Datei
   wählen) und **Handy** (Fernbedienung einschalten, PIN, QR-Codes).
 
 Prüfungen laufen im Hintergrund: Fehlt ein Lied im SongBeamer-Ablaufplan oder stimmt eine
