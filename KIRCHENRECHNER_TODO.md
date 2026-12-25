@@ -471,10 +471,12 @@ der lokalen KI.“ Vorschlag:
       Strophen passen nicht? So fallen Lücken wie „Lied 45,1-4 Herbei o ihr.“ (24.12.2026) vor dem Gottesdienst auf.
 
 ## Offen nach dem Gottesdienst am 25.12.2026
-- [ ] **Ton/Bild-Versatz messen** (Nutzer: „Wir müssen über die ton bild verzögerung nachdenken“). In OBS steht der Ton der
-      Focusrite auf 13 ms Verzögerung, die alte RedBox hatte 120 ms; Kameras und Beamer-Bild ohne. Vorschlag: Aufnahme ohne
-      Stream, vor jeder Kamera fünfmal klatschen (dicht am offenen Mikro), aus der Aufnahme den Wert bestimmen. Bei Videos aus
-      SongBeamer kommt das Bild direkt vom PC: dann das Beamer-Bild etwa gleich stark verzögern. Nie während des Streams.
+- [x] **Ton/Bild-Versatz Kamera 1** (gemessen 25.12.2026 mit Klatschen am Pult): Ton kam 110 ms zu spät (Focusrite stand auf
+      +30 ms). Jetzt Sync-Versatz „Audiointerface Focusrite“ = **−80 ms** (vom Nutzer eingestellt), Gegenprobe: passt auf
+      etwa ±20 ms.
+- [ ] **Versatz Kamera 2** messen (hatte am 25.12.2026 „No Signal“): Aufnahme ohne Stream, fünfmal am offenen Pult-Mikro
+      klatschen. Nach einem Neustart von OBS auch Kamera 1 kurz gegenprüfen. Bei Videos aus SongBeamer kommt das Bild direkt
+      vom PC: extra prüfen, eventuell das Beamer-Bild verzögern. Nie während des Streams verstellen.
 - [ ] **„YouTube live“ oben rechts im Programm** (Nutzerwunsch): OBS weiß nur, dass es sendet. Vorschlag: YouTube Data API mit
       eigenem API-Schlüssel, den der Nutzer selbst anlegt und lokal einträgt (nie ins Repo). Geht nur bei öffentlichen
       Übertragungen. Wartet auf seine Entscheidung. Die YouTube-Anmeldung von OBS nicht mitbenutzen.
