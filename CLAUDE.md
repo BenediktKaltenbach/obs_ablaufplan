@@ -403,6 +403,9 @@ Der Nutzer startet `einrichten.cmd`, oder du führst die Schritte selbst aus. De
     sind ungeprüft und nicht im Repo, noch nicht in `ablauf.py` eingebunden.
   - Fehlt ein Lied im SongBeamer-Plan, öffnet der Ablauf nichts (kein Raten über den Titel).
     Raten nur, wenn es gar keinen SongBeamer-Plan gibt.
+- **Rückkopplung beim Video** (Nutzer, 25.12.2026): Ursache war „Direct Monitor“ an der Focusrite. Dann läuft der Ton
+  Pult → Focusrite → Kanal PC → Pult im Kreis, hörbar nur, wenn PC offen ist. Direct Monitor muss aus sein. Die
+  Raum-Mikros gehen nur in den Stream.
 - `test_offline.py` erwartet `..\Hintergrund`. Hier liegt der Ordner unter
   `Dokumente\SongBeamer\Hintergrund`. Ergebnis mit 20 Liedern: 0 fälschlich ein, 6 von 194
   fälschlich aus, davon 5 auf `Hintergrund_Songbeamer2024.jpg`.
