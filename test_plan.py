@@ -232,6 +232,12 @@ def main() -> int:
                "Kategorien, Stichwort und Punkte getauscht, Rest unverändert")
         a.befehl({"aktion": "ablauf_szenen_tauschen", "a": "Kamera 1", "b": "Kamera 2"})
         pruefe(a.standard_kameras["predigt"] == "Kamera 1" and a.punkte[0]["kamera"] == "Kamera 2", "nochmal: wie vorher")
+        a.nah = {"pult": {"basis": "Kamera 1", "zoom": 1.2, "mx": 0.5, "my": 0.4, "szene": "Nah Pult"}}
+        a.befehl({"aktion": "ablauf_szenen_tauschen", "a": "Kamera 1", "b": "Kamera 2"})
+        pruefe(a.nah["pult"].get("basis_neu") == "Kamera 2" and "Nah Pult" in a.meldung["text"],
+               "Nah-Szene: neue Kamera wird vorgeschlagen, Hinweis in der Meldung")
+        a.befehl({"aktion": "ablauf_szenen_tauschen", "a": "Kamera 1", "b": "Kamera 2"})
+        pruefe("basis_neu" not in a.nah["pult"], "nochmal getauscht: nichts mehr zu tun")
 
     print("8) Abendmahl: nur die Austeilung, der Rest ist Liturgie")
     pruefe(ab.kategorie_erkennen("Austeilung") == "abendmahl" and ab.kategorie_erkennen("Einsetzungsworte") == "liturgie"

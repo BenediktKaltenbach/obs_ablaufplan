@@ -1450,10 +1450,18 @@ setInterval(holen, 800);
 const NAH_ZOOM = [1.2, 1.4, 1.6, 1.8, 2];
 let nah = null;  // {kat, basis, zoom, mx, my, t}
 const nahBasen = () => (stand.kameras || []).filter(k => !k.startsWith("Nah "));
+// Womit das Fenster aufgeht: die Kamera, die die Kategorie JETZT zeigt - nicht die, mit der die Nahaufnahme frueher
+// gebaut wurde (Nutzer, 25.12.2026: „manchmal ist da die alte Kamera“). Rahmen/Zoom nur, wenn sie zu der Kamera gehoeren.
+function nahVorgabe(s, kat, B) {
+  const n = (s.nah || {})[kat] || {}, aktuell = (s.standard_kameras || {})[kat] || "";
+  const quelle = Object.values(s.nah || {}).find(x => x.szene === aktuell);  // zeigt gerade eine Nah-Szene
+  let basis = quelle ? quelle.basis_neu || quelle.basis : B.includes(aktuell) ? aktuell : n.basis_neu || n.basis;
+  if (!B.includes(basis)) basis = B[0];
+  const passt = n.basis === basis;
+  return { basis, zoom: n.zoom || 1.4, mx: passt ? n.mx ?? 0.5 : 0.5, my: passt ? n.my ?? 0.4 : 0.4 };
+}
 function nahOeffnen(kat) {
-  const n = (stand.nah || {})[kat] || {}, aktuell = stand.standard_kameras[kat] || "", B = nahBasen();
-  nah = { kat, basis: n.basis || (B.includes(aktuell) ? aktuell : B[0]), zoom: n.zoom || 1.4,
-          mx: n.mx ?? 0.5, my: n.my ?? 0.4, t: Date.now() };
+  nah = { kat, ...nahVorgabe(stand, kat, nahBasen()), t: Date.now() };
   nahZeichnen();
 }
 function nahZeichnen() {
@@ -1475,6 +1483,7 @@ function nahZeichnen() {
       gestrichelten Linie, über dem Kopf etwas Luft. Daraus wird die Szene „Nah ${esc(label)}“; die normalen Kamera-Szenen bleiben, Liedtexte werden nicht mitgezoomt.</div>
     <div style="display:flex;gap:6px;margin-top:8px"><button class="klein" id="nah-ok">Übernehmen</button><button class="klein" id="nah-abbr">Abbrechen</button></div></div>`;
   nahRahmen();
+  clearTimeout(nahUhr);  // sonst laufen nach jedem Zoom-/Kamerawechsel mehrere Bildabfragen nebeneinander
   nahUhr = setTimeout(nahLive, 700);
 }
 function nahRahmen() {
@@ -1493,8 +1502,9 @@ function nahLive() {
   const img = document.getElementById("nah-img");
   if (img) {
     const neu = new Image();
-    neu.onload = () => { if (nah && img.isConnected) img.src = neu.src; nahZustand(); nahUhr = setTimeout(nahLive, 700); };
-    neu.onerror = () => { nahUhr = setTimeout(nahLive, 2000); };
+    // Fenster inzwischen neu gezeichnet (andere Kamera/Zoom): dieses Bild ist alt, die neue Abfrage laeuft schon
+    neu.onload = () => { if (!nah || !img.isConnected) return; img.src = neu.src; nahZustand(); nahUhr = setTimeout(nahLive, 700); };
+    neu.onerror = () => { if (nah && img.isConnected) nahUhr = setTimeout(nahLive, 2000); };
     neu.src = `/ablauf/kamerabild?szene=${encodeURIComponent(nah.basis)}&t=${Date.now()}`;
   } else nahUhr = setTimeout(nahLive, 1500);
 }
@@ -1640,7 +1650,7 @@ document.addEventListener("click", ev => {
   if (el.dataset.aktion === "nah_auf") { nahOeffnen(el.dataset.kat); return; }
   if (el.dataset.aktion === "nah_aus") { befehl({ aktion: "ablauf_nah_aus", kategorie: el.dataset.kat }); return; }
   if (!nah) return;
-  if (el.dataset.nahzoom) { nah.zoom = +el.dataset.nahzoom; nahZeichnen(); }
+  if (el.dataset.nahzoom) { nah.zoom = +el.dataset.nahzoom; nah.t = Date.now(); nahZeichnen(); }
   else if (el.id === "nah-zu" || el.id === "nah-abbr") { nah = null; nahZeichnen(); befehl({ aktion: "ablauf_nah_zu" }); }
   else if (el.id === "nah-ok") {
     befehl({ aktion: "ablauf_nah_setzen", kategorie: nah.kat, basis: nah.basis, zoom: nah.zoom,

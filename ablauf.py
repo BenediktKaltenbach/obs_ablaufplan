@@ -3799,8 +3799,17 @@ class Ablauf:
             if p.get("kamera") in tausch:
                 p["kamera"] = tausch[p["kamera"]]
                 n_punkte += 1
+        alt = []  # Nah-Szenen haben die bisherige Kamera fest eingebaut: „Nahaufnahme einstellen“ schlaegt die neue vor
+        for n in self.nah.values():
+            neu = tausch.get(n.get("basis_neu") or n["basis"])
+            if neu:
+                n.pop("basis_neu", None)
+                if neu != n["basis"]:
+                    n["basis_neu"] = neu
+                    alt.append(n["szene"])
         log.info("ABLAUF: Szenen getauscht: %s <-> %s (%d Standards, %d Punkte)", a, b, n_kat, n_punkte)
-        self._melden(f"„{a}“ ⇄ „{b}“ getauscht: {n_kat} Kategorie(n)/Stichwort(e), {n_punkte} Punkt(e)")
+        self._melden(f"„{a}“ ⇄ „{b}“ getauscht: {n_kat} Kategorie(n)/Stichwort(e), {n_punkte} Punkt(e)"
+                     + (f" – {', '.join(alt)} zeigt noch die bisherige Kamera: über 🔍 neu einstellen" if alt else ""))
         self._liste_speichern()
 
     def _ohne_headset(self, kategorie: str | None, eigen: dict | None) -> dict | None:
