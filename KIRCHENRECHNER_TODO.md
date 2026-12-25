@@ -474,3 +474,14 @@ der lokalen KI.“ Vorschlag:
 - [x] Nur vorschlagen (wie die Fragen nach dem Laden), nichts still umstellen; von Hand Gewähltes gilt immer.
 - [x] **Regelmäßiger Test** über alle alten Abläufe mit passender `.col`: Welche Lied-Zeilen finden kein Lied, welche
       Strophen passen nicht? So fallen Lücken wie „Lied 45,1-4 Herbei o ihr.“ (24.12.2026) vor dem Gottesdienst auf.
+
+## Offen nach dem Gottesdienst am 25.12.2026
+- [ ] **Ton/Bild-Versatz messen** (Nutzer: „Wir müssen über die ton bild verzögerung nachdenken“). In OBS steht der Ton der
+      Focusrite auf 13 ms Verzögerung, die alte RedBox hatte 120 ms; Kameras und Beamer-Bild ohne. Vorschlag: Aufnahme ohne
+      Stream, vor jeder Kamera fünfmal klatschen (dicht am offenen Mikro), aus der Aufnahme den Wert bestimmen. Bei Videos aus
+      SongBeamer kommt das Bild direkt vom PC: dann das Beamer-Bild etwa gleich stark verzögern. Nie während des Streams.
+- [ ] **„YouTube live“ oben rechts im Programm** (Nutzerwunsch): OBS weiß nur, dass es sendet. Vorschlag: YouTube Data API mit
+      eigenem API-Schlüssel, den der Nutzer selbst anlegt und lokal einträgt (nie ins Repo). Geht nur bei öffentlichen
+      Übertragungen. Wartet auf seine Entscheidung. Die YouTube-Anmeldung von OBS nicht mitbenutzen.
+- [ ] **Ausprobieren:** Vorschau und gestrichelte Kanäle bei einem Video, Hörlautstärke beim Abhören, „Nahaufnahme
+      einstellen“ nach einem Kamerawechsel, Headset bleibt nach dem Punkt an.
