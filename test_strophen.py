@@ -147,6 +147,13 @@ def main() -> int:
                "Unbekanntes: Fehlermeldung, Folge bleibt")
         gespeichert = (a.listen_ordner / "test.docx.json").read_text(encoding="utf-8")
         pruefe('"Vers 4"' in gespeichert, "in der Liste gemerkt")
+        with a.lock:
+            a.punkte[1]["lied"], a.punkte[1]["lied_hand"] = "x.sng", True
+            a._speichern()
+        neu = ab.Ablauf(tmp, tmp / "ablauf_stand.json", {"kameras_auto": False})
+        pruefe(neu.punkte[1].get("lied_hand") is True and neu.punkte[1].get("folge") == ["Vers 4", "Refrain"],
+               "nach Neustart: Lied von Hand und Folge noch da")
+        a.punkte[1].pop("lied"); a.punkte[1].pop("lied_hand")
         hinweise = ["Ablauf nennt Strophe 4, SongBeamer zeigt Vers 1–4", "alte Rechtschreibung: daß"]
         a.punkte[1]["warnungen"], automatik = list(hinweise), a.automatik
         a.automatik = True

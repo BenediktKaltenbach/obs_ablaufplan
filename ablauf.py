@@ -4061,7 +4061,7 @@ class Ablauf:
                         "anfang": bool(p.get("anfang")), "quittiert": list(p.get("quittiert") or []),
                         "eigen": bool(p.get("eigen")),
                         "notiz": [str(x) for x in (p.get("notiz") or [])],
-                        **{k: p[k] for k in ("lied", "folge", "fragen_weg", "kategorie_hand") if p.get(k)},
+                        **{k: p[k] for k in ("lied", "lied_hand", "folge", "fragen_weg", "kategorie_hand") if p.get(k)},
                         "medien": [{"datei": str(m["datei"]), "vorschlag": bool(m.get("vorschlag"))}
                                    for m in p.get("medien", []) if isinstance(m, dict) and m.get("datei")]}
                        for p in d.get("punkte", [])]

@@ -132,6 +132,21 @@ def mit_tagesplan(col: str) -> list[str]:
     return [col]
 
 
+def plan_vermerken(argumente: list[str]) -> None:
+    """Die mitgegebene .col in Windows' „Zuletzt verwendet“ eintragen. Daran erkennt sbplan.aktueller_plan, welchen
+    Plan SongBeamer offen hat: Autosave.col schreibt er erst spaeter, und ein Start mit Argument traegt sich dort nicht
+    von selbst ein (25.12.2026: alle Lieder „fehlten“, weil noch der Plan vom Vortag galt)."""
+    if not argumente or Path(argumente[0]).suffix.lower() != ".col":
+        return
+    try:
+        import ctypes
+        ctypes.windll.ole32.CoInitialize(None)
+        ctypes.windll.shell32.SHAddToRecentDocs(3, ctypes.c_wchar_p(str(Path(argumente[0]))))  # 3 = Pfad (Unicode)
+        time.sleep(1)  # Windows schreibt den Eintrag nebenbei; der Autostart ist danach gleich zu Ende
+    except (OSError, AttributeError) as fehler:
+        melden(f"Plan nicht in „Zuletzt verwendet“ eingetragen ({fehler})")
+
+
 def _port() -> int:
     try:
         from einstellungen import lade_einstellungen
@@ -154,6 +169,7 @@ def jetzt_starten(col: str = "") -> str:
     argumente = mit_tagesplan(col) if e.get("tagesplan", True) else []
     subprocess.Popen([str(programm), *argumente], cwd=programm.parent, close_fds=True,
                      creationflags=subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP)
+    plan_vermerken(argumente)
     return "SongBeamer startet" + (f" mit „{Path(argumente[0]).name}“ …" if argumente else " …")
 
 
@@ -192,6 +208,7 @@ def main() -> int:
             return 0
     subprocess.Popen([str(programm), *argumente], cwd=programm.parent, close_fds=True,
                      creationflags=subprocess.DETACHED_PROCESS)
+    plan_vermerken(argumente)
     melden(f"SongBeamer gestartet: {programm}" + (f" mit {argumente[0]}" if argumente else ""))
     return 0
 
