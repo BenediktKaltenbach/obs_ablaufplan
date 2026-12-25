@@ -34,6 +34,9 @@
   input[type=checkbox] { width: 16px; height: 16px; margin: 0; flex: none; accent-color: var(--gruen); cursor: pointer; }
   .jetzt { margin-top: 8px; border: 1px solid var(--blau); background: var(--blau-bg); border-radius: 6px;
            padding: 10px; }
+  /* wie im SongBeamer- und Ton-Teil (Nutzer, 25.12.2026): was jetzt laeuft gelb umrandet, was als Naechstes kommt gestrichelt */
+  .jetzt.laeuft { border: 2px solid #e8a33a; box-shadow: 0 0 0 1px rgba(232,163,58,.35); }
+  .punkt.naechster:not(.erledigt) { outline: 2px dashed rgba(232,163,58,.6); outline-offset: -2px; }
   .jetzt .text { font-size: 16px; font-weight: 600; word-break: break-word; }
   .jetzt .knoepfe { display: flex; gap: 6px; margin-top: 8px; }
   .jetzt .knoepfe button.weiter { flex: 1; font-weight: 600; border-color: var(--blau); }
@@ -652,7 +655,7 @@ function zeile(p, i) {
   const note = p.lied ? `<span class="note" title="Lied in der Bibliothek gefunden: der Ablauf springt hierher, wenn es erkannt wird">♪</span>` : "";
   const inVorschau = i === stand.naechster && p.kamera_wirkt && stand.vorschau === p.kamera_wirkt
     ? `<span class="marke gelb" title="Diese Kamera liegt schon in der OBS-Vorschau. Live geht sie mit Weiter.">Vorschau: ${esc(p.kamera_wirkt)}</span>` : "";
-  return `<div class="punkt k-${p.kategorie}${p.erledigt ? " erledigt" : ""}" data-i="${i}"
+  return `<div class="punkt k-${p.kategorie}${p.erledigt ? " erledigt" : ""}${i === stand.naechster ? " naechster" : ""}" data-i="${i}"
       title="Klicken: diesen Punkt jetzt dran nehmen (Kamera geht live)">
     <div class="oben"><span class="griff" draggable="true" data-i="${i}" title="Ziehen, um den Punkt zu verschieben">⠿</span><span class="text">${esc(p.text)}${p.eigen ? ' <span class="leise" title="Im Dock angelegt, steht nicht in der Ablauf-Datei">(neu)</span>' : ""}${p.anfang && stand.anfang_ab
         ? ` <span class="leise" title="Kommt ${esc(stand.anfang_ab)} von selbst dran (Kameras oder SongBeamer automatisch), vorher mit Weiter.">· ab ${esc(stand.anfang_ab)}</span>` : ""} ${note} ${inVorschau}</span>
@@ -972,7 +975,7 @@ function zeichnen(s) {
     // Jetzt
     if (s.aktuell !== null) {
       const p = P[s.aktuell];
-      abl += `<div class="jetzt k-${p.kategorie}">
+      abl += `<div class="jetzt laeuft k-${p.kategorie}">
         <div class="leise">Jetzt · ${esc(katName(p.kategorie) || "ohne Kategorie")}${p.kamera_wirkt && s.kameras_auto ?" · Szene " + esc(p.kamera_wirkt) : ""}</div>
         <div class="text">${esc(p.text)}</div>
         ${sbZeilen(p, s.aktuell)}${mikroJetzt(s.mikros)}${medienZeilen(p, s.aktuell)}${auswahlKasten(s.aktuell)}
