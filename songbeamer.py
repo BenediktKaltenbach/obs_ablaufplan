@@ -35,13 +35,7 @@ log = logging.getLogger("liedfilter")
 EMPFANG = [r"\\.\mailslot\SongBeamer\RemoteSender", r"\\.\mailslot\SongBeamer\RemoteSender2"]
 BEFEHLE = r"\\.\mailslot\SongBeamer\Messages"
 
-ENDUNGEN = {
-    "lied": {".sng"},
-    "bild": {".jpg", ".jpeg", ".png", ".bmp", ".gif", ".tif", ".tiff", ".webp", ".heic"},
-    "praesentation": {".ppt", ".pptx", ".pps", ".ppsx", ".pdf", ".odp", ".key", ".xps"},
-    "video": {".mp4", ".mov", ".avi", ".wmv", ".mkv", ".m4v", ".mpg", ".mpeg", ".webm", ".flv"},
-    "audio": {".mp3", ".wav", ".wma", ".m4a", ".ogg", ".flac", ".aac"},  # spielt SongBeamer wie ein Video ab
-}
+from sbplan import ENDUNGEN  # die eine Liste der Dateiarten (lied, bild, praesentation, video, audio, text)
 
 _k32 = ctypes.WinDLL("kernel32", use_last_error=True)
 _k32.CreateMailslotW.restype = wintypes.HANDLE
@@ -59,8 +53,10 @@ _TIMEOUT = 121
 
 
 def typ_von(datei: str) -> str:
-    """lied | bild | praesentation | video | audio | sonstiges"""
+    """lied | bild | praesentation | video | audio | text | sonstiges"""
     endung = PureWindowsPath(datei).suffix.lower()
+    if endung in (".mid", ".midi"):  # spielt unser Tonspieler (MCI mpegvideo) nicht - nicht als Audio anbieten
+        return "sonstiges"
     return next((t for t, e in ENDUNGEN.items() if endung in e), "sonstiges")
 
 

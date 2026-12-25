@@ -4,6 +4,10 @@
 """
 import sys
 
+from pathlib import Path as _Pfad
+
+sys.path.insert(0, str(_Pfad(__file__).resolve().parent.parent))  # Plugin-Module
+
 import rechtschreibung as rs
 
 fehler = 0

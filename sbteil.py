@@ -6,7 +6,6 @@ ueber den Mailslot (songbeamer.py) wie beim Ablauf.
 
 from __future__ import annotations
 
-import io
 import logging
 import threading
 import time
@@ -15,7 +14,8 @@ from pathlib import Path, PureWindowsPath
 import sbplan
 
 BILD_BREITE = 480  # fuer die Folien-Kacheln reicht das; spart WLAN
-BILD_ENDUNGEN = (".jpg", ".jpeg", ".png", ".bmp", ".gif", ".webp")
+# Bilder, die Pillow/der Browser als Vorschau zeigen (aus der einen Liste; TIFF/HEIC ohne Vorschau)
+BILD_ENDUNGEN = tuple(sorted(sbplan.ENDUNGEN["bild"] - {".tif", ".tiff", ".heic"}))
 
 log = logging.getLogger("liedfilter")
 
@@ -110,21 +110,16 @@ class SbTeil:
             if schluessel in self._cache:
                 return self._cache[schluessel]
         try:
-            from PIL import Image
-            with Image.open(p) as b:
-                b = b.convert("RGB")
-                if b.width > breite:
-                    b = b.resize((breite, max(1, round(b.height * breite / b.width))))
-                aus = io.BytesIO()
-                b.save(aus, "JPEG", quality=70)
+            from hilfen import jpeg_verkleinert
+            bild = jpeg_verkleinert(p, breite, qualitaet=70)
         except Exception as fehler:
             log.warning("SongBeamer-Teil: Hintergrund %s nicht lesbar: %s", p.name, fehler)
             return None
         with self._lock:
             if len(self._cache) > 20:
                 self._cache.clear()
-            self._cache[schluessel] = aus.getvalue()
-        return aus.getvalue()
+            self._cache[schluessel] = bild
+        return bild
 
     def _plan(self) -> list[dict]:
         try:

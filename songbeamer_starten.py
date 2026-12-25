@@ -26,6 +26,8 @@ import tomllib
 from ctypes import wintypes
 from pathlib import Path
 
+from hilfen import losgeloest_starten
+
 HIER = Path(__file__).resolve().parent
 EMPFANG = [r"\\.\mailslot\SongBeamer\RemoteSender", r"\\.\mailslot\SongBeamer\RemoteSender2"]
 STANDARD_PROGRAMM = r"C:\Program Files (x86)\SongBeamer\SongBeamer.exe"
@@ -167,8 +169,7 @@ def jetzt_starten(col: str = "") -> str:
     if e.get("netzwerk_einschalten", True):
         netzwerk_einschalten(Path(os.environ["APPDATA"]) / "SongBeamer" / "SBConfig.sfs4")
     argumente = mit_tagesplan(col) if e.get("tagesplan", True) else []
-    subprocess.Popen([str(programm), *argumente], cwd=programm.parent, close_fds=True,
-                     creationflags=subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP)
+    losgeloest_starten([programm, *argumente], programm.parent)
     plan_vermerken(argumente)
     return "SongBeamer startet" + (f" mit „{Path(argumente[0]).name}“ …" if argumente else " …")
 
@@ -206,8 +207,7 @@ def main() -> int:
         if songbeamer_laeuft():  # in der Zwischenzeit von Hand gestartet
             melden("SongBeamer wurde inzwischen von Hand gestartet - nichts zu tun")
             return 0
-    subprocess.Popen([str(programm), *argumente], cwd=programm.parent, close_fds=True,
-                     creationflags=subprocess.DETACHED_PROCESS)
+    losgeloest_starten([programm, *argumente], programm.parent, neue_gruppe=False)
     plan_vermerken(argumente)
     melden(f"SongBeamer gestartet: {programm}" + (f" mit {argumente[0]}" if argumente else ""))
     return 0

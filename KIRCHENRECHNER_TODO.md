@@ -125,7 +125,7 @@ Recherche 19.12.2026, nur Forum, nicht selbst geprüft:
     Welcher CC welcher Kanal/ON-Taste ist, steht in der CTL-ASGN-Tabelle des Pults.
   - Treiber: Yamaha USB-MIDI 3.1.4 (2015). Aktuell wäre 3.1.5 (Windows 11). Läuft auch so;
     Windows' neuer MIDI-Dienst (midisrv) ist aktiv – bei Aussetzern zuerst Treiber aktualisieren.
-  - Test-Skript: `midi_lauschen.py` (hört 60 s auf allen MIDI-Eingängen mit, ändert nichts).
+  - Test-Skript: `werkzeuge\midi_lauschen.py` (hört 60 s auf allen MIDI-Eingängen mit, ändert nichts).
 
 ### 5b. Pult als Fernbedienung, Szene, Fader, Verbindung (gebaut am 21.12.2026 auf dem Laptop)
 Gebaut und mit `test_mikros.py` geprüft, **mit dem echten 01V96 noch nicht**. Code:
@@ -344,7 +344,7 @@ App (Vollbild, iOS) braucht es HTTPS → Tailscale mit `*.ts.net`-Zertifikat ein
 - Pegel-Anfrage am echten Pult geprüft (23.12.2026): Das Pult antwortet (134 Meldungen in 8 s, 74 Bytes wie erwartet),
   Ausschlag bei den Raum-Kanälen 27–29. Offen ist nur noch der Vergleich der Höhe mit der Anzeige am Pult:
 - [ ] Pegelanzeige (23.12.2026): Zeigen die Balken neben den Fadern Bewegung, wenn jemand spricht? Passt die Höhe
-      ungefähr zur Pegelanzeige am Pult? (Sonst Byte-Lage `PEGEL_ERSTES_BYTE` in mischer.py prüfen, `midi_lauschen.py`.)
+      ungefähr zur Pegelanzeige am Pult? (Sonst Byte-Lage `PEGEL_ERSTES_BYTE` in mischer.py prüfen, `werkzeuge\midi_lauschen.py`.)
 - [ ] EQ-Punkte ziehen und mit zwei Fingern die Breite ändern – kommt es am Pult richtig an?
 - [ ] Eigenständig starten: `powershell -ExecutionPolicy Bypass -File C:\Liedfilter\autostart_einrichten.ps1`, abmelden/
       anmelden, OBS schließen → Handy-App läuft weiter, „OBS starten“ im Ablauf startet OBS wieder.
@@ -417,12 +417,12 @@ App (Vollbild, iOS) braucht es HTTPS → Tailscale mit `*.ts.net`-Zertifikat ein
 
 ## 10. Kirchenrechner 21./22.12.2026: Liedbibliothek aufgeräumt, Starter, Zeilenumbrüche
 - **Liedbibliothek** (alles mit Sicherung in `C:\Liedfilter\sng_sicherung\<Datum>_…`, je mit `protokoll.log`):
-  - `marker_setzen.py`: „1. Text“ → „Vers 1“ + Umbruch, „Refrain:“ → „Refrain“ (2.059 Lieder).
-  - `duplikate.py`: 1.503 doppelte Kopien aus dem Liedordner verschoben (Name *und* Text fast gleich;
+  - `werkzeuge\marker_setzen.py`: „1. Text“ → „Vers 1“ + Umbruch, „Refrain:“ → „Refrain“ (2.059 Lieder).
+  - `werkzeuge\duplikate.py`: 1.503 doppelte Kopien aus dem Liedordner verschoben (Name *und* Text fast gleich;
     die mit alter Rechtschreibung/kaputten Umlauten/`Songs\Songs` gingen). Bergschule-Varianten bleiben immer.
     97 Fälle „ansehen“ im Bericht `duplikate_bericht.txt`. Jetzt 6.320 Lieder.
-  - `rechtschreibung.py`: daß → dass usw. in 573 Liedern. Von Hand: „Grißer Gott“, „goße Pracht“ (Tippfehler).
-- **Zeilenumbrüche** (`umbruch.py`, Prüfseite `umbruch_pruefen.py` → http://127.0.0.1:8771): rechnet wie
+  - `werkzeuge\rechtschreibung.py`: daß → dass usw. in 573 Liedern. Von Hand: „Grißer Gott“, „goße Pracht“ (Tippfehler).
+- **Zeilenumbrüche** (`werkzeuge\umbruch.py`, Prüfseite `werkzeuge\umbruch_pruefen.py` → http://127.0.0.1:8771): rechnet wie
   Autoscale mit der echten Schrift; bricht an Versende/Reim/Satzzeichen, nie nach Artikel; Folien bleiben
   ganz, solange die Schrift ≥ 62 px (1080p) wird. 230 Lieder offen; je Lied „Übernehmen“/„Lassen“.
   Offen: Lieder mit Akkorden (1.363) werden nicht angefasst (Akkorde hängen an Zeilen); qwen3 für

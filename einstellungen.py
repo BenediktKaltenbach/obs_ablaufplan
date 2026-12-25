@@ -17,7 +17,6 @@ from __future__ import annotations
 
 import copy
 import os
-import re
 import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -26,33 +25,10 @@ STANDARD = Path(__file__).with_name("einstellungen.toml")
 ORDNER_NOTFALL = "../Songs"  # wenn "auto" nichts findet
 
 
-def _dokumente_ordner() -> Path:
-    """Der echte Dokumente-Ordner (kann umgeleitet sein, z. B. ins OneDrive)."""
-    try:
-        import winreg
-        with winreg.OpenKey(winreg.HKEY_CURRENT_USER,
-                            r"Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders") as k:
-            return Path(os.path.expandvars(winreg.QueryValueEx(k, "Personal")[0]))
-    except (ImportError, OSError):
-        return Path.home() / "Documents"
-
-
 def songbeamer_ini_wert(abschnitt: str, schluessel: str) -> str | None:
-    """Ein Eintrag aus %APPDATA%\\SongBeamer\\SongBeamer.ini (UTF-16), None wenn nicht da."""
-    ini = Path(os.environ.get("APPDATA", "")) / "SongBeamer" / "SongBeamer.ini"
-    try:
-        roh = ini.read_bytes()
-    except OSError:
-        return None
-    text = roh.decode("utf-16") if roh.startswith((b"\xff\xfe", b"\xfe\xff")) else roh.decode("utf-8-sig", errors="replace")
-    aktuell = ""
-    for zeile in text.splitlines():
-        z = zeile.strip()
-        if z.startswith("[") and z.endswith("]"):
-            aktuell = z[1:-1].strip().lower()
-        elif aktuell == abschnitt.lower() and z.lower().startswith(schluessel.lower() + "="):
-            return z.split("=", 1)[1].strip()
-    return None
+    """Ein Eintrag aus %APPDATA%\\SongBeamer\\SongBeamer.ini, None wenn nicht da (Leser: sbplan)."""
+    import sbplan
+    return sbplan.ini_wert(abschnitt, schluessel)
 
 
 def songbeamer_schalter(name: str, konfig: Path | None = None) -> bool | None:
@@ -71,39 +47,13 @@ def songbeamer_schalter(name: str, konfig: Path | None = None) -> bool | None:
 
 def songbeamer_ordner(schluessel: str) -> Path | None:
     """Ein Ordner aus [Directories] (z. B. HintergrundBaseDir), %My Documents% aufgeloest."""
-    wert = songbeamer_ini_wert("directories", schluessel)
-    if not wert:
-        return None
-    wert = re.sub("%my documents%", lambda _: str(_dokumente_ordner()), wert, flags=re.I)
-    ordner = Path(os.path.expandvars(wert))
-    return ordner if ordner.is_absolute() else Path(os.environ.get("APPDATA", "")) / "SongBeamer" / ordner
+    import sbplan
+    return sbplan.ini_ordner(schluessel)
 
 
 def songbeamer_liedordner() -> Path | None:
-    """Liedordner aus SongBeamers Einstellungen ([Directories] FolienBaseDir in
-    %APPDATA%\\SongBeamer\\SongBeamer.ini, UTF-16). None, wenn nicht eingestellt."""
-    ini = Path(os.environ.get("APPDATA", "")) / "SongBeamer" / "SongBeamer.ini"
-    try:
-        roh = ini.read_bytes()
-    except OSError:
-        return None
-    if roh.startswith((b"\xff\xfe", b"\xfe\xff")):
-        text = roh.decode("utf-16")
-    else:
-        text = roh.decode("utf-8-sig", errors="replace")
-    abschnitt = ""
-    for zeile in text.splitlines():
-        z = zeile.strip()
-        if z.startswith("[") and z.endswith("]"):
-            abschnitt = z[1:-1].strip().lower()
-        elif abschnitt == "directories" and z.lower().startswith("folienbasedir="):
-            wert = z.split("=", 1)[1].strip()
-            if not wert:
-                return None
-            wert = re.sub("%my documents%", lambda _: str(_dokumente_ordner()), wert, flags=re.I)
-            ordner = Path(os.path.expandvars(wert))
-            return ordner if ordner.is_absolute() else (ini.parent / ordner)
-    return None
+    """Liedordner aus SongBeamers Einstellungen ([Directories] FolienBaseDir). None, wenn nicht eingestellt."""
+    return songbeamer_ordner("FolienBaseDir")
 
 
 def lokal_pfad(pfad: str | Path | None = None) -> Path:

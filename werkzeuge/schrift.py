@@ -19,11 +19,13 @@ import shutil
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))  # Plugin-Module (sbplan ...) liegen eine Ebene hoeher
+
 import sbplan
 from marker_setzen import AUSLASSEN, lesen
 from umbruch_pruefen import kodieren
 
-HIER = Path(__file__).resolve().parent
+HIER = Path(__file__).resolve().parent.parent  # Daten (whitelist.csv, sng_sicherung ...) im Plugin-Ordner
 SCHRIFT_RE = re.compile(r"^#(Font|FontLang\d)=.*$", re.IGNORECASE)  # nur die Schriftart (Nutzer, 22.12.2026)
 
 

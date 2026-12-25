@@ -81,9 +81,8 @@ def obs_starten() -> str:
     if exe is None:
         return "OBS nicht gefunden (obs64.exe)."
     try:  # OBS findet seine Dateien nur mit dem eigenen Ordner als Arbeitsordner; eigenes Fenster, nicht an uns gebunden
-        subprocess.Popen([str(exe)], cwd=str(exe.parent), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                         stderr=subprocess.DEVNULL, close_fds=True,
-                         creationflags=getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0))
+        from hilfen import losgeloest_starten
+        losgeloest_starten([exe], exe.parent)
     except OSError as fehler:
         return f"OBS ließ sich nicht starten: {fehler}"
     log.info("OBS gestartet (%s)", exe)

@@ -26,11 +26,13 @@ import sys
 from collections import defaultdict
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))  # Plugin-Module (sbplan ...) liegen eine Ebene hoeher
+
 import duplikate as dup
 import sbplan
 from marker_setzen import AUSLASSEN, lesen
 
-HIER = Path(__file__).resolve().parent
+HIER = Path(__file__).resolve().parent.parent  # Daten (whitelist.csv, sng_sicherung ...) im Plugin-Ordner
 UMZUG_NAME = "lieder_umzug.json"
 
 

@@ -7,6 +7,10 @@ import sys
 import tempfile
 from pathlib import Path
 
+from pathlib import Path as _Pfad
+
+sys.path.insert(0, str(_Pfad(__file__).resolve().parent.parent))  # Plugin-Module
+
 import marker_setzen as ms
 import sbplan
 

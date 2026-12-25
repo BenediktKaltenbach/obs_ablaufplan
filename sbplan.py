@@ -32,6 +32,8 @@ import threading
 import unicodedata
 from pathlib import Path, PureWindowsPath
 
+from sng import _dekodieren  # .sng-Zeichensatz (UTF-16, doppelt kodiert ...): nur dort gepflegt
+
 try:  # schneller und besser als difflib, im venv vorhanden
     from rapidfuzz import fuzz as _fuzz
 except Exception:  # pragma: no cover - Rueckfall
@@ -109,6 +111,25 @@ def _ini_abschnitte(text: str) -> dict[str, dict[str, str]]:
 def _expandiere(pfad: str, doku: Path) -> Path:
     p = re.sub(r"%my documents%", lambda _: str(doku), pfad, flags=re.I)
     return Path(os.path.expandvars(p))
+
+
+def ini_wert(abschnitt: str, schluessel: str) -> str | None:
+    """Ein Eintrag aus SongBeamer.ini (der eine Leser fuer alle Module), None wenn nicht da."""
+    try:
+        abschnitte = _ini_abschnitte(_lese_ini_text(_ini_pfad()))
+    except OSError:
+        return None
+    return abschnitte.get(abschnitt.casefold(), {}).get(schluessel.casefold())
+
+
+def ini_ordner(schluessel: str) -> Path | None:
+    """Ein Ordner aus [Directories] (FolienBaseDir, HintergrundBaseDir ...): %My Documents% und
+    Umgebungsvariablen aufgeloest, relativ = neben der INI. None, wenn nicht eingestellt."""
+    wert = ini_wert("directories", schluessel)
+    if not wert:
+        return None
+    ordner = _expandiere(wert, _eigene_dokumente())
+    return ordner if ordner.is_absolute() else _ini_pfad().parent / ordner
 
 
 def sb_ordner(neu: bool = False) -> dict:
@@ -355,7 +376,8 @@ def parse_dfm(text: str) -> dict:
     return _DfmParser(text).objekt()
 
 
-_ENDUNGEN = {
+# Die eine Liste der Dateiarten fuer alles (Plan, App, Ablauf, SongBeamer-Meldungen) - nur hier pflegen
+ENDUNGEN = {
     "lied": {".sng"},
     "bild": {".jpg", ".jpeg", ".png", ".bmp", ".gif", ".tif", ".tiff", ".webp", ".heic"},
     "praesentation": {".ppt", ".pptx", ".pps", ".ppsx", ".pdf", ".odp", ".key", ".xps"},
@@ -370,7 +392,7 @@ def typ_von(datei: str, stream_klasse: str | None = None) -> str:
     if stream_klasse and "slideshow" in stream_klasse.casefold():
         return "diashow"
     endung = PureWindowsPath(datei or "").suffix.casefold()
-    for typ, endungen in _ENDUNGEN.items():
+    for typ, endungen in ENDUNGEN.items():
         if endung in endungen:
             return typ
     return "diashow" if stream_klasse else "sonstiges"
@@ -684,26 +706,6 @@ def teil_norm(name: str) -> str:
 def alte_rechtschreibung(text: str) -> list[str]:
     """Woerter in alter Rechtschreibung (``daß``, ``muß``, ``Fluß`` ...), sortiert, ohne Doppelte."""
     return sorted({m.group(0) for m in ALT_SS.finditer(text)}, key=str.casefold)
-
-
-def _dekodieren(daten: bytes) -> str:
-    if daten.startswith((b"\xff\xfe", b"\xfe\xff")):
-        return daten.decode("utf-16", errors="replace")
-    if daten.startswith(b"\xef\xbb\xbf"):
-        text = daten[3:].decode("utf-8", errors="replace")
-    else:
-        try:
-            text = daten.decode("utf-8")
-        except UnicodeDecodeError:
-            text = daten.decode("cp1252", errors="replace")
-    if text.startswith("ÿþ"):
-        # Doppelt kodiert (UTF-16 als 1252 gelesen und als UTF-8 gespeichert), wie in sng.py
-        rest = text[2:]
-        if "\x00" in rest[:400]:
-            roh = bytes(ord(z) if ord(z) < 256 else ord(z.encode("cp1252", errors="replace")) for z in rest)
-            return roh.replace(b"\r\n\x00\r\n\x00", b"\r\x00\n\x00").decode("utf-16-le", errors="replace")
-        return rest.replace("\r\n \r\n ", "\r \n ")[0::2]
-    return text
 
 
 def _liederbuch(wert: str) -> list[tuple[str, str]]:

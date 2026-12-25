@@ -28,7 +28,7 @@ from pathlib import Path
 
 from PIL import ImageFont
 
-HIER = Path(__file__).resolve().parent
+HIER = Path(__file__).resolve().parent.parent  # Daten (whitelist.csv, sng_sicherung ...) im Plugin-Ordner
 sys.path.insert(0, str(HIER))
 import sbplan  # noqa: E402
 from marker_setzen import AUSLASSEN, lesen  # noqa: E402

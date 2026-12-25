@@ -305,7 +305,7 @@ Der Nutzer startet `einrichten.cmd`, oder du führst die Schritte selbst aus. De
       **MP4 spielt SongBeamer am Laptop nicht** (Dauer 0 s: Video über DirectShow, Windows hat dafür keinen MP4-Leser);
       AVI (MJPEG) und WMV gehen. Test-Dateien am Laptop: `Dokumente\SongBeamer\Test-PowerPoint.pptx`,
       `…\Videos\Test-Video.avi` (spielt), `…\Videos\Test-Video.mp4` (spielt nicht) – 23.12.2026.
-      Audio (Nutzer, 23.12.2026): `ENDUNGEN["audio"]` (mp3, wav, wma, m4a, ogg, flac, aac) ist Medium wie Video
+      Audio (Nutzer, 23.12.2026): `ENDUNGEN["audio"]` (mp3, wav, wma, m4a, ogg, flac, aac; mid/midi nur im SongBeamer-Plan) ist Medium wie Video
       (Suche, `sb_medium`, Abspielen/Stopp in der App). **SongBeamer hat für seinen Audio-Reiter keinen Fernbefehl**
       (24.12.2026: alle `SBAction_*` in SongBeamer.exe durchsucht; `Presenter_VideoPlay` springt auf den Video-Reiter, MP3 bleibt
       bei 0:00). Deshalb spielt das Plugin Audio selbst (`tonspieler.py`, Windows-MCI `type mpegvideo`, eigener Faden, nichts
@@ -418,9 +418,13 @@ Der Nutzer startet `einrichten.cmd`, oder du führst die Schritte selbst aus. De
     von OBS die Docks ein und läuft weiter. Das OBS-Skript darf bleiben: zweites Plugin endet sofort (Port belegt), sein
     „beenden“ trägt `"von": "obs"` und wird im eigenständigen Betrieb ignoriert. „OBS starten“ (`obs_starten`, auch
     vom Handy) im Hinweis „OBS läuft nicht“. Autostart nur am Kirchenrechner einrichten (über `run_in_terminal`).
-  - **Offen:** eingerückte Unterpunkte im Ablauf (`gliederung.py`, `test_gliederung.py`, LLM
-    entscheidet Punkt/Unterpunkte, Abendmahl immer alle). Ein Subagent hat angefangen; Dateien
-    sind ungeprüft und nicht im Repo, noch nicht in `ablauf.py` eingebunden.
+  - **Aufgeräumt (Nutzer, 25.12.2026), Verhalten unverändert:** je eine Stelle für den .sng-Zeichensatz
+    (`sng._dekodieren`), die Dateiarten (`sbplan.ENDUNGEN`; `songbeamer`, `ablauf.MEDIEN_ENDUNGEN` ohne MIDI,
+    `sbteil.BILD_ENDUNGEN` ohne TIFF/HEIC leiten sich davon ab), SongBeamer.ini (`sbplan.ini_wert`/`ini_ordner`;
+    `einstellungen.songbeamer_*` und `einrichten.py` rufen sie auf), Vorschau-JPEG und losgelöstes Starten
+    (`hilfen.py`). Einmal-Werkzeuge für die Liedbibliothek (Marker, Rechtschreibung, Duplikate, Bäume, Schrift,
+    Umbruch, Überschriften, MIDI lauschen) samt Tests in `werkzeuge\`; sie lesen und schreiben weiter im
+    Plugin-Ordner (`HIER` = eine Ebene höher). Neue gemeinsame Hilfen dorthin, nicht kopieren.
   - Fehlt ein Lied im SongBeamer-Plan, öffnet der Ablauf nichts (kein Raten über den Titel).
     Raten nur, wenn es gar keinen SongBeamer-Plan gibt.
 - **Rückkopplung beim Video** (Nutzer, 25.12.2026): Ursache war „Direct Monitor“ an der Focusrite. Dann läuft der Ton

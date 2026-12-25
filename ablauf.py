@@ -49,7 +49,8 @@ from songbeamer import ENDUNGEN, typ_von
 
 # Bilder/Praesentationen/Videos, die zu einem Ablaufpunkt gehoeren ("Medien")
 _PLUGIN_ORDNER = Path(__file__).resolve().parent
-MEDIEN_ENDUNGEN = ENDUNGEN["bild"] | ENDUNGEN["praesentation"] | ENDUNGEN["video"] | ENDUNGEN["audio"]
+# MIDI spielt der Tonspieler (MCI mpegvideo) nicht: im Ablauf nicht anbieten
+MEDIEN_ENDUNGEN = ENDUNGEN["bild"] | ENDUNGEN["praesentation"] | ENDUNGEN["video"] | (ENDUNGEN["audio"] - {".mid", ".midi"})
 MEDIEN_WORT_RE = re.compile(r"\b(bild|bilder|foto|fotos|powerpoint|ppt|pr(ä|ae)sentation|video|film|clip)\b", re.I)
 MEDIEN_FUELLWOERTER = {"eine", "einer", "einem", "einen", "dazu", "ueber", "über", "nach", "von", "mit", "und",
                        "der", "die", "das", "dem", "den", "zum", "zur", "fuer", "für", "auf", "beamer", "zeigen",
@@ -549,15 +550,11 @@ class Ablauf:
         k = (str(q), q.stat().st_mtime, breite)
         if k not in cache:
             try:
-                import io
-                from PIL import Image
-                with Image.open(q) as b:
-                    b.thumbnail((breite, breite))
-                    aus = io.BytesIO()
-                    b.convert("RGB").save(aus, "JPEG", quality=75)
+                from hilfen import jpeg_verkleinert
+                bild = jpeg_verkleinert(q, breite, qualitaet=75, quadrat=True)
                 if len(cache) > 200:
                     cache.clear()
-                cache[k] = aus.getvalue()
+                cache[k] = bild
             except Exception as fehler:
                 log.debug("Vorschaubild %s: %s", q, fehler)
                 return None

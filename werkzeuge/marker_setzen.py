@@ -33,7 +33,7 @@ import shutil
 import sys
 from pathlib import Path
 
-HIER = Path(__file__).resolve().parent
+HIER = Path(__file__).resolve().parent.parent  # Daten (whitelist.csv, sng_sicherung ...) im Plugin-Ordner
 NUMMER_RE = re.compile(r"^(\d{1,2})\s*\.\s*(.*)$")  # "1. Text" / "1." / "1.Text"
 REFRAIN_RE = re.compile(r"^(refrain|ref\.?|refr\.?|kehrvers|kv|chorus)\s*[:.]+\s*(.*)$", re.IGNORECASE)
 MARKER_DOPPELPUNKT_RE = re.compile(r"^((?:vers|strophe|refrain|chorus|bridge|br[üu]cke)(?:\s*\d+[a-z]?)?)\s*:\s*$", re.IGNORECASE)

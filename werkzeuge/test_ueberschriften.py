@@ -14,6 +14,10 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
+from pathlib import Path as _Pfad
+
+sys.path.insert(0, str(_Pfad(__file__).resolve().parent.parent))  # Plugin-Module
+
 import sbplan
 import strophen
 import ueberschriften_pruefen as up

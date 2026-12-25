@@ -18,7 +18,6 @@ import json
 import logging
 import os
 import socket
-import subprocess
 import sys
 import threading
 import time
@@ -108,9 +107,8 @@ def _starter(name: str) -> Path:
 
 
 def _los(exe: Path, skript: str) -> None:
-    subprocess.Popen([str(exe), str(HIER / skript)], cwd=HIER, close_fds=True,
-                     stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                     creationflags=subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP)
+    from hilfen import losgeloest_starten
+    losgeloest_starten([exe, HIER / skript], HIER)
 
 
 def plugin_starten() -> None:

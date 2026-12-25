@@ -13,7 +13,6 @@ Am Ende bietet er an, das Stream-Deck-Plugin zu bauen, und prueft den Autostart 
 
 from __future__ import annotations
 
-import ctypes
 import csv
 import json
 import os
@@ -23,7 +22,6 @@ import socket
 import subprocess
 import sys
 import time
-import uuid
 from collections import Counter
 from pathlib import Path
 
@@ -129,36 +127,6 @@ def toml_text(s: str) -> str:
     return json.dumps(s, ensure_ascii=False)  # JSON-Strings sind gueltige TOML-Strings
 
 
-def dokumente_ordner() -> Path:
-    """Der echte Dokumente-Ordner (kann umgeleitet sein, z. B. nach OneDrive)."""
-    try:
-        class GUID(ctypes.Structure):
-            _fields_ = [("a", ctypes.c_ulong), ("b", ctypes.c_ushort), ("c", ctypes.c_ushort),
-                        ("d", ctypes.c_ubyte * 8)]
-        g = GUID()
-        ctypes.memmove(ctypes.byref(g), uuid.UUID("{FDD39AD0-238F-46AF-ADB4-6C85480369C7}").bytes_le, 16)
-        p = ctypes.c_wchar_p()
-        if ctypes.windll.shell32.SHGetKnownFolderPath(ctypes.byref(g), 0, None, ctypes.byref(p)) == 0:
-            pfad = Path(p.value)
-            ctypes.windll.ole32.CoTaskMemFree(p)
-            return pfad
-    except (OSError, AttributeError):
-        pass
-    return Path.home() / "Documents"
-
-
-def lies_text(pfad: Path) -> str:
-    roh = pfad.read_bytes()
-    if roh.startswith((b"\xff\xfe", b"\xfe\xff")):
-        return roh.decode("utf-16")
-    if roh.startswith(b"\xef\xbb\xbf"):
-        return roh.decode("utf-8-sig")
-    try:
-        return roh.decode("utf-8")
-    except UnicodeDecodeError:
-        return roh.decode("cp1252")
-
-
 # --- Schritte ------------------------------------------------------------
 
 def schritt_umgebung() -> None:
@@ -184,14 +152,6 @@ def schritt_umgebung() -> None:
               "Liedtexte dann erst nach 60 s aus (Windows 10 ab 1803 hat curl).")
 
 
-def songbeamer_ini() -> Path | None:
-    kandidaten = [Path(os.environ.get("APPDATA", "")) / "SongBeamer" / "SongBeamer.ini"]
-    for basis in (os.environ.get("ProgramFiles"), os.environ.get("ProgramFiles(x86)")):
-        if basis:
-            kandidaten.append(Path(basis) / "SongBeamer" / "SongBeamer.ini")
-    return next((k for k in kandidaten if k.exists()), None)
-
-
 def schritt_liedordner() -> Path | None:
     titel("2. SongBeamer-Liedordner")
     s = "Liedordner"
@@ -199,18 +159,13 @@ def schritt_liedordner() -> Path | None:
     bisher = lade_einstellungen(TOML).bibliothek_ordner
     ordner = None
     aus_songbeamer = None  # Ordner, den SongBeamer selbst eingestellt hat
-    ini = songbeamer_ini()
-    if ini:
-        m = re.search(r"^FolienBaseDir=(.*)$", lies_text(ini), re.M)
-        if m:
-            roh = m.group(1).strip()
-            wert = roh.replace("%My Documents%", str(dokumente_ordner()))
-            wert = os.path.expandvars(wert)
-            ordner = Path(wert)
-            if not ordner.is_absolute():
-                ordner = ini.parent / ordner
-            aus_songbeamer = ordner
-            print(f"SongBeamer-Einstellung ({ini}): FolienBaseDir={roh}")
+    # derselbe Leser wie das Plugin bei [bibliothek] ordner = "auto" (sbplan.ini_ordner)
+    import sbplan
+    from einstellungen import songbeamer_liedordner
+    ini = sbplan._ini_pfad()
+    if ini.is_file():
+        ordner = aus_songbeamer = songbeamer_liedordner()
+        print(f"SongBeamer-Einstellung ({ini}): FolienBaseDir={sbplan.ini_wert('directories', 'FolienBaseDir') or '(leer)'}")
     else:
         print("SongBeamer.ini nicht gefunden.")
     while ordner is None or not ordner.is_dir():
