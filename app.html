@@ -81,6 +81,7 @@ body.breit #kopf .teilen { display: block; }
 #hoer-leiste.an { display: flex; }
 #hoer-leiste span { flex: 1; }
 #hoer-leiste button { padding: 4px 12px; }
+#hoer-db { min-width: 52px; text-align: center; font-variant-numeric: tabular-nums; }
 #hoer-pegel { width: 60px; height: 6px; background: #151a22; border-radius: 3px; overflow: hidden; flex: none; }
 #hoer-pegel div { height: 100%; width: 0; background: #9b6fe0; }
 .gross { min-height: 56px; font-weight: 700; width: 100%; }
@@ -288,7 +289,7 @@ input[type=text], input[type=number] { font: inherit; background: #151a22; color
   <button class="teilen" id="teilen-knopf" title="Tablet: Teile nebeneinander zeigen (Knöpfe links schalten Teile zu oder ab)">◫</button>
 </nav>
 <div id="demo-leiste"><span id="demo-text">Demo</span><button id="demo-ende">Beenden</button></div>
-<div id="hoer-leiste"><span>🎧 Du hörst den Stream-Ton (live)</span><div id="hoer-pegel"><div></div></div><button id="hoer-stopp">Stopp</button></div>
+<div id="hoer-leiste"><span>🎧 Stream-Ton (live)</span><div id="hoer-pegel"><div></div></div><button id="hoer-leiser" aria-label="Leiser">−</button><b id="hoer-db" title="Nur auf diesem Gerät – der Stream bleibt, wie er ist"></b><button id="hoer-lauter" aria-label="Lauter">＋</button><button id="hoer-stopp">Stopp</button></div>
 <div id="band-rahmen">
 <div id="band">
   <!-- 1. Ablauf: die vorhandene Handy-Ansicht -->
@@ -1646,13 +1647,32 @@ $("abgleich").onclick = async () => { await befehl({ aktion: "ton_abgleich" }); 
 // ======================= Abhoeren (Stream-Ton live) =======================
 // Roh-PCM (16 bit) per fetch-Strom, abgespielt mit kleinem Puffer (~150 ms). Geht auch ohne HTTPS.
 let hoer = null;
+// Hoerlautstaerke nur auf diesem Geraet (der Stream bleibt unberuehrt). Der Stream-Ton hat viel Luft nach oben und
+// war am Handy zu leise (Nutzer, 25.12.2026); der Begrenzer dahinter faengt laute Stellen ab.
+const HOER_MAX = 30;
+let hoerDb = (() => { const v = parseFloat(localStorage.getItem("hoerDb")); return v >= 0 && v <= HOER_MAX ? v : 12; })();
+function hoerKette(ctx) {
+  const laut = ctx.createGain(), grenze = ctx.createDynamicsCompressor(), aus = ctx.createGain();
+  laut.gain.value = 10 ** (hoerDb / 20);
+  grenze.threshold.value = -6; grenze.knee.value = 0; grenze.ratio.value = 20; grenze.attack.value = 0.002; grenze.release.value = 0.15;
+  aus.gain.value = 0.7;  // der Browser hebt hinter dem Begrenzer selbst etwas an
+  laut.connect(grenze); grenze.connect(aus); aus.connect(ctx.destination);
+  return laut;
+}
+function hoerLaut(d) {
+  hoerDb = Math.min(HOER_MAX, Math.max(0, hoerDb + d)); localStorage.setItem("hoerDb", hoerDb);
+  $("hoer-db").textContent = `+${hoerDb} dB`;
+  $("hoer-leiser").disabled = hoerDb <= 0; $("hoer-lauter").disabled = hoerDb >= HOER_MAX;
+  if (hoer?.laut) hoer.laut.gain.setTargetAtTime(10 ** (hoerDb / 20), hoer.ctx.currentTime, 0.03);
+}
 async function abhoerenStart() {
   if (hoer) return;
   const Ctx = window.AudioContext || window.webkitAudioContext;
   const ctx = new Ctx({ latencyHint: "interactive" });
   await ctx.resume();
   const ab = new AbortController();
-  hoer = { ctx, ab };
+  const laut = hoerKette(ctx);
+  hoer = { ctx, ab, laut };
   $("hoer-leiste").classList.add("an");
   if (ton) tonZeichnenSanft();
   try {
@@ -1679,11 +1699,11 @@ async function abhoerenStart() {
         const d = puffer.getChannelData(c);
         for (let i = 0; i < bilder; i++) { const x = pcm[i * kan + c] / 32768; d[i] = x; if (x > spitze) spitze = x; else if (-x > spitze) spitze = -x; }
       }
-      const quelle = ctx.createBufferSource(); quelle.buffer = puffer; quelle.connect(ctx.destination);
+      const quelle = ctx.createBufferSource(); quelle.buffer = puffer; quelle.connect(laut);
       const jetzt = ctx.currentTime;
       if (zeit < jetzt + 0.03 || zeit > jetzt + 0.6) zeit = jetzt + 0.15;  // neu einrasten (Aussetzer / zu weit vorn)
       quelle.start(zeit); zeit += puffer.duration;
-      $("hoer-pegel").firstElementChild.style.width = Math.round(Math.min(1, spitze) * 100) + "%";
+      $("hoer-pegel").firstElementChild.style.width = Math.round(Math.min(1, spitze * 10 ** (hoerDb / 20)) * 100) + "%";
       spitze *= 0.8;
     }
     toast("Abhören beendet (Verbindung zu).");
@@ -1699,6 +1719,7 @@ function abhoerenStopp() {
   $("hoer-leiste").classList.remove("an");
   if (ton) tonZeichnenSanft();
 }
+$("hoer-leiser").onclick = () => hoerLaut(-3); $("hoer-lauter").onclick = () => hoerLaut(3); hoerLaut(0);
 $("hoer-stopp").onclick = () => { abhoerenStopp(); if (ton) tonZeichnenSanft(); };
 addEventListener("resize", () => ton && tonZeichnen());
 // Spalten verschoben (oder Teil zu-/abgeschaltet): schon waehrend des Ziehens neu aufteilen

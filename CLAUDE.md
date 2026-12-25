@@ -217,6 +217,8 @@ Der Nutzer startet `einrichten.cmd`, oder du führst die Schritte selbst aus. De
       SongBeamer (`sbteil.py`, `/sb/status`, `sb_*`, `sbplan.folien_mit_text`). Prüfliste: TODO 6h.
       Stand abfragen: `Mischer._paaren` lernt Parameter-Change-Köpfe aus gleichzeitigen CC+SysEx (2× gesehen,
       eindeutig), `abgleich` fragt alle Kanäle (3n), `bei_bedarf_abfragen` alle 20 s, solange die App schaut.
+      Abhören hat eine eigene Hörlautstärke je Gerät (`hoerDb`, 0–30 dB, Standard +12, mit Begrenzer; Nutzer, 25.12.2026:
+      zu leise). Nur in der App, nie am Stream-Pegel drehen.
       OBS-Quellen als Kanal (`obs_ton.py`, eigene Verbindung wie Live-Bild, `obs_quellen` in mischer.json).
       Abhören (`abhoeren.py`, `/ton/abhoeren`, PCM 48 kHz roh, WASAPI-Loopback über `soundcard` vom
       OBS-Monitoring-Gerät `[ton] abhoeren_geraet`; leer = Windows-Eingang der OBS-Tonquelle aus `ton.py` per winmm, ohne Glocken/Filter).
