@@ -209,7 +209,7 @@ input[type=text], input[type=number] { font: inherit; background: #151a22; color
 .streifen .name.umbenennbar { cursor: pointer; }
 .stift { color: var(--leise); font-weight: 400; font-size: .85em; margin-left: 4px; }
 #detail-name.umbenennbar { cursor: pointer; }
-.kanal-zeile .heute { flex: 0 1 130px; min-width: 70px; padding: 6px 8px; font-size: 13px; }
+.kanal-zeile .heute { flex: 0 1 140px; min-width: 70px; padding: 6px 8px; font-size: 13px; }
 .streifen .name .fest { display: block; font-weight: 400; font-size: 10px; color: var(--leise); }
 #toast { position: fixed; left: 12px; right: 12px; bottom: 90px; background: #2d3a4d; padding: 10px 12px; border-radius: 10px;
   display: none; z-index: 30; }
@@ -1505,7 +1505,7 @@ function menueZeichnen() {
       z.append(g, s);
       if (kannUmbenennen(k)) {  // Name nur für diesen Gottesdienst, gleich neben dem festen (Nutzer, 25.12.2026)
         const h = document.createElement("input"); h.type = "text"; h.className = "heute"; h.maxLength = 40;
-        h.value = ton.namen?.[k.name] || ""; h.placeholder = "Name heute";
+        h.value = ton.namen?.[k.name] || ""; h.placeholder = "Alias für heute";
         h.title = `Name für ${k.name}, nur in diesem Gottesdienst (leer = fester Name)`;
         h.onkeydown = (ev) => { if (ev.key === "Enter") h.blur(); };
         h.onchange = async () => { await befehl({ aktion: "ablauf_kanal_name", name: k.name, wert: h.value.trim() }); tonHolen(); };

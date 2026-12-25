@@ -485,7 +485,7 @@ der lokalen KI.“ Vorschlag:
 - [ ] Am 01V96 die festen Kanäle benennen: Pult, Altar, Kanzel, Headset, Raum 1–3, PC usw. (am Pult je Kanal Kurzname,
       4 Zeichen, und Langname; oder mit Studio Manager). Die Namen gehören zur Pult-Szene: danach die Szene am Pult
       speichern (das Plugin speichert nie Pult-Szenen).
-- Wechselnde Namen für einen Gottesdienst (z. B. „Carla Gesang“ für Kanal 1) macht das Plugin selbst: Spalte „Heute“ im
+- Wechselnde Namen für einen Gottesdienst (z. B. „Carla Gesang“ für Kanal 1) macht das Plugin selbst: Spalte „Alias für heute“ im
   Reiter Mikros oder in der Ton-App auf den Kanalnamen tippen. Gilt nur für den geladenen Ablauf.
 - [ ] Bei der Gelegenheit prüfen: Speaker-Regler (Bus 1–4) und Bus/Aux-Ansicht in der Ton-App bewegen die Summen am Pult
       (Adressen aus kryops/01v96-remote, ungeprüft).

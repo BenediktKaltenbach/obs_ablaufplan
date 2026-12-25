@@ -354,8 +354,8 @@ Der Nutzer startet `einrichten.cmd`, oder du führst die Schritte selbst aus. De
       Namen für einen Gottesdienst (Nutzer, 25.12.2026): `Ablauf.kanal_namen` (Mikro → Name, z. B. Kanal1 → „Carla Gesang“), mit
       der Liste des Ablaufs gespeichert, neuer Ablauf = leer; Befehl `ablauf_kanal_name`, `/ton/status` → `namen`. Nur Anzeige
       (Ton-Streifen mit festem Namen klein darunter, Mikro-Chips über `mikroKurz`); geschaltet wird über den festen Namen.
-      Setzen: Ton-App Kanalnamen antippen, Dock Reiter Mikros Spalte „Heute“. Seit 25.12.2026
-      (Nutzer: neben dem Namen) auch am Mikro-Chip ✎ in Ablauf und Kategorien (`mk_alias`), im Ton-Menü ☰ („Name heute“) und im Titel der EQ-Seite. Feste Namen am Pult selbst: TODO.
+      Setzen: Ton-App Kanalnamen antippen, Dock Reiter Mikros Spalte „Alias für heute“. Seit 25.12.2026
+      (Nutzer: neben dem Namen) auch am Mikro-Chip ✎ in Ablauf und Kategorien (`mk_alias`), im Ton-Menü ☰ („Alias für heute“) und im Titel der EQ-Seite. Feste Namen am Pult selbst: TODO.
       Mikros bei H (Nutzer, 24.12.2026): Lied mit H beendet → `Mikros.punkt(vorab=True)`: An-Mikros des nächsten Punkts schon an.
       Nächste Folie laut Ablauf (Nutzer, 24.12.2026): `Ablauf.naechste_sb_seite()` → `/sb/status` `naechste` → Kachel mit
       gestricheltem, blassem Rand (`.folie.naechste`), z. B. der Refrain, der im Lied nur einmal steht.

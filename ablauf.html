@@ -344,7 +344,7 @@ function mikroChips(z, ziel, standard) {
   const chip = (n, w, namen) => `<span class="mkc ${w}${standard ? " std" : ""}" title="${namen ? esc(n) + ": " + esc(namen.join(", ")) + " – " : mikroKurz(n) !== n ? esc(n) + " – " : ""}${w === "an"
       ? "An-Mikro: wird für diesen Punkt eingeschaltet und geht danach immer aus, außer der nächste Punkt braucht es auch"
       : "Aus-Mikro: wird für diesen Punkt ausgeschaltet und danach wieder an (wenn es vorher an war)"}${standard ? " – Standard der Kategorie" : ""}"><span class="mi">${namen ? "👥" : w === "an" ? "🎤" : "🔇"}</span>${namen || !stand.punkte.length ? esc(mikroKurz(n)) : mkAlias === aliasKey(n)
-      ? `<input type="text" class="heute" data-aktion="mk_heute" data-name="${esc(n)}" value="${esc((stand.kanal_namen || {})[n] || "")}" placeholder="${esc(n)} heute" maxlength="40">`
+      ? `<input type="text" class="heute" data-aktion="mk_heute" data-name="${esc(n)}" value="${esc((stand.kanal_namen || {})[n] || "")}" placeholder="Alias für heute" maxlength="40">`
       : `<span class="nm" data-aktion="mk_alias" data-key="${esc(aliasKey(n))}" title="${esc(n)} – anklicken: Name für diesen Gottesdienst">${esc(mikroKurz(n))}</span>`}<button class="x" data-aktion="mk_weg" ${d} data-name="${esc((namen || [n]).join("\n"))}" title="Entfernen${ziel.i !== undefined ? " (nur bei diesem Punkt)" : ""}">×</button></span>`;
   const lang = n => { const a = (stand.kanal_namen || {})[n]; return a ? `${a} (${n})` : n; };
   const frei = w => m.kanaele.map(k => k.name).filter(n => !z[w].includes(n));
@@ -813,7 +813,7 @@ function mikroBereich(s) {
       ${m.szene.ist === null ? `<span class="marke" title="Das Pult meldet seine Szene erst beim nächsten Szenenwechsel (Program Change, am Pult MIDI → SETUP → Program Change Tx an). Zum Prüfen am Pult die Szene einmal aufrufen.">unbekannt</span>`
         : `<span class="marke ${m.szene.ist === m.szene.soll ? "gruen" : "gelb"}">${String(m.szene.ist).padStart(2, "0")}</span>`}
       <span class="leise">soll</span> <input type="number" class="mk-zahl" id="mk-szene" min="0" max="99" value="${m.szene.soll}"></div>
-    <table class="mk-tab"><tr class="leise"><td>Name</td>${s.punkte.length ? `<td title="Nur für den geladenen Gottesdienst, z. B. „Carla Gesang“. Danach gilt wieder der feste Name.">Heute</td>` : ""}<td>Kanal</td><td>Zustand</td><td>Fader</td><td>ON-Taste</td></tr>
+    <table class="mk-tab"><tr class="leise"><td>Name</td>${s.punkte.length ? `<td title="Nur für den geladenen Gottesdienst, z. B. „Carla Gesang“. Danach gilt wieder der feste Name.">Alias für heute</td>` : ""}<td>Kanal</td><td>Zustand</td><td>Fader</td><td>ON-Taste</td></tr>
     ${m.kanaele.map(k => `<tr>
       <td><input type="text" data-aktion="mk_name" data-alt="${esc(k.name)}" value="${esc(k.name)}"></td>
       ${s.punkte.length ? `<td><input type="text" data-aktion="mk_heute" data-name="${esc(k.name)}" value="${esc((s.kanal_namen || {})[k.name] || "")}" placeholder="—" style="width:110px" title="Name nur für diesen Gottesdienst (leer = fester Name)"></td>` : ""}
