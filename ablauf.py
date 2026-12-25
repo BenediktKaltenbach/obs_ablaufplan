@@ -124,6 +124,7 @@ def _anzeige(name: str) -> str:
 PRUEF_ABSTAND_S = 20  # so oft wird der SongBeamer-Ablaufplan neu geprueft
 KAMERA_FRIST_S = 5     # aeltere Umschaltwuensche (OBS war weg) verfallen
 VORSCHAU_NACH_S = 2.0  # Vorschau erst nach der Ueberblendung setzen (OBS tauscht sonst evtl. zurueck)
+GOTTESDIENST_DAUER_H = 6  # so lange nach der Startzeit gilt der Tag des Ablaufs noch als "heute" (ueber Mitternacht)
 HOTKEY_FRIST_S = 5     # aeltere Tastendruecke (Liedfilter war nicht verbunden) verfallen
 
 
@@ -432,8 +433,6 @@ class Ablauf:
         self.ordner_aus_dock = False  # True: im Dock gewaehlt (statt aus einstellungen.toml)
         self.hotkey_datei = stand_datei.with_name("ablauf_befehl.txt")
         self.hotkey_datei.unlink(missing_ok=True)  # Tastendruecke von vor dem Start gelten nicht
-        self._tasten: list[tuple[str, float]] = []  # Tasten vom Mischpult (beliebiger Faden)
-        self._tasten_lock = threading.Lock()
         self._laden_stand()
         if self.gemeinsam() is not None:  # Ordner kann erst aus dem Stand kommen: Kategorien von dort
             self._kategorien_laden()
@@ -1319,6 +1318,15 @@ class Ablauf:
                 for k in self.kategorien:
                     self.standard_kameras.setdefault(k["key"], "")
             self.nr += 1
+            # Zustand des bisherigen Punkts gilt nicht mehr (Video, Ton, Lied, Aufnahme)
+            self._video_stoppen(zurueck=False)
+            self._ton_stoppen()
+            self._video_laeuft = False
+            self._medium = None
+            self._abgeblendet = None
+            self._begonnen_bei = None
+            self._soll_pos = self._soll_fuer = None
+            self._aufnahme = None
             self.datei = name
             self.ueberschrift = zeilen[0]
             self.optionen, self._optionen_weg, self.fragen_offen = {}, set(), True
@@ -1488,9 +1496,9 @@ class Ablauf:
                 if x.get("ablaufpunkt") is False and not gestartet and i > 0 and not self.punkte[i - 1].get("anfang"):
                     davor = self.punkte[i - 1]
                     davor["notiz"] = list(davor.get("notiz") or []) + [p["text"]] + list(p.get("notiz") or [])
+                    vorher = list(self.punkte)
                     del self.punkte[i]
-                    if self.aktuell is not None and self.aktuell > i:
-                        self.aktuell -= 1
+                    self._indizes_umrechnen(vorher)
                     zu_text += 1
                 elif x.get("kategorie") in kats:
                     p["kategorie"], p["kategorie_ki"] = x["kategorie"], True
@@ -1610,8 +1618,7 @@ class Ablauf:
         if str(q).lower() not in (m["datei"].lower() for m in p["medien"]):
             p["medien"].append({"datei": str(q), "vorschlag": False})
         log.info("ABLAUF: '%s' bekommt %s", p["text"], q.name)
-        if i == self.aktuell and self._medium is None:
-            self._medium_oeffnen(p)
+        self._medium_nachtraeglich(i, p)
         self._liste_speichern()
         return True
 
@@ -1653,10 +1660,19 @@ class Ablauf:
                 p["medien"] = [m for m in p.get("medien", []) if not m.get("vorschlag")]
                 p["medien"].append({"datei": str(Path(wahl)), "vorschlag": False})
                 log.info("ABLAUF: '%s' bekommt %s", p["text"], Path(wahl).name)
-                if i == self.aktuell and self._medium is None:
-                    self._medium_oeffnen(p)
+                self._medium_nachtraeglich(i, p)
                 self._liste_speichern()
             self._geaendert()
+
+    def _medium_nachtraeglich(self, i: int, p: dict, vorschlag: bool = False) -> None:
+        """Am laufenden Punkt kam ein Medium dazu/weg (unter Sperre): nur vorbereiten, solange dort noch
+        nichts zu sehen ist. Laeuft dort schon das Lied (oder ein Video), wartet es auf den
+        naechsten Punktwechsel - sonst laedt SongBeamer mitten im Lied das Bild (25.12.2026)."""
+        if i != self.aktuell or self._video_laeuft or self._begonnen_bei == i:
+            return
+        if (self._medium_gezeigt if vorschlag else self._medium is not None):
+            return  # es laeuft schon ein Medium dieses Punkts
+        self._medium_oeffnen(p)
 
     def _medium_oeffnen(self, p: dict) -> bool:
         """Punkt kommt dran und hat ein Bild/eine PowerPoint: gleich in SongBeamer oeffnen.
@@ -1677,15 +1693,30 @@ class Ablauf:
         return True
 
     # --- Weiterschalten --------------------------------------------------------
+    def _heute(self) -> str:
+        """Der Tag, der fuer den Ablauf als "heute" gilt: nach Mitternacht (Christmette, Silvester) noch bis
+        GOTTESDIENST_DAUER_H nach der Startzeit der Tag des Ablaufs - sonst schaltete die Automatik ab 0:00
+        nichts mehr und das Dock nannte den laufenden Ablauf "vergangen" (25.12.2026)."""
+        heute = datetime.date.today()
+        if self.datum and self.startzeit:
+            try:
+                h, m = map(int, self.startzeit.split(":"))
+                beginn = datetime.datetime.combine(datetime.date.fromisoformat(self.datum), datetime.time(h, m))
+            except ValueError:
+                return heute.isoformat()
+            if beginn.date() < heute and datetime.datetime.now() < beginn + datetime.timedelta(hours=GOTTESDIENST_DAUER_H):
+                return self.datum
+        return heute.isoformat()
+
     def begonnen(self) -> bool:
         """Erst ab der Startzeit (am Tag des Ablaufs) wird automatisch weitergeschaltet."""
         if not self.startzeit:
             return False
-        heute = datetime.date.today()
-        if self.datum and self.datum != heute.isoformat():
+        heute = self._heute()
+        if self.datum and self.datum != heute:
             return False
         h, m = map(int, self.startzeit.split(":"))
-        return datetime.datetime.now() >= datetime.datetime.combine(heute, datetime.time(h, m))
+        return datetime.datetime.now() >= datetime.datetime.combine(datetime.date.fromisoformat(heute), datetime.time(h, m))
 
     def anfang_ab(self) -> datetime.datetime | None:
         """Ab wann die Anfangsszene gezeigt wird (Startzeit minus Vorlauf), am Tag des Ablaufs."""
@@ -1728,6 +1759,9 @@ class Ablauf:
         self._stream_start_offen = True
         self._geaendert()  # gemerkt, auch ueber einen Neustart des Liedfilters
 
+    def _anfang_schluessel(self) -> str:
+        return f"{self.datei}|{self.datum}|{self.startzeit}"
+
     def _anfang_pruefen(self) -> None:
         """Erster Punkt "Vor Beginn" (Anfangsszene): x Minuten vor der Startzeit kommt er von
         selbst dran - nur solange noch kein Punkt dran war und hoechstens bis eine halbe Stunde
@@ -1737,7 +1771,7 @@ class Ablauf:
             return
         if not (self.kameras_schalten() or self.automatik):
             return  # beides von Hand
-        schluessel = f"{self.datei}|{self.datum}|{self.startzeit}"
+        schluessel = self._anfang_schluessel()
         jetzt = datetime.datetime.now()
         if (self._anfang_fuer == schluessel or self.aktuell is not None or any(p["erledigt"] for p in self.punkte)
                 or not ab <= jetzt < ab + datetime.timedelta(minutes=self.anfang_vorlauf_min + 30)):
@@ -2013,7 +2047,7 @@ class Ablauf:
         # Fehlt ein Lied: die freien Lieder des offenen SongBeamer-Plans zum Antippen anbieten (Nutzer, 25.12.2026) -
         # nur wenn der Plan zu diesem Gottesdienst gehört: andere Lieder passen schon oder der Ablauf ist von heute,
         # nie bei einem vergangenen Ablauf oder dem Plan eines anderen Gottesdienstes
-        heute = datetime.date.today().isoformat()
+        heute = self._heute()
         gehoert = bool(col is not None and uebrig and not anderer_plan and not (datum and datum < heute)
                        and (any(zuordnung) or datum == heute))
         frei = [{"pfad": str(e["datei"]), "name": sbplan.anzeige(Path(e["datei"]).stem)}
@@ -2170,6 +2204,9 @@ class Ablauf:
         self._video_stoppen(zurueck=False)  # Punktwechsel mitten im Video: Video aus, Kamera des neuen Punkts
         self._ton_stoppen()
         self.aktuell = i
+        # Der Gottesdienst laeuft: die Anfangsszene nie mehr von selbst (auch nicht nach Neuladen
+        # desselben Ablaufs oder Neustart; gespeichert im Stand)
+        self._anfang_fuer = self._anfang_schluessel()
         p = self.punkte[i]
         p["erledigt"] = False
         kamera = self.kamera_von(p) if self.kameras_schalten() else ""
@@ -2316,10 +2353,12 @@ class Ablauf:
             self.aktuell = None
             self._medium = None
             log.info("ABLAUF: alle Punkte erledigt")
-            if war_dran and self.schluss_szene and self.kameras_schalten():
-                # nach dem Nachspiel/Schlusslied: Schluss-Szene
+            if war_dran and self.schluss_szene:
+                # nach dem Nachspiel/Schlusslied: Schluss-Szene und Stream-Ende - auch wenn die Kameras von Hand
+                # laufen (Kameramann; Nutzer, 25.12.2026: das Ende kommt trotzdem von selbst)
                 self._kamera_offen = (self.schluss_szene, time.monotonic())
-                log.info("ABLAUF: Schluss-Szene '%s' live", self.schluss_szene)
+                log.info("ABLAUF: Schluss-Szene '%s' live%s", self.schluss_szene,
+                         "" if self.kameras_schalten() else " (Kameras sonst von Hand)")
                 if self.stream_beenden_nach_s > 0:
                     self._stream_ende_um = time.monotonic() + self.stream_beenden_nach_s
                     log.info("ABLAUF: Stream endet in %d s (abbrechbar im Dock)", self.stream_beenden_nach_s)
@@ -2336,17 +2375,9 @@ class Ablauf:
             return
         self._setze_aktuell(j, "zurueck")  # rueckwaerts: nur dieser Punkt wird wieder offen
 
-    def taste(self, befehl: str) -> None:
-        """Taste am Mischpult (User-Taste, MIDI-Faden): wirkt wie der OBS-Hotkey gleichen Namens
-        und wird wie dieser im Hauptfaden abgearbeitet (hotkeys_pruefen)."""
-        with self._tasten_lock:
-            self._tasten.append((befehl, time.time()))
-
     def hotkeys_pruefen(self) -> None:
-        """Tastendruecke aus OBS (liedfilter_obs.lua) und vom Mischpult abarbeiten - Hauptfaden."""
-        with self._tasten_lock:
-            zeilen = [w for befehl, zeit in self._tasten for w in (befehl, str(zeit))]
-            self._tasten.clear()
+        """Tastendruecke aus OBS (liedfilter_obs.lua) abarbeiten - Hauptfaden."""
+        zeilen: list[str] = []
         if self.hotkey_datei.exists():
             arbeit = self.hotkey_datei.with_suffix(".wird_gelesen")
             try:
@@ -2796,6 +2827,15 @@ class Ablauf:
             self.ordner_waehlen()
             return
         with self.lock:
+            # Befehl fuer Punkt Nr. i aus einer veralteten Ansicht (am PC wurde inzwischen ein Punkt entfernt oder
+            # verschoben, das Handy zeigt noch die alte Liste): ablehnen statt den Nachbarpunkt zu treffen
+            i, text = b.get("index"), b.get("punkt_text")
+            if isinstance(i, int) and isinstance(text, str) and not (
+                    0 <= i < len(self.punkte) and self.punkte[i]["text"] == text):
+                log.info("ABLAUF: Befehl %s fuer '%s' verworfen - die Liste hat sich inzwischen geaendert", aktion, text)
+                self._melden("Der Ablauf hat sich inzwischen geändert – bitte nochmal tippen", fehler=True)
+                self._geaendert(speichern=False)
+                return
             if aktion == "ablauf_laden":
                 self.laden(str(b.get("datei", "")))
                 return
@@ -2975,10 +3015,9 @@ class Ablauf:
                     nach = b.get("nach")
                     if not isinstance(nach, int) or not 0 <= nach < len(self.punkte) or nach == i:
                         return
-                    laufend = self.punkte[self.aktuell] if self.aktuell is not None else None
+                    vorher = list(self.punkte)
                     self.punkte.insert(nach, self.punkte.pop(i))
-                    if laufend is not None:
-                        self.aktuell = next(k for k, q in enumerate(self.punkte) if q is laufend)
+                    self._indizes_umrechnen(vorher)
                     log.info("ABLAUF: '%s' verschoben auf Platz %d", p["text"], nach + 1)
                     self._liste_speichern()
                     self._pruefung_um = 0.0
@@ -3038,24 +3077,46 @@ class Ablauf:
                         medien[j]["vorschlag"] = False
                         log.info("ABLAUF: Vorschlag uebernommen: %s", Path(medien[j]["datei"]).name)
                     self._liste_speichern()
-                    if i == self.aktuell and not self._medium_gezeigt:
-                        self._medium_oeffnen(p)
+                    self._medium_nachtraeglich(i, p, vorschlag=True)
                 else:
                     return
             self._geaendert()
 
+    def _indizes_umrechnen(self, vorher: list[dict]) -> None:
+        """Nach Loeschen/Verschieben/Einfuegen (unter Sperre): alles, was sich einen Punkt ueber seinen
+        Platz merkt, wandert mit dem Punkt mit (laufender Punkt, Lied begonnen, Soll-Folie, Aufnahme).
+        Vorher wurde manches verworfen: dann zeigte Weiter auf der letzten Strophe wieder Strophe 1."""
+        def neu(i):
+            if not isinstance(i, int) or not 0 <= i < len(vorher):
+                return None
+            return next((k for k, q in enumerate(self.punkte) if q is vorher[i]), None)
+        if self.aktuell is not None:
+            a = neu(self.aktuell)
+            if a is None:  # der laufende Punkt ist weg: nichts schalten, nur vergessen
+                self._video_laeuft = False
+                self.aktuell, self._medium, self._abgeblendet = None, None, None
+            else:
+                self.aktuell = a
+        self._begonnen_bei = neu(self._begonnen_bei)
+        if self._soll_fuer is not None:
+            k = neu(self._soll_fuer[0])
+            self._soll_fuer = (k, self._soll_fuer[1]) if k is not None else None
+            if k is None:
+                self._soll_pos = None
+        if self._aufnahme is not None:
+            k = neu(self._aufnahme.get("i"))
+            if k is None:
+                self._aufnahme = None
+            else:
+                self._aufnahme["i"] = k
+
     def _punkt_loeschen(self, i: int) -> None:
         """Punkt i aus der Liste nehmen (unter Sperre). Der laufende Punkt verliert nur seine
         Markierung - es wird nichts geschaltet."""
+        vorher = list(self.punkte)
         p = self.punkte.pop(i)
         log.info("ABLAUF: Punkt geloescht: %s", p["text"])
-        if self.aktuell is not None:
-            if i == self.aktuell:
-                self._video_laeuft = False  # nichts schalten, nur vergessen
-                self.aktuell, self._medium, self._abgeblendet = None, None, None
-            elif i < self.aktuell:
-                self.aktuell -= 1
-        self._begonnen_bei = None
+        self._indizes_umrechnen(vorher)
         self._geloescht.add(p["text"])
 
     # --- Ordner der Ablaeufe im Dock waehlen ------------------------------------
@@ -3465,10 +3526,15 @@ class Ablauf:
         # (Nutzer, 24.12.2026); kommt danach wieder eine Folie, ist _abgeblendet weg und sie gehen wieder aus
         vorab = bool(p is not None and q is not None and self._abgeblendet and not self._video_laeuft
                      and self._ist_lied_des_punkts(p, self._abgeblendet))
-        fuer = (self.aktuell, text, kategorie, naechste, json.dumps(eigen), json.dumps(naechste_eigen), vorab)
+        # alle Punkte durch: Gottesdienst vorbei - dann geht auch ein Headset mit "anlassen" aus
+        ende = bool(p is None and self.punkte and all(x["erledigt"] for x in self.punkte))
+        fuer = (self.aktuell, text, kategorie, naechste, json.dumps(eigen), json.dumps(naechste_eigen), vorab, ende)
         if fuer != self._mikros_fuer:
             self._mikros_fuer = fuer
-            self.mikros.punkt(kategorie, text, naechste, eigen=eigen, naechste_eigen=naechste_eigen, vorab=vorab)
+            if ende:
+                self.mikros.punkt(kategorie, text, naechste, eigen=eigen, naechste_eigen=naechste_eigen, vorab=vorab, ende=True)
+            else:
+                self.mikros.punkt(kategorie, text, naechste, eigen=eigen, naechste_eigen=naechste_eigen, vorab=vorab)
 
     # --- SongBeamer-Ablaufplan (.col) schreiben, Lieder/Medien einfuegen ---------------
     def _col_datei_name(self, p: dict) -> str:
@@ -3658,9 +3724,9 @@ class Ablauf:
         else:
             neu = self._punkt_neu(_anzeige(q.stem), "lied")
             neu["lied"] = self._portabel(str(q))
+            vorher = list(self.punkte)
             self.punkte.insert(i + 1, neu)
-            if self.aktuell is not None and self.aktuell > i:
-                self.aktuell += 1
+            self._indizes_umrechnen(vorher)
         log.info("ABLAUF: Lied eingefuegt bei '%s': %s", p["text"], q.name)
         self.fragen_offen = True
         self._liste_speichern()
@@ -3941,7 +4007,7 @@ class Ablauf:
                 "ueberschrift": self.ueberschrift, "startzeit": self.startzeit, "datum": self.datum,
                 "anfang_szene": self.anfang_szene, "schluss_szene": self.schluss_szene,
                 "anfang_ab": self.anfang_ab().strftime("%H:%M") if self.anfang_ab() else None,
-                "heute": datetime.date.today().isoformat(), "begonnen": self.begonnen(),
+                "heute": self._heute(), "begonnen": self.begonnen(),
                 "automatik": self.automatik, "aktuell": self.aktuell, "punkte": punkte, "ki_laeuft": self.ki_laeuft,
                 "kategorien": [dict(k, stichworte=self.stichworte.get(k["key"], []),
                                     fest=k["key"] in KATEGORIEN_FEST) for k in self.kategorien],
@@ -3995,6 +4061,7 @@ class Ablauf:
                  "schon_geladen": self._schon_geladen,
                  "nah": self.nah, "nah_szenen": self.nah_szenen,
                  "stream_start_fuer": self._stream_start_fuer, "stream_start_aus_fuer": self._stream_start_aus_fuer,
+                 "anfang_fuer": self._anfang_fuer,
                  "ordner": str(self.ordner) if self.ordner_aus_dock else "",
                  "optionen": self.optionen, "optionen_weg": sorted(self._optionen_weg), "kanal_namen": self.kanal_namen,
                  "punkte": [{k: v for k, v in p.items() if k not in ("titel", "sb", "warnungen", "vorschlag")}
@@ -4164,6 +4231,7 @@ class Ablauf:
         # nach einem Neustart den Stream nicht nochmal starten, wenn er heute schon gestartet wurde
         self._stream_start_fuer = d.get("stream_start_fuer", "")
         self._stream_start_aus_fuer = d.get("stream_start_aus_fuer", "")
+        self._anfang_fuer = str(d.get("anfang_fuer", ""))
         if d.get("ordner"):  # im Dock gewaehlter Ordner geht vor einstellungen.toml
             self.ordner = Path(d["ordner"])
             self.ordner_aus_dock = True

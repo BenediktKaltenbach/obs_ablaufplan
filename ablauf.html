@@ -277,6 +277,9 @@ const abschnitt = (k, titel, inhalt, offen) =>
 
 async function befehl(daten) {
   daten.nr = stand ? stand.nr : 0;
+  // Punkt mitschicken: hat sich die Liste inzwischen geaendert, lehnt das Plugin ab statt den Nachbarn zu treffen
+  if (stand && Number.isInteger(daten.index) && stand.punkte && stand.punkte[daten.index])
+    daten.punkt_text = stand.punkte[daten.index].text;
   try {
     const r = await fetch("/befehl", { method: "POST", headers: { "X-Liedfilter": "1", "Content-Type": "application/json" },
                                        body: JSON.stringify(daten) });
@@ -795,7 +798,7 @@ function handyBereich(s) {
 function mikroBereich(s) {
   const m = s.mikros;
   if (!m) return "";
-  m.szene = m.szene || { ist: null, soll: 2 }; m.tasten = m.tasten || {};
+  m.szene = m.szene || { ist: null, soll: 2 };
   return `<div class="leise" style="margin-top:6px">${m.verbunden
       ? "Pult verbunden: " + esc(m.port) + (m.senden ? "" : " <span class='marke gelb' title='Kein MIDI-Ausgang zum Pult: mitlesen geht, schalten nicht'>nur lesen</span>")
         + (m.etwas_empfangen ? "" : ` <span class="marke" title="Normal, bis jemand am Pult eine Taste drückt oder einen Fader bewegt. Kommt dann immer noch nichts: am Pult MIDI → SETUP → Tx (Senden) einschalten.">noch nichts empfangen</span>`)
@@ -804,13 +807,6 @@ function mikroBereich(s) {
       ${m.szene.ist === null ? `<span class="marke" title="Das Pult meldet seine Szene erst beim nächsten Szenenwechsel (Program Change, am Pult MIDI → SETUP → Program Change Tx an). Zum Prüfen am Pult die Szene einmal aufrufen.">unbekannt</span>`
         : `<span class="marke ${m.szene.ist === m.szene.soll ? "gruen" : "gelb"}">${String(m.szene.ist).padStart(2, "0")}</span>`}
       <span class="leise">soll</span> <input type="number" class="mk-zahl" id="mk-szene" min="0" max="99" value="${m.szene.soll}"></div>
-    <div class="zeile" style="margin-top:6px"><span class="leise">Tasten am Pult</span>
-      ${["zurueck", "weiter"].map(t => { const n = t === "weiter" ? "Weiter" : "Zurück";
-        return m.lernen === "taste:" + t
-          ? `<span class="marke gelb">Taste für ${n} drücken …</span> <button class="klein" data-aktion="mk_lernen_abbrechen">Abbrechen</button>`
-          : `<button class="klein" data-aktion="mk_taste_lernen" data-wert="${t}" title="Klicken, dann am Pult die Taste drücken (gedacht: USER DEFINED KEY ${t === "weiter" ? 8 : 7}). Wirkt wie der OBS-Hotkey „Ablauf: ${n}“.">${n}: ${m.tasten[t] ? "gelernt ✓" : "Lernen"}</button>`
-            + (m.tasten[t] ? `<button class="klein" data-aktion="mk_taste_vergessen" data-wert="${t}" title="Zuordnung löschen">×</button>` : "");
-      }).join(" ")}</div>
     <table class="mk-tab"><tr class="leise"><td>Name</td>${s.punkte.length ? `<td title="Nur für den geladenen Gottesdienst, z. B. „Carla Gesang“. Danach gilt wieder der feste Name.">Heute</td>` : ""}<td>Kanal</td><td>Zustand</td><td>Fader</td><td>ON-Taste</td></tr>
     ${m.kanaele.map(k => `<tr>
       <td><input type="text" data-aktion="mk_name" data-alt="${esc(k.name)}" value="${esc(k.name)}"></td>
@@ -1253,8 +1249,6 @@ document.addEventListener("click", ev => {
   else if (el.dataset.aktion === "mk_fader_normal") befehl({ aktion: "mikro_fader_normal", name: el.dataset.name });
   else if (el.dataset.aktion === "mk_fader_lernen") befehl({ aktion: "mikro_fader_lernen", name: el.dataset.name });
   else if (el.dataset.aktion === "mk_fader_vergessen") befehl({ aktion: "mikro_fader_vergessen", name: el.dataset.name });
-  else if (el.dataset.aktion === "mk_taste_lernen") befehl({ aktion: "mikro_taste_lernen", wert: el.dataset.wert });
-  else if (el.dataset.aktion === "mk_taste_vergessen") befehl({ aktion: "mikro_taste_vergessen", wert: el.dataset.wert });
   else if (el.dataset.aktion === "mk_schalten") befehl({ aktion: "mikro_schalten", name: el.dataset.name, wert: !!el.dataset.wert });
   else if (el.id === "b-mk-gruppe") {
     const n = $("mk-gruppe-name").value.trim();

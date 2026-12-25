@@ -21,8 +21,6 @@
   auf dem ueblichen Stand stehen lassen = "normal"). Steht er nahe -unendlich, obwohl das Mikro
   beim laufenden oder naechsten Punkt an sein soll, warnt das Dock; deutlich unter "normal" gibt
   einen leiseren Hinweis.
-- Fernbedienung: zwei Tasten am Pult (gedacht: USER DEFINED KEYS 7 = Zurueck, 8 = Weiter) werden
-  gelernt wie ON-Tasten und wirken wie die OBS-Hotkeys "Ablauf: Zurueck/Weiter".
 - Pult-Szene: Das Pult meldet einen Szenenwechsel als Program Change. Steht es nicht auf der
   Soll-Szene (Standard 02), warnt das Dock. Den Stand beim Start kennt man erst nach dem ersten
   Szenenwechsel.
@@ -31,7 +29,7 @@
 - Gespeichert in mischpult.json (im Git-Repo: gilt fuer das Pult der Kirche, nicht je Rechner).
 
 AM ECHTEN PULT NOCH ZU PRUEFEN (Stand 21.12.2026, KIRCHENRECHNER_TODO.md Abschnitt 5):
-Program-Change-Nummer <-> Szene (mischpult.szene_aus_programm), was die User-Tasten senden,
+Program-Change-Nummer <-> Szene (mischpult.szene_aus_programm),
 Fader-CC grob/fein, Erkennen eines gezogenen USB-Kabels.
 """
 
@@ -48,8 +46,6 @@ log = logging.getLogger("liedfilter")
 NEU_VERBINDEN_S = 20
 NEU_VERBINDEN_NACH_TRENNUNG_S = 5   # nach einem gezogenen Kabel schneller wieder versuchen
 PRUEFEN_S = 2                       # so oft nachsehen, ob das Pult noch da ist
-TASTE_SPERRE_S = 0.4                # Doppelmeldungen einer Taste (Prellen) zusammenfassen
-TASTEN = ("zurueck", "weiter")
 FADER_UNTEN = 0.12        # Anteil des Faderwegs: darunter "nahe -unendlich" (verdaechtig)
 FADER_DEUTLICH_UNTER = 0.30  # so viel (Anteil des Wegs) unter "normal" gibt einen Hinweis
 # Video ("film"): die An-Mikros der Kategorie Film werden immer geschaltet (auch "von Hand"),
@@ -102,7 +98,7 @@ class Mikros:
         self._aus_um: dict[str, float] = {}  # Alias -> wann ausschalten
         self._an_offen: list[str] = []  # sofort einzuschalten
         self._fader_offen: list[str] = []  # Video: Fader dieser Mikros pruefen (zu weit unten -> hochziehen)
-        self._lernen: str | None = None   # Alias, "fader:<Alias>" oder "taste:<zurueck|weiter>"
+        self._lernen: str | None = None   # Alias oder "fader:<Alias>"
         self._lernen_bis = 0.0
         self._lauf = False
         self._wecker = threading.Event()
@@ -110,9 +106,6 @@ class Mikros:
         self._geprueft = 0.0
         self.getrennt_um: float | None = None  # time.time() einer Trennung waehrend des Betriebs
         # Fernbedienung, Szene, Fader
-        self.tasten: dict[str, str] = {t: "" for t in TASTEN}  # aktion -> MIDI-Schluessel
-        self.bei_taste = None  # bei_taste("weiter" | "zurueck"), gesetzt von liedfilter.py
-        self._taste_zuletzt: dict[str, float] = {}
         self.szene_soll = 2
         self.szene_ist: int | None = None
         self._naechste: str | None = None  # Kategorie des naechsten Punkts
@@ -141,8 +134,6 @@ class Mikros:
                             for g, m in d.get("gruppen", {}).items() if isinstance(m, list)}
             self.automatisch = bool(d.get("automatisch", False))
             self.aus_verzoegerung_s = float(d.get("aus_verzoegerung_s", 3.0))
-            tasten = d.get("tasten", {}) if isinstance(d.get("tasten"), dict) else {}
-            self.tasten = {t: str(tasten.get(t, "")) for t in TASTEN}
             try:
                 self.szene_soll = int(d.get("szene_soll", 2))
             except (TypeError, ValueError):
@@ -152,7 +143,6 @@ class Mikros:
         with self.lock:
             daten = {"automatisch": self.automatisch, "aus_verzoegerung_s": self.aus_verzoegerung_s,
                      "szene_soll": self.szene_soll,
-                     "tasten": dict(self.tasten),
                      "kanaele": self.kanaele,
                      "kategorien": {k: v for k, v in self.kategorien.items() if v["an"] or v["aus"]},
                      "gruppen": self.gruppen}
@@ -285,7 +275,7 @@ class Mikros:
 
     def eingerichtet(self) -> bool:
         """Wird das Pult hier ueberhaupt benutzt (etwas gelernt)? Sonst keine roten Hinweise oben."""
-        return any(k["midi"] or k.get("fader") for k in self.kanaele) or any(self.tasten.values())
+        return any(k["midi"] or k.get("fader") for k in self.kanaele)
 
     def hinweise(self) -> list[dict]:
         """Wichtige Pult-Hinweise fuer oben im Dock: Verbindung weg, falsche Szene."""
@@ -303,17 +293,27 @@ class Mikros:
 
     # --- Ablauf ------------------------------------------------------------------
     def punkt(self, kategorie: str | None, text: str = "", naechste: str | None = None,
-              eigen: dict | None = None, naechste_eigen: dict | None = None, vorab: bool = False) -> None:
+              eigen: dict | None = None, naechste_eigen: dict | None = None, vorab: bool = False,
+              ende: bool = False) -> None:
         """Vom Ablauf beim Punktwechsel (kategorie None und eigen None = kein Punkt dran).
         eigen = eigene Mikro-Listen des Punkts ({"an": [...], "aus": [...]}, None = Standard der
         Kategorie); naechste/naechste_eigen = dasselbe fuer den naechsten offenen Punkt (Fader vorab).
-        vorab: dessen An-Mikros schon jetzt einschalten (Lied mit H beendet)."""
+        vorab: dessen An-Mikros schon jetzt einschalten (Lied mit H beendet).
+        ende: der Gottesdienst ist vorbei - auch Mikros mit "nach dem Punkt anlassen" (Headset) gehen aus
+        (Nutzer, 25.12.2026)."""
         with self.lock:
             if vorab and not self._vorab:
                 log.info("MIKROS: Lied zu Ende (H) – Mikros für den nächsten Punkt schon an")
             self._kategorie, self._punkt, self._naechste, self._vorab = kategorie, text, naechste, vorab
             self._eigen, self._naechste_eigen = eigen, naechste_eigen
             self._umstellen()
+            if ende and kategorie is None and eigen is None and self.automatisch:
+                jetzt = time.monotonic()
+                for k in self.kanaele:
+                    if k.get("bleibt") and self.ist(k["name"]) is not False:
+                        self._vorher.pop(k["name"], None)
+                        log.info("MIKROS: %s nach dem Gottesdienst aus", k["name"])
+                        self._planen(k["name"], False, jetzt)
             self.version += 1
         self._wecker.set()
 
@@ -413,17 +413,10 @@ class Mikros:
                 self.version += 1
 
     def _pult_meldung(self, schluessel: str, wert: int, roh: bytes) -> None:
-        aktion = None
         with self.lock:
             if self._lernen:
-                return  # waehrend des Lernens loest keine Taste etwas aus
-            taste = next((t for t, s in self.tasten.items() if s and s == schluessel), None)
-            if taste is not None:
-                jetzt = time.monotonic()
-                if wert > 0 and jetzt - self._taste_zuletzt.get(taste, 0) > TASTE_SPERRE_S:
-                    self._taste_zuletzt[taste] = jetzt
-                    aktion = taste
-            elif schluessel.startswith("pc:"):
+                return
+            if schluessel.startswith("pc:"):
                 szene = _szene_aus(schluessel)
                 if szene is not None and szene != self.szene_ist:
                     self.szene_ist = szene
@@ -432,9 +425,6 @@ class Mikros:
                     self.version += 1
             if any(k["midi"] == schluessel or k.get("fader") == schluessel for k in self.kanaele):
                 self.version += 1  # Zustand im Dock neu zeigen
-        if aktion and self.bei_taste is not None:
-            log.info("PULT: Taste '%s'", aktion)
-            self.bei_taste(aktion)
 
     def _schleife(self) -> None:
         while self._lauf:
@@ -511,9 +501,8 @@ class Mikros:
             if self._lernen != name:
                 return  # abgebrochen
             self._lernen = None
-            if schluessel and (schluessel in self.tasten.values()
-                               or any(k.get("fader") == schluessel for k in self.kanaele)):
-                self._melden(f"„{name}“: diese Meldung ist schon als Taste oder Fader gelernt", fehler=True)
+            if schluessel and any(k.get("fader") == schluessel for k in self.kanaele):
+                self._melden(f"„{name}“: diese Meldung ist schon als Fader gelernt", fehler=True)
                 return
             k = self._kanal(name)
             if not schluessel or k is None:
@@ -542,7 +531,7 @@ class Mikros:
                 self._melden(f"„{name}“: keine Faderbewegung erkannt" if self.verbunden
                              else "Pult nicht verbunden – Lernen geht nicht", fehler=True)
                 return
-            if schluessel == k["midi"] or schluessel in self.tasten.values():
+            if schluessel == k["midi"]:
                 self._melden(f"„{name}“: das war keine Faderbewegung (Taste?) – nochmal", fehler=True)
                 return
             for anderer in self.kanaele:
@@ -554,30 +543,6 @@ class Mikros:
             if not self.meldung or time.time() - self.meldung["zeit"] > 1:
                 self._melden(f"Fader „{name}“ gelernt")
             log.info("MIKROS: Fader '%s' gelernt (%s)", name, schluessel)
-        self.speichern()
-
-    def _taste_lernen_lauf(self, aktion: str) -> None:
-        marke = "taste:" + aktion
-        schluessel = self.pult.lernen(20, art="taste") if self.verbunden else None
-        namen = {"zurueck": "Zurück", "weiter": "Weiter"}
-        with self.lock:
-            if self._lernen != marke:
-                return
-            self._lernen = None
-            if not schluessel:
-                self._melden(f"{namen[aktion]}-Taste: nichts vom Pult gekommen. Sendet die Taste MIDI? "
-                             "(Pult: UTILITY → USER DEFINED KEYS)" if self.verbunden
-                             else "Pult nicht verbunden – Lernen geht nicht", fehler=True)
-                return
-            if any(k["midi"] == schluessel or k.get("fader") == schluessel for k in self.kanaele):
-                self._melden("Diese Taste schaltet schon ein Mikro – bitte eine andere nehmen", fehler=True)
-                return
-            for andere in TASTEN:
-                if andere != aktion and self.tasten[andere] == schluessel:
-                    self.tasten[andere] = ""
-            self.tasten[aktion] = schluessel
-            self._melden(f"{namen[aktion]}-Taste gelernt")
-            log.info("PULT: Taste '%s' gelernt (%s)", aktion, schluessel)
         self.speichern()
 
     # --- Befehle aus dem Dock -----------------------------------------------------
@@ -663,20 +628,6 @@ class Mikros:
                 self._lernen = "fader:" + name
                 threading.Thread(target=self._fader_lernen_lauf, args=(name,), daemon=True).start()
                 geaendert = False
-            elif a == "mikro_taste_lernen":
-                aktion = str(b.get("wert", ""))
-                if aktion not in TASTEN:
-                    return
-                if not self.verbunden:
-                    self._melden("Pult nicht verbunden – Lernen geht nicht", fehler=True)
-                    return
-                self._lernen = "taste:" + aktion
-                threading.Thread(target=self._taste_lernen_lauf, args=(aktion,), daemon=True).start()
-                geaendert = False
-            elif a == "mikro_taste_vergessen":
-                aktion = str(b.get("wert", ""))
-                if aktion in TASTEN:
-                    self.tasten[aktion] = ""
             elif a == "mikro_szene_soll":
                 try:
                     self.szene_soll = max(0, min(99, int(b.get("wert"))))
@@ -752,7 +703,6 @@ class Mikros:
                 "etwas_empfangen": bool(getattr(self.pult, "empfangen", 0)) if self.verbunden else None,
                 "hinweise": self.hinweise(),
                 "szene": {"ist": self.szene_ist, "soll": self.szene_soll},
-                "tasten": {t: bool(s) for t, s in self.tasten.items()},
                 "kanaele": [{"name": k["name"], "kanal": k["kanal"], "gelernt": bool(k["midi"]), "bleibt": bool(k.get("bleibt")),
                              "an": self.ist(k["name"]), "soll": soll.get(k["name"]),
                              "fader_gelernt": bool(k.get("fader")), "fader": self.fader_stand(k["name"])}

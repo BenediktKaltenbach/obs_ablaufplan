@@ -140,12 +140,7 @@ In der Kirche fertig machen (der Reihe nach):
      Meldungen kommen, und ggf. auf „seit X s nichts empfangen“ umbauen.
    - Wieder einstecken → nach ca. 5 s „Mischpult wieder verbunden“.
    - Pult aus, Kabel drin: welcher Text kommt? (Treiber-Prüfung über `Get-PnpDevice`.)
-2. **User-Tasten 7/8 = Zurück/Weiter:** Am Pult UTILITY → USER DEFINED KEYS (Bank wählen):
-   Taste 7 und 8 eine Funktion geben, die **eine MIDI-Meldung sendet und sonst nichts am Pult
-   verändert** (im Handbuch „USER DEFINED KEYS“-Liste ansehen; z. B. Control Change auf eine
-   freie Nummer oder Program Change. **Kein Szenenaufruf!**). Dann im Dock
-   „Zurück: lernen“ → Taste 7, „Weiter: lernen“ → Taste 8. Wirkt wie die OBS-Hotkeys.
-   Ein Druck = ein Schritt (Loslassen und Prellen innerhalb 0,4 s werden ignoriert).
+2. ~~User-Tasten 7/8 = Zurück/Weiter~~ – ausgebaut (Nutzer, 25.12.2026: brauchen wir nicht).
 3. **Szene 02:** MIDI → SETUP → **Program Change Tx** an. Dann am Pult Szene 02 aufrufen →
    im Dock „Pult-Szene 02“ (grün). Eine andere Szene aufrufen → gelber Hinweis oben.
    Ungeprüft: die Zuordnung Szene ↔ Program-Change-Nummer (Werkseinstellung angenommen:
@@ -494,3 +489,11 @@ der lokalen KI.“ Vorschlag:
   Reiter Mikros oder in der Ton-App auf den Kanalnamen tippen. Gilt nur für den geladenen Ablauf.
 - [ ] Bei der Gelegenheit prüfen: Speaker-Regler (Bus 1–4) und Bus/Aux-Ansicht in der Ton-App bewegen die Summen am Pult
       (Adressen aus kryops/01v96-remote, ungeprüft).
+
+## Aufzeichnung vom 4. Advent analysieren (Nutzer, 25.12.2026)
+- [ ] Die MP4-Aufzeichnung vom 4. Advent (20.12.2026) suchen (OBS-Aufnahmeordner, Einstellungen → Ausgabe →
+      Aufnahme) und auswerten. Vor allem der Ton: Stellen, an denen es im Stream schlecht klang, ohne dass etwas
+      übersteuerte (Gain zu hoch). Je Stelle: Lautheit (LUFS), Abstand Spitze/Durchschnitt (gepresst?), Rauschen,
+      Wirkung der Rauschunterdrückung. Daraus Schwellen für die geplanten Hinweise „zu heiß“ und „gepresst“ ableiten.
+- [ ] Nebenbei: Bild und Ablauf gegen das Protokoll (`liedfilter.log`) legen – Liedtexte richtig ein/aus,
+      Szenenwechsel, Mikros zur richtigen Zeit.

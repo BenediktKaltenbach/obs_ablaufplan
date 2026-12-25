@@ -191,7 +191,16 @@ class Mischer:
     def _laden(self) -> None:
         try:
             d = json.loads(self.datei.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
+        except OSError:
+            return
+        except ValueError:
+            # kaputt (z. B. Strom weg beim Schreiben): beiseitelegen statt beim naechsten Speichern leer zu ueberschreiben
+            ziel = self.datei.with_name(self.datei.name + ".kaputt-" + time.strftime("%Y%m%d-%H%M%S"))
+            try:
+                self.datei.replace(ziel)
+                log.warning("Mischer: %s war nicht lesbar - aufgehoben als %s", self.datei.name, ziel.name)
+            except OSError:
+                pass
             return
         self.raum = [r for r in d.get("raum", []) if isinstance(r, dict) and r.get("kopf")]
         self.vorlagen = {str(k): {"kopf": _norm(str(v["kopf"])), "versatz": int(v.get("versatz", 0))}
@@ -206,10 +215,12 @@ class Mischer:
 
     def _speichern(self) -> None:
         try:
-            self.datei.write_text(json.dumps({"raum": self.raum, "vorlagen": self.vorlagen, "obs_quellen": self.obs_quellen,
+            neu = self.datei.with_suffix(".tmp")  # erst ganz schreiben, dann ersetzen: nie eine halbe Datei
+            neu.write_text(json.dumps({"raum": self.raum, "vorlagen": self.vorlagen, "obs_quellen": self.obs_quellen,
                                               "ansichten": self.ansichten, "eq_vorlagen": self.eq_vorlagen,
                                               "szenen": {str(k): v for k, v in sorted(self.szenen.items())},
                                               "app_stand": self.app_stand}, ensure_ascii=False, indent=1), encoding="utf-8")
+            neu.replace(self.datei)
         except OSError as fehler:
             log.warning("Mischer: %s nicht gespeichert: %s", self.datei.name, fehler)
 

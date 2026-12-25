@@ -130,7 +130,7 @@ Der Nutzer startet `einrichten.cmd`, oder du führst die Schritte selbst aus. De
     Schalten mit echtem Pult geprüft (20.12.2026). Schalten geht erst, seit am Pult MIDI → SETUP
     Control Change **Rx** an ist (vorher nur Tx). Im Dock mit echtem OBS noch nicht ausprobiert.
   - **Stand 21.12.2026 (auf dem Laptop gebaut, nur mit `test_mikros.py` geprüft):**
-    - Pult-User-Tasten 7/8 lernen sich als Zurück/Weiter (`Ablauf.taste`, wie OBS-Hotkeys).
+    - Pult-User-Tasten 7/8 als Zurück/Weiter: ausgebaut (Nutzer, 25.12.2026: brauchen wir nicht).
     - Soll-Szene 02 über Program Change; Fader „ganz unten“ warnt jetzt und für den nächsten Punkt.
     - Verbindungsdiagnose mit Klartext (Kabel gezogen, Treiber, belegt …), roter Hinweis oben.
     - Am echten Pult prüfen: `KIRCHENRECHNER_TODO.md` Abschnitt 5b.
@@ -425,6 +425,17 @@ Der Nutzer startet `einrichten.cmd`, oder du führst die Schritte selbst aus. De
     (`hilfen.py`). Einmal-Werkzeuge für die Liedbibliothek (Marker, Rechtschreibung, Duplikate, Bäume, Schrift,
     Umbruch, Überschriften, MIDI lauschen) samt Tests in `werkzeuge\`; sie lesen und schreiben weiter im
     Plugin-Ordner (`HIER` = eine Ebene höher). Neue gemeinsame Hilfen dorthin, nicht kopieren.
+  - **Fehlersuche wie ein Techniker (25.12.2026, `test_techniker.py`), behoben:** Neuladen mitten im Gottesdienst
+    zeigt nie mehr die Anfangsszene (`_anfang_fuer` wird bei jedem Punktwechsel gesetzt und im Stand gespeichert;
+    Video-/Lied-Zustand wird beim Neuladen vergessen). Pult getrennt → `Mischpult.schliessen` leert `letzte` (unbekannt
+    = Automatik schaltet sicher). Medium an den laufenden Punkt: nur vorbereiten, wenn dort noch kein Lied begonnen hat
+    (`_medium_nachtraeglich`). Löschen/Verschieben/Einfügen rechnet alles Index-Bezogene um (`_indizes_umrechnen`:
+    aktuell, `_begonnen_bei`, `_soll_fuer`, `_aufnahme`). Dock schickt zu jedem `index` den `punkt_text` mit; passt er
+    nicht mehr (Handy mit alter Liste), lehnt das Plugin ab. Über Mitternacht gilt der Tag des Ablaufs noch
+    `GOTTESDIENST_DAUER_H` (6 h) nach der Startzeit als heute (`_heute`). `mischer.json` über `.tmp` geschrieben,
+    unlesbare Datei → `.kaputt-<Zeit>`. Entscheidungen des Nutzers: Schluss-Szene und Stream-Ende auch bei Kameras von
+    Hand (Kameramann); Headset mit „anlassen“ geht nach dem letzten Punkt aus (`Mikros.punkt(ende=True)`);
+    SongBeamer beendet → `SongBeamer.zustand` vergisst Datei/Seite (Weiter lädt das Lied neu statt zu blättern).
   - Fehlt ein Lied im SongBeamer-Plan, öffnet der Ablauf nichts (kein Raten über den Titel).
     Raten nur, wenn es gar keinen SongBeamer-Plan gibt.
 - **Rückkopplung beim Video** (Nutzer, 25.12.2026): Ursache war „Direct Monitor“ an der Focusrite. Dann läuft der Ton

@@ -130,7 +130,6 @@ def _lauf(e, mit_obs: bool) -> None:
         from ablauf import MIKRO_KATEGORIEN
         mikros = Mikros(Path(__file__).with_name("mischpult.json"), Mischpult(e.mischpult.get("name", "01V96")),
                         MIKRO_KATEGORIEN)
-        mikros.bei_taste = ablauf.taste  # User-Tasten am Pult = Ablauf Zurueck/Weiter
         mikros.start()
         ablauf.mikros = mikros
         mikros.kategorie_namen = ablauf.mikro_kategorie_namen()  # im Dock bearbeitbar (kategorien.json)

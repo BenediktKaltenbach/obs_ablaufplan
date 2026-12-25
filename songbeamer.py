@@ -93,6 +93,7 @@ class SongBeamer:
         self.hintergrund = False    # H in SongBeamer: nur Hintergrund, Text weg
         self.video_seit: float | None = None  # monotonic: wann wir das Video gestartet haben (SongBeamer meldet keine Position)
         self.zuletzt = 0.0          # Zeit der letzten Meldung (monotonic)
+        self._lief: bool | None = None  # bei der letzten Abfrage lief SongBeamer (None = noch nicht gefragt)
         self.beobachter: list = []  # Funktionen (aktion, param) - laufen im Lesefaden!
         self._handle = None
         if self.mitlesen:
@@ -159,6 +160,14 @@ class SongBeamer:
     def zustand(self) -> dict:
         laeuft = self.laeuft()
         with self.lock:
+            if not laeuft and self.datei:
+                # SongBeamer ist weg (beendet/abgestuerzt): nach dem Neustart zeigt er nichts mehr. Den alten Stand
+                # vergessen - sonst blaetterte Weiter in einem leeren SongBeamer, statt das Lied neu zu laden
+                if self._lief:
+                    log.info("SongBeamer laeuft nicht mehr - letzter Stand (%s) vergessen", PureWindowsPath(self.datei).name)
+                self.datei, self.typ, self.seite = "", "", None
+                self.schwarz, self.hintergrund, self.video_seit = False, False, None
+            self._lief = laeuft
             return {"verbunden": self.verbunden, "laeuft": laeuft, "datei": PureWindowsPath(self.datei).name if self.datei else "",
                     "pfad": self.datei,
                     "typ": self.typ, "seite": self.seite, "schwarz": self.schwarz, "hintergrund": self.hintergrund,

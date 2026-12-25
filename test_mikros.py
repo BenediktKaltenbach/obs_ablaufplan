@@ -257,41 +257,12 @@ def main() -> None:
         mk.PRUEFEN_S, mk.NEU_VERBINDEN_NACH_TRENNUNG_S = 0.2, 0.3
         pult = FalschesPult()
         m = Mikros(Path(tmp) / "pult2.json", pult, KATEGORIEN)
-        gedrueckt: list[str] = []
-        m.bei_taste = gedrueckt.append
         m.start()
         warte(lambda: m.verbunden)
         m.befehl({"aktion": "mikro_kanal_neu", "name": "Kanzel", "kanal": "17"})
         pult.naechste_taste = "cc:1:68"
         m.befehl({"aktion": "mikro_lernen", "name": "Kanzel"})
         warte(lambda: m._kanal("Kanzel")["midi"] == "cc:1:68")
-
-        print("9) Tasten am Pult (User-Tasten 7/8)")
-        pruefe(m.hinweise() == [], "verbunden, Szene unbekannt: kein Hinweis oben")
-        pult.naechste_taste = "cc:1:90"
-        m.befehl({"aktion": "mikro_taste_lernen", "wert": "zurueck"})
-        pruefe(m.schnappschuss()["lernen"] == "taste:zurueck", "Dock zeigt: Taste druecken")
-        pruefe(warte(lambda: m.tasten["zurueck"] == "cc:1:90") and pult.gelernt_als[-1] == "taste",
-               "Zurueck-Taste gelernt (Lernart 'taste')")
-        pult.naechste_taste = "pc:1:50"  # eine User-Taste, die einen Program Change sendet
-        m.befehl({"aktion": "mikro_taste_lernen", "wert": "weiter"})
-        pruefe(warte(lambda: m.tasten["weiter"] == "pc:1:50"), "Weiter-Taste gelernt (Program Change)")
-        pult.naechste_taste = "cc:1:68"  # die ON-Taste der Kanzel
-        m.befehl({"aktion": "mikro_taste_lernen", "wert": "weiter"})
-        pruefe(warte(lambda: m._lernen is None) and m.tasten["weiter"] == "pc:1:50" and m.meldung["fehler"],
-               "ON-Taste eines Mikros wird nicht als Weiter-Taste genommen")
-        pult.melde("cc:1:90", 127)
-        pult.melde("cc:1:90", 0)    # Loslassen
-        pult.melde("cc:1:90", 127)  # geprellt
-        pruefe(gedrueckt == ["zurueck"], f"Druecken = einmal Zurueck, Loslassen/Prellen nicht ({gedrueckt})")
-        time.sleep(0.5)
-        pult.melde("pc:1:50", 127)
-        pruefe(gedrueckt == ["zurueck", "weiter"] and m.szene_ist is None,
-               "Weiter-Taste wirkt und gilt nicht als Szenenwechsel")
-        pult.melde("cc:1:68", 127)
-        pruefe(gedrueckt == ["zurueck", "weiter"], "ON-Taste loest keine Ablauf-Taste aus")
-        m2 = Mikros(Path(tmp) / "pult2.json", None, KATEGORIEN)
-        pruefe(m2.tasten == {"zurueck": "cc:1:90", "weiter": "pc:1:50"}, "Tasten werden gespeichert")
 
         print("10) Pult-Szene (Soll 02)")
         pruefe(mischpult.szene_aus_programm(1) == 2 and mischpult.szene_aus_programm(99) == 0
@@ -352,16 +323,12 @@ def main() -> None:
         if ok:
             echt.schliessen()
 
-        print("13) Ablauf: Pult-Taste wirkt wie der OBS-Hotkey")
+        print("13) Ablauf: Mikros erfahren den naechsten Punkt")
         a = ab.Ablauf(Path(tmp), Path(tmp) / "stand2.json", {})
         a.punkte = [{"text": "Lesung", "kategorie": "pult", "kamera": "", "erledigt": False, "titel": []},
                     {"text": "Predigt", "kategorie": "predigt", "kamera": "", "erledigt": False, "titel": []}]
         with a.lock:
-            a._setze_aktuell(1, "Test")
-        threading.Thread(target=a.taste, args=("zurueck",)).start()
-        time.sleep(0.1)
-        a.hotkeys_pruefen()
-        pruefe(a.aktuell == 0, "Zurueck-Taste: einen Punkt zurueck")
+            a._setze_aktuell(0, "Test")
         gemeldet.clear()
         a.mikros = Zeuge()
         a.mikros.punkt = lambda k, t="", naechste=None, **_: gemeldet.append((k, naechste))

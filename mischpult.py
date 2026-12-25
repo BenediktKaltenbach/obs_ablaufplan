@@ -270,6 +270,10 @@ class Mischpult:
 
     def schliessen(self) -> None:
         self._lauf = False
+        # Ohne Verbindung kann sich am Pult alles aendern (von Hand, Szene, Pult aus/an): der gemerkte
+        # Stand gilt nicht mehr - unbekannt heisst, die Automatik schaltet beim naechsten Punkt sicher
+        with self.lock:
+            self.letzte.clear()
         if self.ein:
             self.w.midiInStop(self.ein)
             self.w.midiInReset(self.ein)
