@@ -1,14 +1,14 @@
 """Handy-Bedienung im WLAN: ein zweiter Webserver (Port 8766, alle Netzwerkkarten), nur mit PIN.
 
 - Das Bedienfeld fuer OBS bleibt auf 127.0.0.1:8765 und braucht keine PIN.
-- Der zweite Server laeuft nur, wenn die Handy-Bedienung im Ablauf-Dock eingeschaltet ist.
-  Er liefert dieselben Seiten, aber erst nach der PIN. Danach merkt sich das Handy die Anmeldung
+- Der zweite Server laeuft immer mit (Nutzer, 25.12.2026: kein Schalter). Fehlt eine PIN, wird beim
+  ersten Start eine zufaellige vergeben. Er liefert dieselben Seiten, aber erst nach der PIN. Danach merkt sich das Handy die Anmeldung
   (Cookie, ein Jahr). Neue PIN oder „Alle abmelden“ meldet alle Handys ab.
 - Schutz gegen Durchprobieren: nach 5 falschen PINs 60 s Sperre je Geraet, jede weitere Runde
   doppelt so lang (bis 1 h). Beenden und die Einstellungen der Handy-Bedienung gehen nur am
   Rechner selbst.
 - QR-Codes (Adresse und WLAN) fuer das Dock: Paket segno. Fehlt es, zeigt das Dock nur Text.
-- Gespeichert in fernbedienung.json (nicht im Git): an/aus, PIN, Anmeldungen, WLAN-Name und
+- Gespeichert in fernbedienung.json (nicht im Git): PIN, Anmeldungen, WLAN-Name und
   -Passwort (nur fuer den WLAN-QR-Code; das Passwort wird nie protokolliert).
 """
 
@@ -32,6 +32,7 @@ DATEI = Path(__file__).with_name("fernbedienung.json")
 VERSUCHE = 5          # falsche PINs bis zur Sperre
 SPERRE_S = 60         # erste Sperre, danach jeweils doppelt
 SPERRE_MAX_S = 3600
+NEU_VERSUCHEN_S = 30  # Port belegt: so oft neu versuchen
 
 
 def _apk_version() -> dict:
@@ -99,7 +100,6 @@ class Fernbedienung:
     def __init__(self, datei: Path = DATEI, port: int = PORT, host: str = "0.0.0.0"):
         self.datei, self.port, self.host = datei, port, host
         self.lock = threading.Lock()
-        self.aktiv = False
         self.pin = ""
         self.anmeldungen: dict[str, float] = {}   # Token -> Zeitpunkt der Anmeldung
         self.wlan_name = ""
@@ -107,6 +107,9 @@ class Fernbedienung:
         self.fehler = ""
         self.handler = None                         # Handler-Klasse des Bedienfelds (panel.py)
         self.server: ThreadingHTTPServer | None = None
+        self._beendet = False
+        self._start_lock = threading.Lock()
+        self._start_um = 0.0
         self._fehlversuche: dict[str, list] = {}    # IP -> [Anzahl, gesperrt bis]
         self._qr_cache: dict[str, str] = {}
         self._wlan_jetzt, self._wlan_um = "", 0.0
@@ -118,14 +121,13 @@ class Fernbedienung:
             d = json.loads(self.datei.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             return
-        self.aktiv = bool(d.get("aktiv"))
         self.pin = str(d.get("pin", ""))
         self.anmeldungen = {str(k): float(v) for k, v in (d.get("anmeldungen") or {}).items()}
         self.wlan_name = str(d.get("wlan_name", ""))
         self.wlan_passwort = str(d.get("wlan_passwort", ""))
 
     def _speichern(self) -> None:
-        daten = {"aktiv": self.aktiv, "pin": self.pin, "anmeldungen": self.anmeldungen,
+        daten = {"pin": self.pin, "anmeldungen": self.anmeldungen,
                  "wlan_name": self.wlan_name, "wlan_passwort": self.wlan_passwort}
         try:
             neu = self.datei.with_suffix(".tmp")
@@ -165,8 +167,13 @@ class Fernbedienung:
 
     # --- Server ----------------------------------------------------------------------------
     def _starten(self) -> None:
-        if self.server is not None or self.handler is None:
+        with self._start_lock:
+            self._starten_gesperrt()
+
+    def _starten_gesperrt(self) -> None:
+        if self.server is not None or self.handler is None or self._beendet:
             return
+        self._start_um = time.monotonic()
         try:
             server = ThreadingHTTPServer((self.host, self.port), self.handler)
         except OSError as fehler:
@@ -180,28 +187,26 @@ class Fernbedienung:
         log.info("HANDY: Bedienung im Netz an (Port %d)", self.port)
 
     def stoppen(self) -> None:
-        server, self.server = self.server, None
+        with self._start_lock:
+            self._beendet = True
+            server, self.server = self.server, None
         if server is not None:
             server.shutdown()
             server.server_close()
             log.info("HANDY: Bedienung im Netz aus")
 
     def anwenden(self, handler) -> None:
-        """Beim Start des Bedienfelds: Server starten, wenn die Handy-Bedienung an ist."""
+        """Beim Start des Bedienfelds: Server starten (immer an), noetigenfalls mit neuer PIN."""
         self.handler = handler
-        if self.aktiv:
-            self._starten()
+        if not self.pin:
+            self.pin = f"{secrets.randbelow(10000):04d}"
+            self._speichern()
+        self._starten()
 
     # --- Befehle aus dem Dock (nur am Rechner selbst) ------------------------------------
     def befehl(self, b: dict) -> None:
         a = b.get("aktion")
-        if a == "fern_an":
-            self.aktiv = bool(b.get("wert"))
-            if self.aktiv and not self.pin:
-                self.pin = f"{secrets.randbelow(10000):04d}"
-            self._speichern()
-            self._starten() if self.aktiv else self.stoppen()
-        elif a == "fern_pin":
+        if a == "fern_pin":
             pin = str(b.get("pin", "")).strip() if not b.get("neu") else f"{secrets.randbelow(10000):04d}"
             if re.fullmatch(r"\d{4,8}", pin):
                 with self.lock:
@@ -232,11 +237,13 @@ class Fernbedienung:
         jetzt = time.monotonic()
         if jetzt - self._wlan_um > 30:
             self._wlan_jetzt, self._wlan_um = wlan_jetzt(), jetzt
+        if self.server is None and jetzt - self._start_um > NEU_VERSUCHEN_S:
+            self._starten()
         adressen = lan_adressen() if self.server else []
         adresse = f"http://{adressen[0]}:{self.port}/app" if adressen else ""  # App: Ablauf | Ton | SongBeamer
         wlan = self.wlan_name or self._wlan_jetzt
         return {
-            "aktiv": self.aktiv, "laeuft": self.server is not None, "fehler": self.fehler,
+            "laeuft": self.server is not None, "fehler": self.fehler,
             "pin": self.pin, "adresse": adresse,
             "weitere": [f"http://{a}:{self.port}/app" for a in adressen[1:]],
             "qr": self._qr(adresse) if adresse else "",

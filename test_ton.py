@@ -88,6 +88,31 @@ def main() -> None:
     b.block(gut, 1063.0)
     pruefe(b.seit is None, "20 s ohne Stelle: Warnung weg")
 
+    print("2b) Gepresst: Gain zu hoch oder Kompressor, auch wenn danach leiser gestellt")
+    def pressung(roh, sekunden=15):
+        p = ton.Pressung()
+        for i in range(sekunden * 10):
+            d = np.take(roh, range(i * 4800, (i + 1) * 4800), mode="wrap").astype(np.int16)
+            p.block(ton.block_pruefen(d)["spitze"], ton.leistung(d), jetzt=2000.0 + (i + 1) / 10)
+        return p
+    rausch = np.random.default_rng(1).normal(0, 1, 48000 * 5)
+    pruefe(pressung(rausch * 3000).seit is None, f"normaler Ton ({pressung(rausch * 3000).abstand_db} dB): keine Warnung")
+    zu_heiss = np.tanh(rausch * 3)  # weich begrenzt: keine exakt flachen Spitzen
+    for pegel in (25000, 5000):
+        p = pressung(zu_heiss * pegel)
+        pruefe(p.seit is not None and p.abstand_db < ton.PRESS_DB, f"gepresst, Pegel {pegel}: erkannt ({p.abstand_db} dB)")
+    pruefe(pressung(zu_heiss * 300).seit is None, "gepresst, aber sehr leise: zählt nicht")
+    pruefe(pressung(zu_heiss * 25000, 9).seit is None, "erst nach 10 s")
+    p = pressung(zu_heiss * 25000)
+    for i in range(400):
+        p.block(0.3, 0.001, jetzt=2015.0 + (i + 1) / 10)
+    pruefe(p.seit is None, "wieder normal: Warnung geht weg")
+    wp = ton.TonWaechter({})
+    for i in range(110):
+        wp._block(np.stack([np.take(zu_heiss, range(i * 4800, (i + 1) * 4800), mode="wrap") * 25000] * 2, axis=1).astype(np.int16), 48000)
+    h = [x for x in wp.hinweise() if x["art"] == "gepresst"]
+    pruefe(h and h[0]["rot"] and "Gain" in h[0]["text"] and wp.version > 0, "roter Hinweis mit Tipp zum Gain")
+
     print("3) OBS: welche Audioquelle, welches Gerät")
     w = ton.TonWaechter({})
     obs = FalschesObs()

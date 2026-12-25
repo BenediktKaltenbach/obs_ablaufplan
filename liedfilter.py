@@ -70,7 +70,7 @@ def _lauf(e, mit_obs: bool) -> None:
     # Bedienfeld zuerst: es zeigt "laedt ..." und verhindert einen zweiten Liedfilter
     panel = None
     if e.panel_port:
-        try:  # Handy-Bedienung (an/aus im Ablauf-Dock); nie den Liedfilter verhindern
+        try:  # Handy-Bedienung (immer an, mit PIN); nie den Liedfilter verhindern
             from fernbedienung import Fernbedienung
             fern = Fernbedienung()
         except Exception as fehler:

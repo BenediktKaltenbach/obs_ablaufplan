@@ -188,7 +188,7 @@ gerade dran ist, darunter die nächsten.
   will, schließt es (Docks-Menü) oder entfernt es – dann kommt es nicht wieder. Wieder anlegen:
   Docks → Benutzerdefinierte Browser-Docks, Name „Ablauf-Einstellungen“, Adresse
   `file:///C:/Liedfilter/dock.html?seite=einstellungen` (wartet, bis der Liedfilter läuft).
-- **Handy-Bedienung** (Reiter „Handy“): einschalten, dann zeigt das Dock zwei QR-Codes – das
+- **Handy-Bedienung** (Reiter „Handy“): immer an, geschützt durch die PIN. Das Dock zeigt zwei QR-Codes – das
   WLAN (nachdem das WLAN-Passwort einmal gespeichert ist) und die Adresse des Ablaufs – und
   die PIN. Handy ins selbe WLAN, Code mit der Kamera scannen, PIN eingeben. Das Handy bleibt
   angemeldet, bis jemand eine neue PIN vergibt oder „Alle abmelden“ drückt. Nach 5 falschen PINs
@@ -511,7 +511,7 @@ gerade dran ist, darunter die nächsten.
   Liedfilter das Pult nicht selbst geöffnet hat.
 
 ### Handy-App „Regie“ (Entwurf)
-Am Handy `http://<Rechner>:8766/app` (Handy-Bedienung im Dock an, PIN). Drei Teile, umschalten durch
+Am Handy `http://<Rechner>:8766/app` (PIN aus dem Dock, Reiter „Handy“). Drei Teile, umschalten durch
 Wischen nach links/rechts oder oben antippen:
 - **Ablauf:** die bekannte Handy-Ansicht. Kategorien und Laden sind am Handy kleine Knöpfe im Kopf statt Reiter. Das Live-Bild lädt nur, solange dieser Teil zu sehen ist.
 - **Ton:** die Kanäle aus dem Reiter Mikros (Name + Pult-Kanal 1–32). Je Kanal Fader, ON und „EQ · Details“.

@@ -1,4 +1,4 @@
-"""Ton-Waechter: warnt live im Ablauf-Dock, wenn der Stream-Ton uebersteuert.
+"""Ton-Waechter: warnt live im Ablauf-Dock, wenn der Stream-Ton uebersteuert oder gepresst ist.
 
 Uebersteuerung:
 - Nimmt dasselbe Windows-Geraet auf wie die Audioquelle in OBS (gemeinsamer Modus, stoert OBS
@@ -9,7 +9,13 @@ Uebersteuerung:
   Ein Sinus (auch tiefer Bass) bleibt hoechstens wenige Werte auf demselben Wert.
 - Grenzen: Verzerrung, die schon frueher im analogen Weg entsteht (Gain am Pult viel zu hoch,
   Ausgang des Pults), kommt durch das Rauschen danach nicht mehr exakt flach an und wird nicht
-  sicher erkannt. Dafuer braeuchte man die Pegelanzeigen des Pults.
+  sicher erkannt. Dafuer gibt es die zweite Pruefung:
+
+Gepresst (Nutzer, 25.12.2026: Gain zu hoch, evtl. zusammen mit Kompressor/Limiter im Pult):
+- Misst den Abstand Spitze - Durchschnitt (dB) je Sekunde. Er bleibt gleich, wenn der Ton spaeter leiser
+  gestellt wird, zeigt also auch Verzerrung, die schon am Pult entstand.
+- Grenze aus zehn Aufnahmen (Okt.-Dez. 2026): sonst nie unter 9,6 dB (10-s-Median), an den gepressten
+  Stellen am 29.11., 20.12. und 24.12. unter 7 dB. Woher es kommt (Gain oder Kompressor), zeigt der Wert nicht.
 
 Einstellungen [ton] in einstellungen.toml: aktiv, quelle (OBS-Audioquelle, leer = erste aktive
 Eingabe-Aufnahme), geraet (Windows-Name, leer = das Geraet dieser OBS-Quelle).
@@ -37,6 +43,9 @@ FENSTER_S = 10             # Uebersteuert = mindestens STELLEN_MIN Bloecke mit S
 STELLEN_MIN = 3
 HALTEN_S = 20              # Warnung bleibt so lange nach der letzten Stelle stehen
 OBS_PRUEFEN_S = 30
+PRESS_DB = 7.0             # Spitze - Durchschnitt darunter (Median ueber PRESS_FENSTER) = gepresst
+PRESS_PEGEL_DB = -30.0     # leiser zaehlt nicht (Durchschnitt ueber das Fenster, dBFS)
+PRESS_FENSTER = 10         # Sekunden
 EINGABE_ARTEN = ("wasapi_input_capture", "dshow_input")
 
 
@@ -103,6 +112,54 @@ class Bewertung:
             return None
         return {"seit": time.strftime("%H:%M", time.localtime(self.seit)), "stellen": self.anzahl,
                 "gerade": time.time() - self.letzte < 3}
+
+
+def leistung(daten: np.ndarray) -> float:
+    """Mittleres Quadrat (0..1) des lautesten Kanals eines 16-bit-Blocks."""
+    if daten.ndim == 1:
+        daten = daten[:, None]
+    if not len(daten):
+        return 0.0
+    return float(((daten.astype(np.float32) / 32768) ** 2).mean(axis=0).max())
+
+
+class Pressung:
+    """Entscheidet aus Spitze und Leistung der Bloecke, ob der Ton gerade "gepresst" ist."""
+
+    def __init__(self):
+        self.sekunden: deque[tuple[float, float]] = deque(maxlen=PRESS_FENSTER)  # (Abstand dB, Leistung)
+        self._block_spitze, self._block_leistung, self._bloecke = 0.0, 0.0, 0
+        self.seit: float | None = None
+        self.letzte = 0.0
+        self.abstand_db: float | None = None
+
+    def block(self, spitze: float, leist: float, dauer_s: float = BLOCK_S, jetzt: float | None = None) -> None:
+        jetzt = time.time() if jetzt is None else jetzt
+        self._block_spitze = max(self._block_spitze, spitze)
+        self._block_leistung += leist
+        self._bloecke += 1
+        if self._bloecke * dauer_s < 0.999:
+            return
+        mittel = self._block_leistung / self._bloecke
+        abstand = 20 * np.log10(max(self._block_spitze, 1e-9)) - 10 * np.log10(max(mittel, 1e-12))
+        self.sekunden.append((float(abstand), mittel))
+        self._block_spitze, self._block_leistung, self._bloecke = 0.0, 0.0, 0
+        if len(self.sekunden) == PRESS_FENSTER:
+            self.abstand_db = round(float(np.median([a for a, _ in self.sekunden])), 1)
+            pegel = 10 * np.log10(max(sum(p for _, p in self.sekunden) / PRESS_FENSTER, 1e-12))
+            if self.abstand_db < PRESS_DB and pegel > PRESS_PEGEL_DB:
+                self.letzte = jetzt
+                if self.seit is None:
+                    self.seit = jetzt - PRESS_FENSTER
+                    log.warning("TON: gepresst (Spitze nur %.1f dB über dem Durchschnitt, %.0f dBFS)", self.abstand_db, pegel)
+        if self.seit is not None and jetzt - self.letzte > HALTEN_S:
+            log.info("TON: nicht mehr gepresst (seit %s)", time.strftime("%H:%M:%S", time.localtime(self.seit)))
+            self.seit = None
+
+    def zustand(self) -> dict | None:
+        if self.seit is None:
+            return None
+        return {"seit": time.strftime("%H:%M", time.localtime(self.seit)), "gerade": time.time() - self.letzte < 3}
 
 
 # --- Aufnahme ueber winmm ---------------------------------------------------------
@@ -236,6 +293,7 @@ class TonWaechter:
         self.geraet_fest = str(e.get("geraet", "")).strip()   # Windows-Geraet
         self.lock = threading.Lock()
         self.bewertung = Bewertung()
+        self.pressung = Pressung()
         self.quelle = ""           # OBS-Audioquelle, die beobachtet wird
         self.geraet_name = ""      # Windows-Name des Geraets (aus OBS oder fest)
         self.offen_name: str | None = None
@@ -249,11 +307,12 @@ class TonWaechter:
             threading.Thread(target=self._schleife, name="ton", daemon=True).start()
 
     def _block(self, daten: np.ndarray, rate: int) -> None:
-        ergebnis = block_pruefen(daten, rate)
+        ergebnis, leist = block_pruefen(daten, rate), leistung(daten)
         with self.lock:
-            vorher = self.bewertung.seit
+            vorher = self.bewertung.seit, self.pressung.seit
             self.bewertung.block(ergebnis)
-            if self.bewertung.seit != vorher:
+            self.pressung.block(ergebnis["spitze"], leist, len(daten) / rate)
+            if (self.bewertung.seit, self.pressung.seit) != vorher:
                 self.version += 1
 
     def _schleife(self) -> None:
@@ -369,6 +428,12 @@ class TonWaechter:
                     f"Stream-Ton übersteuert{' (gerade)' if z['gerade'] else ''} – seit {z['seit']}, {z['stellen']} "
                     "Stellen mit abgeschnittenen Spitzen. Meist vor dem PC: Pegel des Pult-Ausgangs/Aux zum "
                     "Stream oder Eingangspegel der Soundkarte zu hoch (Windows-Pegel hilft dann nicht)."})
+            z = self.pressung.zustand()
+            if z:
+                aus.append({"rot": True, "art": "gepresst", "text":
+                    f"Stream-Ton klingt gepresst{' (gerade)' if z['gerade'] else ''} – seit {z['seit']}. Meist ist der Gain "
+                    "am Pult zu hoch oder ein Kompressor/Limiter im Pult greift zu stark. Gain der lauten Mikros "
+                    "zurückdrehen – der Fader allein hilft dann nicht."})
         return aus
 
     def schnappschuss(self) -> dict:

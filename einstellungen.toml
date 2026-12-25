@@ -143,7 +143,7 @@ netzwerk_einschalten = true
 
 [ton]
 # Stream-Ton live pruefen (ton.py): Warnung im Ablauf-Dock bei abgeschnittenen Spitzen
-# (Uebersteuerung vor dem PC).
+# (Uebersteuerung vor dem PC) und bei gepresstem Ton (Gain zu hoch, Kompressor im Pult).
 aktiv = true
 # OBS-Audioquelle, deren Geraet mitgehoert wird. Leer = die erste nicht stumme Eingabe-Aufnahme.
 quelle = ""

@@ -69,17 +69,11 @@ def main() -> int:
         p = pn.starte_panel(lokal, fern=fern)
         p.ablauf = ab.Ablauf(tmp, tmp / "stand.json", {})
 
-        print("1) Aus: nur das Bedienfeld am Rechner")
-        s, st = status(lokal)
-        pruefe(s == 200 and st["handy"]["aktiv"] is False, "Dock sieht die Handy-Einstellungen (aus)")
-        try:
-            anfrage(netz, "GET", "/ablauf")
-            pruefe(False, "Handy-Server läuft nicht, solange aus")
-        except OSError:
-            pruefe(True, "Handy-Server läuft nicht, solange aus")
+        print("1) Immer an, ohne Schalter")
+        befehl(lokal, {"aktion": "fern_an", "wert": False})
+        pruefe(fern.server is not None, "alter Ausschalt-Befehl (noch offene Seite) wirkt nicht")
 
-        print("2) Einschalten")
-        befehl(lokal, {"aktion": "fern_an", "wert": True})
+        print("2) Beim ersten Start: PIN vergeben")
         h = status(lokal)[1]["handy"]
         pruefe(h["laeuft"] and len(h["pin"]) == 4 and h["pin"].isdigit(), f"läuft, PIN mit 4 Ziffern ({len(h['pin'])})")
         pruefe(h["qr"].startswith("<svg") and h["qr_paket"], "QR-Code der Adresse da")
@@ -134,12 +128,12 @@ def main() -> int:
             pruefe(fs["apk_qr"].startswith("<svg") and fs["apk_version"] == 7, "dritter QR-Code mit Version")
         panel_modul.APK, panel_modul.APK_VERSION = alt
         pruefe(befehl(netz, {"aktion": "beenden"}, cookie) == 403 and not p.ende.is_set(), "Beenden vom Handy: gesperrt")
-        pruefe(befehl(netz, {"aktion": "fern_an", "wert": False}, cookie) == 403 and fern.server is not None,
+        pruefe(befehl(netz, {"aktion": "fern_pin", "pin": "1357"}, cookie) == 403 and fern.pin == "2468",
                "Handy-Einstellungen vom Handy: gesperrt")
 
         print("6) Gemerkt (nach Neustart)")
         f2 = Fernbedienung(tmp / "fern.json", freier_port(), host="127.0.0.1")
-        pruefe(f2.pin == "2468" and f2.angemeldet(cookie.split("=", 1)[1]) and f2.aktiv, "PIN, Anmeldung und an")
+        pruefe(f2.pin == "2468" and f2.angemeldet(cookie.split("=", 1)[1]), "PIN und Anmeldung")
 
         print("7) Neue PIN meldet ab")
         befehl(lokal, {"aktion": "fern_pin", "neu": True})
@@ -155,8 +149,22 @@ def main() -> int:
         pruefe("geheim" not in json.dumps(h), "Passwort steht nicht im Status")
         pruefe(_wlan_text("a;b", "p:w") == "WIFI:T:WPA;S:a\\;b;P:p\\:w;;", "Sonderzeichen maskiert")
 
-        print("9) Ausschalten")
-        befehl(lokal, {"aktion": "fern_an", "wert": False})
+        print("8b) Port belegt: später von selbst neu versuchen")
+        with socket.socket() as belegt:
+            belegt.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+            belegt.bind(("127.0.0.1", 0))
+            belegt.listen()
+            f3 = Fernbedienung(tmp / "fern3.json", belegt.getsockname()[1], host="127.0.0.1")
+            f3.anwenden(fern.handler)
+            pruefe(f3.server is None and f3.schnappschuss()["fehler"], "belegt: Meldung")
+        f3._start_um -= 60
+        pruefe(f3.schnappschuss()["laeuft"], "wieder frei: läuft")
+        f3.stoppen()
+        f3._start_um -= 60
+        pruefe(not f3.schnappschuss()["laeuft"], "nach dem Beenden startet er nicht wieder")
+
+        print("9) Beenden des Plugins")
+        fern.stoppen()
         time.sleep(0.2)
         try:
             anfrage(netz, "GET", "/login")

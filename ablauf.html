@@ -762,16 +762,11 @@ function mikroJetzt(m) {
     + m.warnungen.map(w => `<div class="warnung">⚠ ${esc(w)}</div>`).join("");
 }
 
-// Handy-Bedienung (nur am Rechner selbst zu sehen): an/aus, QR-Codes, PIN, WLAN
+// Handy-Bedienung (nur am Rechner selbst zu sehen, immer an): QR-Codes, PIN, WLAN
 let handyPin = "", handyWlan = null, handyPw = "";
 function handyBereich(s) {
   const f = s.handy;
-  let h = `<div class="zeile" style="margin-top:6px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-    <button id="b-handy" class="schalter" role="switch" aria-checked="${f.aktiv}"
-      title="An: Handys und Tablets im selben WLAN können den Ablauf bedienen – erst nach Eingabe der PIN.">
-      <span class="bahn"><span class="knopf"></span></span>Handy-Bedienung <span class="zustandtext">${f.aktiv ? "an" : "aus"}</span></button>
-    ${f.fehler ? `<span class="marke rot">${esc(f.fehler)}</span>` : ""}</div>`;
-  if (!f.aktiv) return h + `<div class="leise" style="margin-top:6px">Einschalten, dann erscheinen hier ein QR-Code und die PIN.</div>`;
+  let h = f.fehler ? `<div class="hinweis rot">Handy-Bedienung läuft nicht: ${esc(f.fehler)}. Neuer Versuch alle 30 Sekunden.</div>` : "";
   if (f.qr || f.wlan_qr) h += `<div class="handy-qr">
       ${f.wlan_qr ? `<div>${f.wlan_qr}1. WLAN „${esc(f.wlan_name)}“</div>` : ""}
       ${f.qr ? `<div>${f.qr}${f.wlan_qr ? "2. " : ""}Web-App im Browser<br><span class="leise">jedes Handy, ohne Installieren</span></div>` : ""}
@@ -793,7 +788,7 @@ function handyBereich(s) {
   if (!f.wlan_qr) h += `<div class="leise" style="margin-top:4px">Für einen WLAN-QR-Code: WLAN-Passwort eingeben und speichern.</div>`;
   if (!f.qr_paket) h += `<div class="hinweis gelb">QR-Codes fehlen: Paket „segno“ ist nicht installiert – <b>einrichten.cmd</b> nochmal ausführen.</div>`;
   h += `<div class="leise" style="margin-top:6px">Handy ins selbe WLAN, Code mit der Kamera scannen, PIN eingeben – danach bleibt es angemeldet
-    (auf dem iPhone als Symbol auf dem Home-Bildschirm einmal neu). Beim ersten Einschalten fragt Windows nach der Firewall:
+    (auf dem iPhone als Symbol auf dem Home-Bildschirm einmal neu). Beim ersten Start fragt Windows nach der Firewall:
     „Zugriff zulassen“ für private Netzwerke. Gäste-WLANs, in denen sich Geräte nicht sehen, gehen nicht.</div>`;
   return h;
 }
@@ -1098,7 +1093,7 @@ function zeichnen(s) {
     mikros: s.mikros || (s.ton && s.ton.aktiv) ? { titel: (s.mikros ? "Mikrofone (Pult)" : "Ton") + mkWarn,
       reiter: (s.mikros ? "Mikros" : "Ton") + mkWarn, inhalt: mik } : null,
     laden: { titel: "Ablauf laden", reiter: "Laden", inhalt: ladenInhalt },
-    handy: s.handy ? { titel: "Handy-Bedienung" + (s.handy.aktiv ? " (an)" : ""), reiter: "Handy", inhalt: handyBereich(s) } : null,
+    handy: s.handy ? { titel: "Handy-Bedienung", reiter: "Handy", inhalt: handyBereich(s) } : null,
   };
   if (TEIL && TEIL !== "ablauf") {
     h = (s.meldung ? `<div class="hinweis${s.meldung.fehler ? " rot" : ""}">${esc(s.meldung.text)}</div>` : "")
@@ -1215,7 +1210,6 @@ document.addEventListener("click", ev => {
   else if (el.dataset.aktion === "kat_loeschen")
     zweifach(el, "Löschen?", () => befehl({ aktion: "ablauf_kat_loeschen", key: el.dataset.kat }));
   else if (el.id === "b-mikros") befehl({ aktion: "mikro_auto", wert: !stand.mikros.automatisch });
-  else if (el.id === "b-handy") befehl({ aktion: "fern_an", wert: !stand.handy.aktiv });
   else if (el.id === "b-handy-pin") zweifach(el, "Alle abmelden?", () => befehl({ aktion: "fern_pin", neu: true }));
   else if (el.id === "b-handy-pin-setzen") {
     if (!/^\d{4,8}$/.test(handyPin.trim())) { $("handy-pin").focus(); return; }

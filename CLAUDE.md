@@ -139,6 +139,8 @@ Der Nutzer startet `einrichten.cmd`, oder du führst die Schritte selbst aus. De
       An-Mikro: für den Punkt an, danach immer aus (Nutzer, 24.12.2026), außer der nächste Punkt will es; Aus-Mikro: danach an, wenn vorher an; Video: wie vorher.
     - Fader: „normal“ wird beim Lernen gemerkt; Warnung nahe −∞, Hinweis deutlich unter normal.
     - `ton.py`: Live-Warnung bei Übersteuerung im Stream-Ton.
+      „Gepresst“ (Nutzer, 25.12.2026; vermutet: Gain zu hoch, evtl. mit Kompressor im Pult): Spitze − Durchschnitt, 10-s-Median
+      unter 7 dB (`Pressung`). An zehn Aufnahmen geprüft: Treffer nur am 29.11., 20.12. und 24.12. (17:12); sonst nie unter 9,6 dB.
       **Die Rauschunterdrückung in OBS war die Ursache für das Scheppern im Stream** (Nutzer,
       21.12.2026). Einen Hinweis darauf im Dock will der Nutzer nicht.
     - Laden-Menü: Abläufe mit gespeicherter Liste (✎) und Listen ohne Datei (`test_listen.py`).
@@ -150,7 +152,7 @@ Der Nutzer startet `einrichten.cmd`, oder du führst die Schritte selbst aus. De
       noch Hotkey/Stream Deck. „Kamera wählen“ heißt „Szene wählen“, Entfernen ist ein ×.
       Fix: `mikro_`-Befehle kamen nie beim Dock an (`panel.py`).
     - Handy-Bedienung (`fernbedienung.py`, `test_handy.py`): zweiter Server auf Port 8766 (alle
-      Netzwerkkarten) nur wenn im Dock eingeschaltet; PIN (4–8 Ziffern) → Cookie, Sperre nach 5
+      Netzwerkkarten) immer an, kein Schalter (Nutzer, 25.12.2026); PIN (4–8 Ziffern) → Cookie, Sperre nach 5
       Fehlversuchen; Beenden und `fern_`-Befehle nur lokal. QR-Codes (Adresse, WLAN) mit `segno`.
       Gespeichert in `fernbedienung.json` (ignoriert, enthält das WLAN-Passwort – nie protokollieren).
       Mobile Daten ohne VPN bewusst nicht gebaut (4-stellige PIN wäre im Internet zu schwach).

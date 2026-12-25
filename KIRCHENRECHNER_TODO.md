@@ -498,8 +498,10 @@ der lokalen KI.“ Vorschlag:
   (17:08–17:13, −13,7 LUFS, 6,5 dB), kurz auch 17:15–17:18. Im Mittel hatten alle anderen Punkte 10–19 dB. Am 25.12. nirgends. Ursache aus der Aufnahme allein
   nicht bestimmbar.
 - Sprache war 15–20 dB leiser als die Musik (Lesungen/Gebete −38 bis −44 LUFS, Bläser/Lieder −20 bis −29).
-- Schwelle für „gepresst“ (Vorschlag): 10 s lang Spitze/Durchschnitt unter 6 dB und lauter als −14 LUFS. Am 25.12.
-  0 Treffer, dieser Gottesdienst war aber insgesamt leiser. „Zu heiß“ und Rauschunterdrückung noch nicht ausgewertet.
+- Warnung „gepresst“ ist eingebaut (`ton.py`, 25.12.2026): 10 s lang Spitze/Durchschnitt unter 7 dB. In zehn Aufnahmen Treffer
+  nur am 29.11. (10:28–10:31, 10:46, 11:21), 20.12. und 24.12. (17:12). „Zu heiß“ und Rauschunterdrückung nicht ausgewertet.
+- [ ] Im Gottesdienst beobachten, ob die Warnung passt. Kompressor/Limiter am Pult ansehen (Kanäle der Bläser, Stereo-/
+      Bus-Ausgang): Gain oder Processing? Das zeigt die Aufnahme nicht.
 - Liedtexte: „Wie soll ich dich empfangen“, „Maria“ und Psalm 24 wurden von Hand gezeigt (nicht freigegeben);
   „Es wird nicht immer dunkel sein“ wurde nicht erkannt.
 - [ ] Die MP4-Aufzeichnung vom 4. Advent (20.12.2026) suchen (OBS-Aufnahmeordner, Einstellungen → Ausgabe →

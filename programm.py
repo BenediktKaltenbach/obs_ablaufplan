@@ -243,7 +243,7 @@ def _verbinden(fenster, basis: str, bruecke: Bruecke) -> None:
                              [(a, f"{n}  ({a.split('//')[1].split(':')[0]})") for a, n in treffer])
             else:
                 ok = _zeigen(fenster, f"Das Regie-Plugin auf {alt.split('//')[-1].split(':')[0]} antwortet nicht. Läuft der "
-                             "Regie-Rechner, und ist dort die Handy-Bedienung eingeschaltet?", [("suchen", "Erneut suchen")],
+                             "Regie-Rechner, und sind beide im selben Netz?", [("suchen", "Erneut suchen")],
                              leise="Stattdessen hier ein eigenes Plugin starten")
             if not ok:
                 return
