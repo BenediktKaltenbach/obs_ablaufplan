@@ -353,7 +353,8 @@ function mikroChips(z, ziel, standard) {
 }
 
 // "Kanal3" -> "3" (Nutzer, 24.12.2026); eigene Namen (Pult, Headset) bleiben
-const mikroKurz = n => (/^kanal\s*(\d+)$/i.exec(n) || [])[1] || n;
+// Name für diesen Gottesdienst (Nutzer, 25.12.2026, z. B. „Carla Gesang“) geht vor; sonst „Kanal3“ → „3“
+const mikroKurz = n => (stand.kanal_namen || {})[n] || (/^kanal\s*(\d+)$/i.exec(n) || [])[1] || n;
 
 // Handy/App: Mikros am Punkt nur, wenn die Mikro-Steuerung an ist (Nutzer, 23.12.2026), wie die Szenen-Auswahl
 const handyMikros = (p, i) => stand.mikros && stand.mikros.automatisch ? punktMikros(p, i) : "";
@@ -810,9 +811,10 @@ function mikroBereich(s) {
           : `<button class="klein" data-aktion="mk_taste_lernen" data-wert="${t}" title="Klicken, dann am Pult die Taste drücken (gedacht: USER DEFINED KEY ${t === "weiter" ? 8 : 7}). Wirkt wie der OBS-Hotkey „Ablauf: ${n}“.">${n}: ${m.tasten[t] ? "gelernt ✓" : "Lernen"}</button>`
             + (m.tasten[t] ? `<button class="klein" data-aktion="mk_taste_vergessen" data-wert="${t}" title="Zuordnung löschen">×</button>` : "");
       }).join(" ")}</div>
-    <table class="mk-tab"><tr class="leise"><td>Name</td><td>Kanal</td><td>Zustand</td><td>Fader</td><td>ON-Taste</td></tr>
+    <table class="mk-tab"><tr class="leise"><td>Name</td>${s.punkte.length ? `<td title="Nur für den geladenen Gottesdienst, z. B. „Carla Gesang“. Danach gilt wieder der feste Name.">Heute</td>` : ""}<td>Kanal</td><td>Zustand</td><td>Fader</td><td>ON-Taste</td></tr>
     ${m.kanaele.map(k => `<tr>
       <td><input type="text" data-aktion="mk_name" data-alt="${esc(k.name)}" value="${esc(k.name)}"></td>
+      ${s.punkte.length ? `<td><input type="text" data-aktion="mk_heute" data-name="${esc(k.name)}" value="${esc((s.kanal_namen || {})[k.name] || "")}" placeholder="—" style="width:110px" title="Name nur für diesen Gottesdienst (leer = fester Name)"></td>` : ""}
       <td><input type="text" data-aktion="mk_kanal" data-alt="${esc(k.name)}" value="${esc(k.kanal)}" style="width:44px" title="Kanalnummer am Pult (nur zur Erinnerung)"></td>
       <td>${mkZustand(k)}</td>
       <td style="white-space:nowrap">${m.lernen === "fader:" + k.name
@@ -827,7 +829,7 @@ function mikroBereich(s) {
         : `<button class="klein" data-aktion="mk_lernen" data-name="${esc(k.name)}" title="Klicken, dann am Pult die ON-Taste dieses Kanals drücken">${k.gelernt ? "Neu lernen" : "Lernen"}</button>`}
         ${k.gelernt && m.verbunden ? `<button class="klein" data-aktion="mk_schalten" data-name="${esc(k.name)}" data-wert="${k.an ? "" : "1"}" title="Zum Ausprobieren am Pult schalten">${k.an ? "aus" : "ein"}schalten</button>` : ""}
         <button class="weg entfernen" data-aktion="mk_loeschen" data-name="${esc(k.name)}" data-key="mk-${esc(k.name)}" title="Mikro entfernen (zweimal klicken)">×</button></td></tr>`).join("")}
-    <tr><td><input type="text" id="mk-neu-name" placeholder="z. B. Kanzel" value="${esc(mkNeuName)}"></td>
+    <tr><td><input type="text" id="mk-neu-name" placeholder="z. B. Kanzel" value="${esc(mkNeuName)}"></td>${s.punkte.length ? "<td></td>" : ""}
       <td><input type="text" id="mk-neu-kanal" placeholder="17" value="${esc(mkNeuKanal)}" style="width:44px"></td>
       <td colspan="3"><button class="klein" id="b-mk-neu">+ Hinzufügen</button></td></tr></table>
     ${m.kanaele.length ? `<details data-k="mk-bleibt"${offenDetails.has("mk-bleibt") ? " open" : ""} style="margin-top:8px"><summary>Details: nach dem Punkt anlassen${
@@ -1178,6 +1180,7 @@ document.addEventListener("change", ev => {
   }
   if (el.dataset.aktion === "mk_name" && el.value.trim() && el.value.trim() !== el.dataset.alt)
     { befehl({ aktion: "mikro_kanal_aendern", alt: el.dataset.alt, name: el.value.trim() }); return; }
+  if (el.dataset.aktion === "mk_heute") { befehl({ aktion: "ablauf_kanal_name", name: el.dataset.name, wert: el.value }); return; }
   if (el.dataset.aktion === "mk_kanal") { befehl({ aktion: "mikro_kanal_aendern", alt: el.dataset.alt, kanal: el.value }); return; }
   const a = el.dataset.aktion;
   if (!a) return;

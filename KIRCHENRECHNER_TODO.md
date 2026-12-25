@@ -485,3 +485,12 @@ der lokalen KI.“ Vorschlag:
       Übertragungen. Wartet auf seine Entscheidung. Die YouTube-Anmeldung von OBS nicht mitbenutzen.
 - [ ] **Ausprobieren:** Vorschau und gestrichelte Kanäle bei einem Video, Hörlautstärke beim Abhören, „Nahaufnahme
       einstellen“ nach einem Kamerawechsel, Headset bleibt nach dem Punkt an.
+
+## Kanalnamen am Pult vergeben (Nutzer, 25.12.2026)
+- [ ] Am 01V96 die festen Kanäle benennen: Pult, Altar, Kanzel, Headset, Raum 1–3, PC usw. (am Pult je Kanal Kurzname,
+      4 Zeichen, und Langname; oder mit Studio Manager). Die Namen gehören zur Pult-Szene: danach die Szene am Pult
+      speichern (das Plugin speichert nie Pult-Szenen).
+- Wechselnde Namen für einen Gottesdienst (z. B. „Carla Gesang“ für Kanal 1) macht das Plugin selbst: Spalte „Heute“ im
+  Reiter Mikros oder in der Ton-App auf den Kanalnamen tippen. Gilt nur für den geladenen Ablauf.
+- [ ] Bei der Gelegenheit prüfen: Speaker-Regler (Bus 1–4) und Bus/Aux-Ansicht in der Ton-App bewegen die Summen am Pult
+      (Adressen aus kryops/01v96-remote, ungeprüft).

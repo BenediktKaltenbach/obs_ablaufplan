@@ -106,6 +106,25 @@ def main() -> int:
         finally:
             sbplan.aktueller_plan = alt
 
+        print("2c) Namen fuer diesen Gottesdienst (Nutzer, 25.12.2026)")
+        a = ab.Ablauf(tmp, tmp / "stand_namen.json", {"kameras_auto": False})
+        a._aus_zeilen("namen.docx", ["Gottesdienst 25.12.2026 10:00", "Predigt"])
+        v = a.version
+        a.befehl({"aktion": "ablauf_kanal_name", "name": "Kanal1", "wert": "  Carla   Gesang ", "nr": a.nr})
+        pruefe(a.schnappschuss()["kanal_namen"] == {"Kanal1": "Carla Gesang"} and a.version > v, "gesetzt, Leerzeichen bereinigt")
+        a._aus_zeilen("namen.docx", ["Gottesdienst 25.12.2026 10:00", "Predigt"])
+        a._liste_anwenden()
+        pruefe(a.kanal_namen == {"Kanal1": "Carla Gesang"}, "nach erneutem Laden desselben Ablaufs noch da")
+        b2 = ab.Ablauf(tmp, tmp / "stand_namen.json", {"kameras_auto": False})
+        pruefe(b2.kanal_namen == {"Kanal1": "Carla Gesang"}, "nach Neustart noch da")
+        a._aus_zeilen("anders.docx", ["Gottesdienst 26.12.2026 10:00", "Predigt"])
+        a._liste_anwenden()
+        pruefe(a.kanal_namen == {}, "anderer Gottesdienst: wieder die festen Namen")
+        a._aus_zeilen("namen.docx", ["Gottesdienst 25.12.2026 10:00", "Predigt"])
+        a._liste_anwenden()
+        a.befehl({"aktion": "ablauf_kanal_name", "name": "Kanal1", "wert": "", "nr": a.nr})
+        pruefe(a.kanal_namen == {}, "leer = fester Name")
+
         print("3) Pruefung alter Ablaeufe")
         r = lp.eine_pruefen(["Orgelvorspiel", "Lied 54,1-3 Hört der Engel.", "Lobvers: 37,4 Ich sehe dich mit Freuden", "Lied 99 Ganz unbekannt", "Predigt"], plan)
         pruefe([x["stand"] for x in r] == ["gefunden", "vorschlag", "fehlt"], f"{[x['stand'] for x in r]}")

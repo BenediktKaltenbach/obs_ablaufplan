@@ -299,6 +299,9 @@ class Ablauf:
         self.headset_wort = str(e.get("headset_mikro", "headset")).casefold()
         self.ersatz_wort = str(e.get("ersatz_mikro", "kanzel")).casefold()
         self.optionen: dict = {}            # je Ablauf, z. B. {"headset": False}
+        # Namen fuer diesen Gottesdienst (Nutzer, 25.12.2026): Mikro/Kanal -> Name, z. B. {"Kanal1": "Carla Gesang"}.
+        # Nur Anzeige (Ton-Teil, Mikro-Chips); geschaltet wird weiter ueber den festen Namen.
+        self.kanal_namen: dict[str, str] = {}
         self._optionen_weg: set[str] = set()  # weggeklickte allgemeine Fragen
         self.fragen_offen = True            # Fragen-Kasten im Dock (nach dem Laden offen)
         # SongBeamer-Ablaufplan (.col) aus dem Plan: je Punkt eine Ueberschrift-Zeile (ohne Datei)?
@@ -1322,6 +1325,7 @@ class Ablauf:
             self.datei = name
             self.ueberschrift = zeilen[0]
             self.optionen, self._optionen_weg, self.fragen_offen = {}, set(), True
+            self.kanal_namen = {}
             # neuer Ablauf: SongBeamer und Mikros automatisch (Nutzerwunsch 22.12.2026)
             self.automatik = True
             if self.mikros is not None and not self.mikros.automatisch:
@@ -2840,6 +2844,15 @@ class Ablauf:
                 self.col_schreiben()
             elif aktion == "ablauf_col_ordner":  # Explorer mit der .col (nur am Rechner selbst)
                 self._col_zeigen()
+            elif aktion == "ablauf_kanal_name":  # Name fuer diesen Gottesdienst, leer = wieder der feste Name
+                name, wert = str(b.get("name", ""))[:60], " ".join(str(b.get("wert", "")).split())[:40]
+                if name:
+                    if wert and wert != name:
+                        self.kanal_namen[name] = wert
+                    else:
+                        self.kanal_namen.pop(name, None)
+                    log.info("ABLAUF: Name fuer diesen Gottesdienst: %s = %s", name, wert or "(fester Name)")
+                    self._liste_speichern()
             elif aktion == "ablauf_lied_setzen":  # Liedwahl im Medien-Kasten eines Liedpunkts
                 i = b.get("index")
                 if isinstance(i, int):
@@ -3939,7 +3952,7 @@ class Ablauf:
                 "fragen": self._fragen() if self.punkte else [], "fragen_offen": self.fragen_offen,
                 "fragen_popup": self.fragen_popup and self.fragen_offen,
                 "nah": self.nah, "nah_zustand": self.nah_zustand, "nah_unbenutzt": self.nah_unbenutzt(),
-                "optionen": dict(self.optionen),
+                "optionen": dict(self.optionen), "kanal_namen": dict(self.kanal_namen),
                 "gemeinsam": str(self.gemeinsam() or ""),
                 "col": {"datei": self.col_datei, "name": Path(self.col_datei).name} if self.col_datei else None,
                 "statistik": {"laeuft": self._index_laeuft,
@@ -3986,7 +3999,7 @@ class Ablauf:
                  "nah": self.nah, "nah_szenen": self.nah_szenen,
                  "stream_start_fuer": self._stream_start_fuer, "stream_start_aus_fuer": self._stream_start_aus_fuer,
                  "ordner": str(self.ordner) if self.ordner_aus_dock else "",
-                 "optionen": self.optionen, "optionen_weg": sorted(self._optionen_weg),
+                 "optionen": self.optionen, "optionen_weg": sorted(self._optionen_weg), "kanal_namen": self.kanal_namen,
                  "punkte": [{k: v for k, v in p.items() if k not in ("titel", "sb", "warnungen", "vorschlag")}
                             for p in self.punkte]}
         try:
@@ -4000,6 +4013,12 @@ class Ablauf:
     def _listen_datei(self) -> Path:
         return self.listen_ordner / (Path(self.datei).name + ".json")
 
+    @staticmethod
+    def _namen_pruefen(roh) -> dict[str, str]:
+        if not isinstance(roh, dict):
+            return {}
+        return {str(k)[:60]: " ".join(str(v).split())[:40] for k, v in list(roh.items())[:64] if str(v).strip()}
+
     def _liste_speichern(self) -> None:
         """Was im Dock an der Liste geaendert wurde, fuer diese Ablauf-Datei merken (unter Sperre)."""
         if not self.datei:
@@ -4008,7 +4027,7 @@ class Ablauf:
                  "ueberschrift": self.ueberschrift, "startzeit": self.startzeit, "datum": self.datum,
                  "startzeit_von_hand": self._startzeit_von_hand,
                  "geloescht": sorted(self._geloescht), "hinweise_quittiert": sorted(self._quittiert_global),
-                 "optionen": self.optionen, "optionen_weg": sorted(self._optionen_weg),
+                 "optionen": self.optionen, "optionen_weg": sorted(self._optionen_weg), "kanal_namen": self.kanal_namen,
                  "punkte": [{"text": p["text"], "kategorie": p["kategorie"], "kamera": p["kamera"],
                              "mikros": p.get("mikros"), "folge": p.get("folge"),
                              "kategorie_hand": bool(p.get("kategorie_hand")),
@@ -4057,6 +4076,7 @@ class Ablauf:
         if isinstance(d.get("optionen"), dict):
             self.optionen = {k: v for k, v in d["optionen"].items() if k == "headset" and isinstance(v, bool)}
         self._optionen_weg = {str(x) for x in d.get("optionen_weg", [])}
+        self.kanal_namen = self._namen_pruefen(d.get("kanal_namen"))
         if d.get("startzeit_von_hand") and re.fullmatch(r"\d{2}:\d{2}", str(d.get("startzeit", ""))):
             self.startzeit, self._startzeit_von_hand = d["startzeit"], True  # im Dock korrigiert
             self._startzeit_offen = True  # auch in die Anfangsszene eintragen
@@ -4166,6 +4186,7 @@ class Ablauf:
         if isinstance(d.get("optionen"), dict):
             self.optionen = {k: v for k, v in d["optionen"].items() if k == "headset" and isinstance(v, bool)}
         self._optionen_weg = {str(x) for x in d.get("optionen_weg", [])}
+        self.kanal_namen = self._namen_pruefen(d.get("kanal_namen"))
         a = d.get("aktuell")
         self.aktuell = a if isinstance(a, int) and 0 <= a < len(self.punkte) else None
         liste = self._liste_lesen() or {}

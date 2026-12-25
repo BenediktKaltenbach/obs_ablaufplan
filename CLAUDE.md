@@ -347,6 +347,10 @@ Der Nutzer startet `einrichten.cmd`, oder du führst die Schritte selbst aus. De
       Antippen (`pruefung.frei`), nur wenn der Plan zum Gottesdienst gehört (andere Lieder passen oder Ablauf von heute,
       nie bei vergangenem Ablauf/anderem Plan). Programmfenster „Vorbereiten“: unter dem Laden die Kategorien ohne Stichworte, mit Szene (auch bei Kameras von Hand), 🔍 Nahaufnahme, Mikros
       (`/ablauf?teil=laden&mit=kategorien`).
+      Namen für einen Gottesdienst (Nutzer, 25.12.2026): `Ablauf.kanal_namen` (Mikro → Name, z. B. Kanal1 → „Carla Gesang“), mit
+      der Liste des Ablaufs gespeichert, neuer Ablauf = leer; Befehl `ablauf_kanal_name`, `/ton/status` → `namen`. Nur Anzeige
+      (Ton-Streifen mit festem Namen klein darunter, Mikro-Chips über `mikroKurz`); geschaltet wird über den festen Namen.
+      Setzen: Ton-App Kanalnamen antippen, Dock Reiter Mikros Spalte „Heute“. Feste Namen am Pult selbst: TODO.
       Mikros bei H (Nutzer, 24.12.2026): Lied mit H beendet → `Mikros.punkt(vorab=True)`: An-Mikros des nächsten Punkts schon an.
       Nächste Folie laut Ablauf (Nutzer, 24.12.2026): `Ablauf.naechste_sb_seite()` → `/sb/status` `naechste` → Kachel mit
       gestricheltem, blassem Rand (`.folie.naechste`), z. B. der Refrain, der im Lied nur einmal steht.
