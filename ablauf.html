@@ -156,6 +156,9 @@
   .mk-reihe { display: inline-flex; flex-wrap: wrap; gap: 3px; align-items: center; }
   .mkc { display: inline-flex; align-items: center; padding: 0 0 0 5px; border-radius: 10px; font-size: 11px;
          border: 1px solid var(--rand); white-space: nowrap; line-height: 18px; }
+  .mkc .nm { cursor: pointer; }
+  .mkc .nm::after { content: "✎"; opacity: .5; margin-left: 3px; font-size: 10px; }
+  .mkc input.heute { width: 110px; font: inherit; padding: 0 4px; }
   .mkc .mi { font-size: 10px; margin-right: 2px; }
   .mkc.an { background: var(--gruen-bg); border-color: var(--gruen); color: #8ee6ab; }
   .mkc.aus { background: var(--rot-bg); border-color: var(--rot); color: #ffb3b0; }
@@ -331,18 +334,23 @@ function kameraAuswahl(p, i) {
     ${kameraOptionen(p.kamera, standard, true)}</select>`;
 }
 
+let mkAlias = null;  // Chip, an dem gerade der Name für heute eingetragen wird (Nutzer, 25.12.2026)
 // Mikros eines Punkts oder einer Kategorie: Chips (x = entfernen) und Auswahl "+ Mikro"
 function mikroChips(z, ziel, standard) {
   const m = stand.mikros;
   if (!m || !m.kanaele.length || !z) return "";
   const d = ziel.i !== undefined ? `data-i="${ziel.i}"` : `data-kategorie="${ziel.kategorie}"`;
+  const aliasKey = n => `${ziel.i !== undefined ? "i" + ziel.i : "k" + ziel.kategorie}|${n}`;
   const chip = (n, w, namen) => `<span class="mkc ${w}${standard ? " std" : ""}" title="${namen ? esc(n) + ": " + esc(namen.join(", ")) + " – " : mikroKurz(n) !== n ? esc(n) + " – " : ""}${w === "an"
       ? "An-Mikro: wird für diesen Punkt eingeschaltet und geht danach immer aus, außer der nächste Punkt braucht es auch"
-      : "Aus-Mikro: wird für diesen Punkt ausgeschaltet und danach wieder an (wenn es vorher an war)"}${standard ? " – Standard der Kategorie" : ""}"><span class="mi">${namen ? "👥" : w === "an" ? "🎤" : "🔇"}</span>${esc(mikroKurz(n))}<button class="x" data-aktion="mk_weg" ${d} data-name="${esc((namen || [n]).join("\n"))}" title="Entfernen${ziel.i !== undefined ? " (nur bei diesem Punkt)" : ""}">×</button></span>`;
+      : "Aus-Mikro: wird für diesen Punkt ausgeschaltet und danach wieder an (wenn es vorher an war)"}${standard ? " – Standard der Kategorie" : ""}"><span class="mi">${namen ? "👥" : w === "an" ? "🎤" : "🔇"}</span>${namen || !stand.punkte.length ? esc(mikroKurz(n)) : mkAlias === aliasKey(n)
+      ? `<input type="text" class="heute" data-aktion="mk_heute" data-name="${esc(n)}" value="${esc((stand.kanal_namen || {})[n] || "")}" placeholder="${esc(n)} heute" maxlength="40">`
+      : `<span class="nm" data-aktion="mk_alias" data-key="${esc(aliasKey(n))}" title="${esc(n)} – anklicken: Name für diesen Gottesdienst">${esc(mikroKurz(n))}</span>`}<button class="x" data-aktion="mk_weg" ${d} data-name="${esc((namen || [n]).join("\n"))}" title="Entfernen${ziel.i !== undefined ? " (nur bei diesem Punkt)" : ""}">×</button></span>`;
+  const lang = n => { const a = (stand.kanal_namen || {})[n]; return a ? `${a} (${n})` : n; };
   const frei = w => m.kanaele.map(k => k.name).filter(n => !z[w].includes(n));
   const opt = w => Object.entries(m.gruppen || {}).filter(([, g]) => g.some(n => !z[w].includes(n)))
       .map(([g, mit]) => `<option value="${w}:${esc(g)}" data-gruppe="1" title="${esc(mit.join(", "))}">👥 ${esc(g)} ${w}</option>`).join("")
-    + frei(w).map(n => `<option value="${w}:${esc(n)}">${esc(n)} ${w}</option>`).join("");
+    + frei(w).map(n => `<option value="${w}:${esc(n)}">${esc(lang(n))} ${w}</option>`).join("");
   const plus = (frei("an").length || frei("aus").length) ? `<select class="mk-plus" data-aktion="mk_plus" ${d} title="Mikro hinzufügen: an = für den Punkt einschalten, aus = für den Punkt ausschalten">
       <option value="">＋🎤</option><optgroup label="einschalten">${opt("an")}</optgroup><optgroup label="ausschalten">${opt("aus")}</optgroup></select>` : "";
   // Steht eine ganze Gruppe drin (z. B. Raum 1-3), nur ein Chip dafür (Nutzer, 24.12.2026: kompakter)
@@ -1184,6 +1192,23 @@ document.addEventListener("change", ev => {
   if (a === "kategorie") befehl({ aktion: "ablauf_kategorie", index: +el.dataset.i, wert: el.value });
   else if (a === "kamera") befehl({ aktion: "ablauf_kamera", index: +el.dataset.i, wert: el.value });
   else if (a === "standardkamera") befehl({ aktion: "ablauf_standardkamera", kategorie: el.dataset.kategorie, wert: el.value });
+});
+// Name für diesen Gottesdienst direkt am Mikro-Chip (Nutzer, 25.12.2026)
+document.addEventListener("click", ev => {
+  const el = ev.target.closest('[data-aktion="mk_alias"]');
+  if (!el || !stand) return;
+  mkAlias = el.dataset.key;
+  zeichnen(stand);
+  const f = document.querySelector(".mkc input.heute");
+  if (f) { f.focus({ preventScroll: true }); f.select(); } else mkAlias = null;
+});
+document.addEventListener("keydown", ev => {
+  if (!ev.target.matches?.(".mkc input.heute")) return;
+  if (ev.key === "Escape") ev.target.value = ev.target.defaultValue;
+  if (ev.key === "Enter" || ev.key === "Escape") { ev.preventDefault(); ev.target.blur(); }
+});
+document.addEventListener("focusout", ev => {  // zeichnet die nächste Abfrage neu, nicht sofort: sonst ginge ein Klick daneben verloren
+  if (ev.target.matches?.(".mkc input.heute")) { mkAlias = null; gezeichnet = ""; }
 });
 document.addEventListener("click", ev => {
   const el = ev.target.closest("button");

@@ -207,6 +207,9 @@ input[type=text], input[type=number] { font: inherit; background: #151a22; color
 #frage .knoepfe button { min-height: 46px; }
 #frage input { width: 100%; margin-top: 10px; font-size: 18px; padding: 10px; box-sizing: border-box; }
 .streifen .name.umbenennbar { cursor: pointer; }
+.stift { color: var(--leise); font-weight: 400; font-size: .85em; margin-left: 4px; }
+#detail-name.umbenennbar { cursor: pointer; }
+.kanal-zeile .heute { flex: 0 1 130px; min-width: 70px; padding: 6px 8px; font-size: 13px; }
 .streifen .name .fest { display: block; font-weight: 400; font-size: 10px; color: var(--leise); }
 #toast { position: fixed; left: 12px; right: 12px; bottom: 90px; background: #2d3a4d; padding: 10px 12px; border-radius: 10px;
   display: none; z-index: 30; }
@@ -803,6 +806,8 @@ async function umbenennen(k) {
   await befehl({ aktion: "ablauf_kanal_name", name: k.name, wert: r.text });
   tonHolen();
 }
+const kannUmbenennen = (k) => !istObs(k) && !istGruppe(k) && !istSumme(k) && Array.isArray(ton?.relevant);
+const stift = () => { const s = document.createElement("span"); s.className = "stift"; s.textContent = "✎"; return s; };
 const kid = (k) => istObs(k) ? "obs:" + k.name : istGruppe(k) ? k.name : istSumme(k) ? "summe:" + k.typ + k.snr : k.nr;
 const faderParam = (k) => istObs(k) ? "obs_vol" : "fader";
 const steuerbar = (k) => istObs(k) ? !k.fehlt : istGruppe(k) ? mitglieder(k).length > 0 : istSumme(k) ? !!ton?.verbunden : !!k.nr;
@@ -993,8 +998,9 @@ function streifen(k0) {
     k = neu; d._k = neu;
     const an = anzeigeName(k);
     name.textContent = an;
+    if (kannUmbenennen(k)) name.appendChild(stift());
     if (an !== k.name) { const fest = document.createElement("span"); fest.className = "fest"; fest.textContent = k.name; name.appendChild(fest); }
-    name.classList.toggle("umbenennbar", !istObs(k) && !istGruppe(k) && !istSumme(k));
+    name.classList.toggle("umbenennbar", kannUmbenennen(k));
     name.title = an === k.name ? (istObs(k) || istGruppe(k) || istSumme(k) ? k.name : `${k.name} – antippen: Name für diesen Gottesdienst`) : `${an} = ${k.name} (nur dieser Gottesdienst)`;
     if (istGruppe(k)) eq.textContent = gruppeOffen === k.name ? "‹ Alle" : "Kanäle ›";
     if (istSumme(k) && k.typ === "raum") eq.textContent = summenOffen ? "‹ Alle" : "Bus/Aux ›";
@@ -1266,6 +1272,10 @@ $("detail-zu").onclick = () => { detailOffen(false); tonMerken(); };
 function detailZeichnen() {
   const k = gewaehlt(); if (!k || istGruppe(k)) { detailOffen(false); return; }
   $("detail-name").textContent = istObs(k) ? `${k.name} (OBS)` : `${anzeigeName(k)} (K ${k.nr})`;
+  $("detail-name").classList.toggle("umbenennbar", kannUmbenennen(k));
+  $("detail-name").title = kannUmbenennen(k) ? `${k.name} – antippen: Name für diesen Gottesdienst` : "";
+  $("detail-name").onclick = kannUmbenennen(k) ? () => umbenennen(k) : null;
+  if (kannUmbenennen(k)) $("detail-name").appendChild(stift());
   $("detail-obs").hidden = !istObs(k);
   $("detail-pult").hidden = istObs(k);
   const ow = wert(k, "on");
@@ -1475,11 +1485,12 @@ function menueZeichnen() {
   if (!ton || ton.laedt) return;
   const e = einst(), n = anzahl();
   const alle = ton.kanaele.filter((k) => !k.einzeln).sort((a, b) => rang(e, a) - rang(e, b));
-  const l = $("menue-liste"), listenStand = JSON.stringify([alle.map((k) => [k.name, k.kanal, k.nr]), e, n]);
+  const l = $("menue-liste"), listenStand = JSON.stringify([alle.map((k) => [k.name, k.kanal, k.nr, ton.namen?.[k.name], kannUmbenennen(k)]), e, n]);
   $("sum-kanaele").textContent = `${alle.filter((k) => !e.aus.includes(k.name)).length} gezeigt · ${n} nebeneinander`
     + (nurGodi && Array.isArray(ton.relevant) ? " · gerade „Nur Godi“" : "");
   // nur neu bauen, wenn sich etwas aendert und nicht gerade gezogen wird (nicht unter dem Finger)
-  if (!menueZieht && l.dataset.stand !== listenStand) {
+  const tippt = l.contains(document.activeElement) && document.activeElement.tagName === "INPUT";
+  if (!menueZieht && !tippt && l.dataset.stand !== listenStand) {
     l.dataset.stand = listenStand; l.innerHTML = "";
     for (const k of alle) {
       const z = document.createElement("div"); z.className = "kanal-zeile"; z.dataset.name = k.name;
@@ -1491,7 +1502,16 @@ function menueZeichnen() {
       const an = !e.aus.includes(k.name);
       const auge = document.createElement("button"); auge.className = "auge" + (an ? " an" : ""); auge.textContent = an ? "✓ Zeigen" : "Zeigen";
       auge.onclick = () => { const x = einst(); x.aus = an ? [...x.aus, k.name] : x.aus.filter((m) => m !== k.name); einstSpeichern(x); menueZeichnen(); tonZeichnen(); };
-      z.append(g, s, auge);
+      z.append(g, s);
+      if (kannUmbenennen(k)) {  // Name nur für diesen Gottesdienst, gleich neben dem festen (Nutzer, 25.12.2026)
+        const h = document.createElement("input"); h.type = "text"; h.className = "heute"; h.maxLength = 40;
+        h.value = ton.namen?.[k.name] || ""; h.placeholder = "Name heute";
+        h.title = `Name für ${k.name}, nur in diesem Gottesdienst (leer = fester Name)`;
+        h.onkeydown = (ev) => { if (ev.key === "Enter") h.blur(); };
+        h.onchange = async () => { await befehl({ aktion: "ablauf_kanal_name", name: k.name, wert: h.value.trim() }); tonHolen(); };
+        z.appendChild(h);
+      }
+      z.appendChild(auge);
       if (!an) z.classList.add("weg");
       kanalZiehen(g, z);
       l.appendChild(z);
