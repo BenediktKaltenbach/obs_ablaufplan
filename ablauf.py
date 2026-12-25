@@ -302,7 +302,7 @@ class Ablauf:
         self.headset_wort = str(e.get("headset_mikro", "headset")).casefold()
         self.ersatz_wort = str(e.get("ersatz_mikro", "kanzel")).casefold()
         self.optionen: dict = {}            # je Ablauf, z. B. {"headset": False}
-        # Namen fuer diesen Gottesdienst (Nutzer, 25.12.2026): Mikro/Kanal -> Name, z. B. {"Kanal1": "Carla Gesang"}.
+        # Namen fuer diesen Gottesdienst (Nutzer, 25.12.2026): Mikro/Kanal -> Name, z. B. {"Kanal1": "Solo Gesang"}.
         # Nur Anzeige (Ton-Teil, Mikro-Chips); geschaltet wird weiter ueber den festen Namen.
         self.kanal_namen: dict[str, str] = {}
         # Kanaele, die im Gottesdienst (ab 10 min davor) an waren, auch ohne Plan (fuer „Nur Godi“)

@@ -367,7 +367,7 @@ function mikroChips(z, ziel, standard) {
 }
 
 // "Kanal3" -> "3" (Nutzer, 24.12.2026); eigene Namen (Pult, Headset) bleiben
-// Name für diesen Gottesdienst (Nutzer, 25.12.2026, z. B. „Carla Gesang“) geht vor; sonst „Kanal3“ → „3“
+// Name für diesen Gottesdienst (Nutzer, 25.12.2026, z. B. „Solo Gesang“) geht vor; sonst „Kanal3“ → „3“
 const mikroKurz = n => (stand.kanal_namen || {})[n] || (/^kanal\s*(\d+)$/i.exec(n) || [])[1] || n;
 
 // Handy/App: Mikros am Punkt nur, wenn die Mikro-Steuerung an ist (Nutzer, 23.12.2026), wie die Szenen-Auswahl
@@ -824,7 +824,7 @@ function mikroBereich(s) {
       ${m.szene.ist === null ? `<span class="marke" title="Das Pult meldet seine Szene erst beim nächsten Szenenwechsel (Program Change, am Pult MIDI → SETUP → Program Change Tx an). Zum Prüfen am Pult die Szene einmal aufrufen.">unbekannt</span>`
         : `<span class="marke ${m.szene.ist === m.szene.soll ? "gruen" : "gelb"}">${String(m.szene.ist).padStart(2, "0")}</span>`}
       <span class="leise">soll</span> <input type="number" class="mk-zahl" id="mk-szene" min="0" max="99" value="${m.szene.soll}"></div>
-    <table class="mk-tab"><tr class="leise"><td>Name</td>${s.punkte.length ? `<td title="Nur für den geladenen Gottesdienst, z. B. „Carla Gesang“. Danach gilt wieder der feste Name.">Alias für heute</td>` : ""}<td>Kanal</td><td>Zustand</td><td>Fader</td><td>ON-Taste</td></tr>
+    <table class="mk-tab"><tr class="leise"><td>Name</td>${s.punkte.length ? `<td title="Nur für den geladenen Gottesdienst, z. B. „Solo Gesang“. Danach gilt wieder der feste Name.">Alias für heute</td>` : ""}<td>Kanal</td><td>Zustand</td><td>Fader</td><td>ON-Taste</td></tr>
     ${m.kanaele.map(k => `<tr>
       <td><input type="text" data-aktion="mk_name" data-alt="${esc(k.name)}" value="${esc(k.name)}"></td>
       ${s.punkte.length ? `<td><input type="text" data-aktion="mk_heute" data-name="${esc(k.name)}" value="${esc((s.kanal_namen || {})[k.name] || "")}" placeholder="—" style="width:110px" title="Name nur für diesen Gottesdienst (leer = fester Name)"></td>` : ""}

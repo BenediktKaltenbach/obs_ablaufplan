@@ -554,7 +554,7 @@ def schritt_onedrive() -> None:
                 subprocess.Popen([str(exe)])
                 print("Gestartet. Nach einer Minute unten rechts beim Wolken-Symbol nachsehen.")
                 break
-    print("Wenn es weiter nicht synchronisiert: Schritte in KIRCHENRECHNER_TODO.md, Abschnitt 2\n"
+    print("Wenn es weiter nicht synchronisiert: Schritte in KIRCHENRECHNER_TODO.md (interne Notizen), Abschnitt 2\n"
           "(erst sichern, dann onedrive.exe /reset, erst zuletzt neu verbinden).")
 
 

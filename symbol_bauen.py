@@ -1,4 +1,4 @@
-"""regie.ico aus dem App-Logo zeichnen (Kreuzkirche mit Schallwellen, wie app-symbol.svg).
+"""regie.ico aus dem App-Logo zeichnen (Kirche mit Schallwellen, wie app-symbol.svg).
 
 Nur zum Neubauen nach einer Logo-Aenderung:  .venv\\Scripts\\python.exe symbol_bauen.py
 Das Ergebnis (regie.ico) liegt im Repo; zur Laufzeit wird nichts gezeichnet.

@@ -355,11 +355,13 @@ def test_punkte() -> None:
 def echte_ablaeufe() -> list[Path]:
     """Alle Ablauf-.docx wie im Dock: Ablauf-Ordner, SongBeamer-Ordner (JJMMTT*.docx), Beispiel."""
     hier = Path(__file__).resolve().parent
-    od = Path(r"C:\Users\lives\OneDrive - Evang. Kirchengemeinde Singen")
-    dateien = sorted((od / "Abläufe als doxc").glob("*.docx")) if (od / "Abläufe als doxc").is_dir() else []
-    for ordner in (od / "SongBeamer", od / "Dokumente" / "SongBeamer"):
-        if ordner.is_dir():
-            dateien += sorted(p for p in ordner.glob("*.docx") if ab.DATUM_DATEI_RE.match(p.name))
+    dateien: list[Path] = []
+    for od in sorted(Path.home().glob("OneDrive - *")):  # OneDrive der Gemeinde, egal wie sie heisst
+        if (od / "Abläufe als doxc").is_dir():
+            dateien += sorted((od / "Abläufe als doxc").glob("*.docx"))
+        for ordner in (od / "SongBeamer", od / "Dokumente" / "SongBeamer"):
+            if ordner.is_dir():
+                dateien += sorted(p for p in ordner.glob("*.docx") if ab.DATUM_DATEI_RE.match(p.name))
     dateien += sorted((hier / "ablaeufe").glob("*.docx"))
     return [p for p in dateien if not p.name.startswith("~$")]
 

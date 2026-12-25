@@ -155,6 +155,7 @@ Steht alles in `.gitignore`:
 - Ablaufpläne in `ablaeufe\`
 - gebaute Pakete (`streamdeck\*.streamDeckPlugin`)
 - `autostart_sicherung\`
+- interne Notizen: `CLAUDE.local.md`, `KIRCHENRECHNER_TODO.md`
 
 ## Tests
 

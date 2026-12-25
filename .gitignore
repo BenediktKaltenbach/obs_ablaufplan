@@ -96,3 +96,8 @@ android/local.properties
 
 # Programmfenster: Fensterlage, Ansichten, Protokoll
 programm_daten/
+
+# Interne Notizen (nur auf den Rechnern, nicht im Repo)
+CLAUDE.local.md
+KIRCHENRECHNER_TODO.md
+notizen_teilen.zip
