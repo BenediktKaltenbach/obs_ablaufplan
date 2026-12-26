@@ -990,7 +990,7 @@ function zeichnen(s) {
         <div class="unten" style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap;align-items:center">${HANDY ? `${s.kameras_auto ? kameraAuswahl(p, s.aktuell) : ""} ${handyMikros(p, s.aktuell)}`
           : `${katAuswahl(p, s.aktuell)} ${kameraAuswahl(p, s.aktuell)} ${punktMikros(p, s.aktuell)}`}
           <button class="klein" data-aktion="auswahl" data-i="${s.aktuell}" title="Lied, Bild, PowerPoint, Video oder Ton anhängen">${HANDY ? (liedPunkt(p) ? "＋♪" : "＋🖼") : liedPunkt(p) ? "+ Lied/Musik" : "+ Lied/Medium"}</button></div>
-        <div class="knoepfe"><button id="b-zurueck" title="Einen Punkt zurück">◀ Zurück</button>
+        <div class="knoepfe"><button id="b-zurueck" title="Im Lied eine Folie zurück, sonst einen Punkt">◀ Zurück</button>
           <button id="b-cue" class="weiter" title="Ein Knopf für alles (auch OBS-Hotkey „Ablauf: Weiter“): Läuft in SongBeamer das Lied dieses Punkts, kommt die nächste Folie – nach der letzten Folie Schwarz und der nächste Punkt. Sonst: der nächste Punkt.">Weiter ▶<small style="display:block;font-weight:400;font-size:11px;color:#cfe2fb">${esc(s.cue)}</small></button></div>
         </div>`;
     } else if (P.every(p => p.erledigt)) {

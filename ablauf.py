@@ -10,7 +10,7 @@ Kategorie). Wird ein Punkt "jetzt", schaltet das Dock seine Kamera sofort live.
 
 Weiterschalten:
   - "Weiter" (Knopf im Dock oder OBS-Hotkey, z. B. vom Stream Deck): der laufende Punkt
-    ist erledigt, der naechste OFFENE Punkt kommt dran. "Zurueck" geht einen Punkt zurueck.
+    ist erledigt, der naechste OFFENE Punkt kommt dran. "Zurueck" geht im Lied eine Folie zurueck, sonst einen Punkt.
   - Abhaken markiert nur als erledigt (auch Punkte weiter unten, wenn die Reihenfolge
     spontan geaendert wird). Nur das Abhaken des laufenden Punkts schaltet weiter.
   - Einen beliebigen Punkt auf "jetzt" setzen.
@@ -2427,8 +2427,68 @@ class Ablauf:
         else:
             self._setze_aktuell(j, "weiter")
 
+    def _zurueck_im_punkt(self) -> bool:
+        """Zurueck innerhalb des laufenden Punkts (Nutzer, 26.12.2026: sprang mitten im Lied zum Punkt davor):
+        Lied des Punkts - nach H den Text wieder, sonst eine Folie zurueck (bei gewaehlten Strophen die
+        vorige der Soll-Folge); PowerPoint - eine Folie zurueck. False: auf der ersten Folie, Schwarz, Video,
+        anderes Lied in SongBeamer - dann geht Zurueck einen Punkt zurueck."""
+        sb = self.songbeamer
+        if sb is None or self.aktuell is None or not self.punkte or not self.songbeamer_koppeln():
+            return False
+        if self._video_laeuft or self._ton_laeuft():
+            return False
+        p = self.punkte[self.aktuell]
+        z = sb.zustand()
+        if not z["verbunden"] or not z["datei"]:
+            return False
+        datei = z["datei"].lower()
+        if z["schwarz"] and not (z.get("hintergrund") and self._abgeblendet == datei):  # B: Punkt davor; H: Text wieder
+            return False
+        if self._medium is not None:  # Bild/PowerPoint des Punkts
+            med = self._bestaetigte(p)
+            if self._medium < len(med) and self._medium_gezeigt and typ_von(med[self._medium]) == "praesentation" \
+                    and datei == Path(med[self._medium]).name.lower():
+                s = self._pp_jetzt(z)
+                if s and s > 1:
+                    self._pp_seite = s - 1
+                    sb.senden("Presenter_SetPage", str(s - 1))
+                    log.info("ABLAUF Zurueck: PowerPoint Folie %d", s - 1)
+                    return True
+            return False
+        if z["typ"] != "lied" or self._begonnen_bei != self.aktuell or not self._ist_lied_des_punkts(p, z["datei"]):
+            return False
+        seite = self._sb_seite(z) or 0
+        if self._abgeblendet == datei:  # nach H (nur Hintergrund): die letzte Folie wieder mit Text
+            if not seite:
+                return False
+            self._abgeblendet = None
+            self._lied_fertig = None
+            sb.senden("Presenter_SetPage", str(seite))
+            log.info("ABLAUF Zurueck: Text wieder an (Folie %d)", seite)
+            return True
+        if seite <= 1:
+            return False
+        ziel = seite - 1
+        s = self._strophen(p)
+        if s is not None and s["abweichend"]:
+            pos = self._soll_pos if self._soll_fuer == (self.aktuell, datei) else None
+            if not pos:  # erste gewaehlte Folie (oder unbekannt): einen Punkt zurueck
+                return False
+            treffer = [i + 1 for i, f in enumerate(s["sb_folge"]) if f == s["soll"][pos - 1]]
+            if treffer:
+                ziel = max((x for x in treffer if x < seite), default=treffer[0])
+            self._soll_pos = pos - 1
+        self._lied_fertig = None
+        self._gezaehlt = (datei, ziel)
+        sb.senden("Presenter_SetPage", str(ziel))
+        log.info("ABLAUF Zurueck: Folie %d", ziel)
+        return True
+
     def zurueck(self) -> None:
-        """Einen Punkt zurueck (in der Reihenfolge des Ablaufs) - fuer einen Druck zu viel."""
+        """Im laufenden Lied/PowerPoint eine Folie zurueck, sonst einen Punkt zurueck (in der Reihenfolge
+        des Ablaufs) - fuer einen Druck zu viel."""
+        if self._zurueck_im_punkt():
+            return
         if self.aktuell is not None and self.aktuell > 0:
             j = self.aktuell - 1
         elif self.aktuell is None and self.punkte and all(p["erledigt"] for p in self.punkte):

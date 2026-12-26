@@ -510,6 +510,30 @@ def main() -> None:
         pruefe(taste and all(len(z) <= 14 for z in taste.splitlines()) and len(taste.splitlines()) <= 3,
                f"Stream-Deck-Text geschrieben: {taste!r}")
 
+        print("8d1) Zurueck im Lied: eine Folie zurueck statt Punkt davor (Nutzer, 26.12.2026)")
+        a.songbeamer = sb = FalscherSongBeamer(zion_datei)
+        a.befehl({"aktion": "ablauf_jetzt", "index": z_i, "nr": a.nr})
+        a.befehl({"aktion": "ablauf_cue", "nr": a.nr})
+        sb.z = dict(sb.z, seite=2)
+        a.befehl({"aktion": "ablauf_zurueck", "nr": a.nr})
+        pruefe(sb.gesendet[-1] == "Presenter_SetPage" and sb.param == "1" and a.aktuell == z_i,
+               f"Zurueck auf Folie 2: Folie 1, Punkt bleibt ({sb.gesendet}, {sb.param})")
+        a.befehl({"aktion": "ablauf_zurueck", "nr": a.nr})
+        pruefe(a.aktuell == z_i - 1, "Zurueck auf Folie 1: Punkt davor")
+        a.songbeamer = sb = FalscherSongBeamer(zion_datei)
+        a.befehl({"aktion": "ablauf_jetzt", "index": z_i, "nr": a.nr})
+        a.befehl({"aktion": "ablauf_cue", "nr": a.nr})
+        sb.z = dict(sb.z, seite=3)
+        a.lied_erkannt(zion, 3, 3)
+        a.befehl({"aktion": "ablauf_cue", "nr": a.nr})
+        pruefe(sb.gesendet[-1] == "Presenter_BGOnly", "Liedende: H")
+        a.befehl({"aktion": "ablauf_zurueck", "nr": a.nr})
+        pruefe(sb.gesendet[-1] == "Presenter_SetPage" and sb.param == "3" and a.aktuell == z_i
+               and a.cue_plan()[0] != "ende", f"Zurueck nach H: letzte Folie wieder mit Text ({a.cue_plan()})")
+        a.songbeamer = sb = FalscherSongBeamer(zion_datei, schwarz=True)
+        a.befehl({"aktion": "ablauf_zurueck", "nr": a.nr})
+        pruefe(a.aktuell == z_i - 1 and "Presenter_SetPage" not in sb.gesendet, "Zurueck bei Schwarz: Punkt davor")
+
         print("8d2) Liedende ohne Seitenmeldungen von SongBeamer (selbst gezaehlt)")
         e_i = idx["Eingangslied: EG 1 Macht hoch die Tür"]
         a.songbeamer = sb = FalscherSongBeamer("bild.jpeg")

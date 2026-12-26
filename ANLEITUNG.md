@@ -235,7 +235,8 @@ gerade dran ist, darunter die nächsten.
     „1. Folie“.
   - **Punkt überspringen** (nur Hotkey und Stream Deck; im Dock der ▶ am nächsten Punkt)
     beendet den Punkt sofort, auch mitten im Lied.
-  - **◀ Zurück** gibt es auch als Hotkey.
+  - **◀ Zurück** geht im laufenden Lied (und in einer PowerPoint) eine Folie zurück, nach H zeigt es den
+    Text wieder. Erst auf der ersten Folie, bei Schwarz oder ohne Lied geht es einen Punkt zurück. Auch als Hotkey.
   - Hotkeys belegen: OBS → Einstellungen → Hotkeys → „Ablauf: Weiter“ / „Ablauf: Zurück“ /
     „Ablauf: Punkt überspringen“.
   - Sie wirken systemweit, also auch, wenn SongBeamer vorne ist.
