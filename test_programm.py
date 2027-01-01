@@ -63,6 +63,15 @@ for name, wert in (("stream_start_vor_min", 999), ("stream_start_vor_min", True)
 pruefe(lokal.read_bytes() == vorher, "Ungültiges ändert nichts")
 f = {x["name"]: x for x in es.lesen(["Kamera 1"], haupt)}
 pruefe(f["stream_start_vor_min"]["wert"] == 10 and f["schluss_szene"]["wahl"][0] == "Kamera 1" and f["anfang_vorlauf_min"]["wert"] == 5, "lesen mit Standardwerten")
+# SongBeamer nicht minimieren lassen (Nutzer, 01.01.2027): Standard an, Ausschalten nur mit Warnung, wirkt sofort
+import sbfenster
+pruefe(f["minimieren_abfangen"]["wert"] is True and "Beamer" in f["minimieren_abfangen"].get("warnung_aus", ""), "Minimieren abfangen: an, mit Warnung")
+sbfenster.waechter = sbfenster.Waechter(True)
+es.setzen("minimieren_abfangen", False, a, e, haupt)
+pruefe(sbfenster.waechter.an is False and tomllib.loads(lokal.read_text(encoding="utf-8"))["songbeamer"]["minimieren_abfangen"] is False, "aus: gespeichert und sofort aus")
+es.setzen("minimieren_abfangen", True, a, e, haupt)
+pruefe(sbfenster.waechter.an is True and not sbfenster.Waechter(False).pruefen(), "wieder an; ausgeschaltet prüft er nichts")
+sbfenster.waechter = None
 import ablauf
 quelle = Path(ablauf.__file__).read_text(encoding="utf-8")
 pruefe(all(f"self.{n}: " in quelle for n, x in es.FELDER.items() if x[0] == "ablauf"), "alle Ablauf-Einstellungen gibt es dort unter gleichem Namen")

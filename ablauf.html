@@ -450,12 +450,14 @@ function liedEintraege() {
 function auswahlEintraege() {
   if (!auswahlListe) return `<div class="leer">lädt …</div>`;
   if (liedPunkt(stand.punkte[auswahlFuer])) return liedEintraege();
-  const lieder = auswahlListe.lieder || [];
+  // Ohne Suche: die Lieder aus SongBeamers Plan (Nutzer, 01.01.2027: auch an Punkten wie der Predigt)
+  const planLieder = auswahlSuche.trim().length >= 2 ? [] : ((auswahlListe.wahl && auswahlListe.wahl.plan) || []);
+  const lieder = auswahlListe.lieder && auswahlListe.lieder.length ? auswahlListe.lieder : planLieder;
   if (!auswahlListe.eintraege.length && !lieder.length) return `<div class="leer">Nichts gefunden</div>`;
   const p = stand.punkte[auswahlFuer] || {};
   const anPunkt = p.kategorie === "lied" && !p.sb && !p.lied_datei;
   // Lieder (Nutzer, 24.12.2026): wie im Assistenten - an einen Liedpunkt ohne Lied, sonst neuer Punkt danach
-  const liedTeil = lieder.length ? `<div class="leise" style="margin-top:4px">Lieder ${anPunkt ? "(für diesen Punkt)" : "(neuer Punkt danach)"}</div>`
+  const liedTeil = lieder.length ? `<div class="leise" style="margin-top:4px">${lieder === planLieder ? "Lieder im SongBeamer-Plan" : "Lieder"} ${anPunkt ? "(für diesen Punkt)" : "(neuer Punkt danach)"}</div>`
     + lieder.map(e => `<button class="wahl" data-aktion="lied_einfuegen" data-pfad="${esc(e.pfad)}" title="${esc((e.vorschau || [""])[0])}">
       ♪ ${esc(e.name)} <span class="leise">· ${esc(e.ordner)}${e.anzahl ? ` · ${e.anzahl}× gesungen` : ""}</span></button>`).join("") : "";
   let vorher = "";
@@ -470,19 +472,25 @@ function auswahlEintraege() {
 }
 
 async function auswahlHolen() {
+  clearTimeout(auswahlUhr);
   try {
     const q = auswahlSuche.trim(), i = auswahlFuer, alt = auswahlListe;
     const holeJ = u => fetch(u, { cache: "no-store" }).then(x => x.json()).catch(() => null);
     const [r, l, w] = await Promise.all([
       holeJ("/ablauf/medien?q=" + encodeURIComponent(q)),
       q.length >= 2 ? holeJ("/ablauf/lieder?q=" + encodeURIComponent(q)) : null,
-      liedPunkt(stand.punkte[i]) && !(alt && alt.wahl && alt.fuer === i) ? holeJ("/ablauf/liedwahl?i=" + i) : null]);
+      holeJ("/ablauf/liedwahl?i=" + i + (liedPunkt(stand.punkte[i]) ? "" : "&nur_plan=1"))]);  // jedes Mal frisch: SongBeamers Plan kann sich inzwischen geändert haben
     if (q !== auswahlSuche.trim() || i !== auswahlFuer) return;  // inzwischen weitergetippt
     auswahlListe = { eintraege: [], gesamt: 0, ...(r || {}), lieder: ((l && l.eintraege) || []).slice(0, 8),
                      wahl: w || (alt && alt.fuer === i ? alt.wahl : null), fuer: i };
   } catch { auswahlListe = { eintraege: [], gesamt: 0 }; }
   const el = $("auswahl-liste");
   if (el) el.innerHTML = auswahlEintraege();
+  // solange offen: alle 5 s nachsehen, ob in SongBeamer etwas dazukam (nicht beim Tippen stören)
+  if (auswahlFuer !== null) auswahlUhr = setTimeout(function nachsehen() {
+    if (auswahlFuer === null) return;
+    if (document.activeElement?.id === "auswahl-suche") auswahlUhr = setTimeout(nachsehen, 5000); else auswahlHolen();
+  }, 5000);
 }
 
 function auswahlKasten(i) {
@@ -779,6 +787,11 @@ function handyBereich(s) {
       ${f.wlan_qr ? `<div>${f.wlan_qr}1. WLAN „${esc(f.wlan_name)}“</div>` : ""}
       ${f.qr ? `<div>${f.qr}${f.wlan_qr ? "2. " : ""}Web-App im Browser<br><span class="leise">jedes Handy, ohne Installieren</span></div>` : ""}
       ${f.apk_qr ? `<div title="Android: einmal installieren (Installieren aus dieser Quelle erlauben). Gibt es eine neue Version, meldet die App sich selbst; derselbe Code holt das Update.">${f.apk_qr}Android-App installieren<br><span class="leise">Version ${f.apk_version} · auch fürs Update</span></div>` : ""}</div>`;
+  // Monitor-Mix fuer die Band in eigener Reihe (Nutzer, 01.01.2027: nicht zu viele Codes nebeneinander)
+  if (f.monitor_qr) h += `<div class="handy-qr"><div>${f.monitor_qr}Monitor-Mix für die Band<br><span class="leise">nur Aux-Wege, ohne PIN</span></div>
+      <div style="align-self:center;text-align:left;max-width:220px">Die Band regelt damit ihren Monitor selbst: An/Aus und Fader je Mikro auf einem Aux.
+      Stream, Raum und Ablauf kann sie damit nicht ändern.<br>
+      <button class="klein" id="b-handy-monitor" data-key="handy-monitor" title="Alle weitergegebenen Band-Codes gelten dann nicht mehr" style="margin-top:6px">Neuer Band-Code</button></div></div>`;
   h += `<div class="raster" style="margin-top:8px">
     <span class="leise">Adresse</span><span>${f.adresse ? `<b style="word-break:break-all">${esc(f.adresse)}</b>` : "keine Netzwerkverbindung"}
       ${f.weitere.length ? `<div class="leise">oder ${f.weitere.map(esc).join(", ")}</div>` : ""}</span>
@@ -1248,6 +1261,7 @@ document.addEventListener("click", ev => {
     handyPin = "";
   }
   else if (el.id === "b-handy-ab") zweifach(el, "Wirklich alle?", () => befehl({ aktion: "fern_abmelden" }));
+  else if (el.id === "b-handy-monitor") zweifach(el, "Alte Codes ungültig?", () => befehl({ aktion: "fern_monitor_neu" }));
   else if (el.id === "b-handy-wlan") {
     const d = { aktion: "fern_wlan", name: handyWlan ?? stand.handy.wlan_name };
     if (handyPw) d.passwort = handyPw;

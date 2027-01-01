@@ -140,6 +140,9 @@ programm = 'C:\Program Files (x86)\SongBeamer\SongBeamer.exe'
 start_warten_s = 180
 # Vor dem Start den SongBeamer-Knopf "Netzwerk" einschalten (ohne ihn meldet SongBeamer nichts)
 netzwerk_einschalten = true
+# Wird SongBeamer minimiert, verschwindet auch das Bild auf dem Beamer. Das Plugin holt SongBeamer dann
+# sofort zurueck (hinter das Programm, zu dem gewechselt wurde). Nur ausschalten, wenn es stoert.
+minimieren_abfangen = true
 
 [ton]
 # Stream-Ton live pruefen (ton.py): Warnung im Ablauf-Dock bei abgeschnittenen Spitzen

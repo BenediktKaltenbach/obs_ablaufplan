@@ -139,6 +139,8 @@ def main() -> int:
         befehl(lokal, {"aktion": "fern_pin", "neu": True})
         pruefe(status(netz, cookie)[0] == 401, "altes Handy abgemeldet")
         pruefe(status(lokal)[1]["handy"]["pin"] != "2468", "neue PIN")
+        s, k2, _ = login(netz, status(lokal)[1]["handy"]["pin"])
+        cookie2 = k2.get("Set-Cookie", "").split(";")[0]
 
         print("8) WLAN-QR")
         h = status(lokal)[1]["handy"]
@@ -162,6 +164,53 @@ def main() -> int:
         f3.stoppen()
         f3._start_um -= 60
         pruefe(not f3.schnappschuss()["laeuft"], "nach dem Beenden startet er nicht wieder")
+
+        print("8c) Band-Code fuer den Monitor-Mix: ohne PIN, nur Aux-Sends (Nutzer, 01.01.2027)")
+        import mischer as mischer_modul
+        from types import SimpleNamespace
+
+        class _Pult:
+            aus, beobachter, mitleser = 1, [], []
+
+            def __init__(self):
+                self.lang = []
+
+            def _sysex(self, d):
+                self.lang.append(d)
+                return True
+        pult = _Pult()
+        p.mischer = mischer_modul.Mischer(SimpleNamespace(pult=pult, verbunden=True, automatisch=False, soll=lambda: {},
+                                                          kanaele=[{"name": "Gitarre", "kanal": "5"}, {"name": "Gesang", "kanal": "6"}]),
+                                          tmp / "mischer.json")
+        k = fern.monitor_schluessel
+        pruefe(len(k) >= 10, "Band-Schlüssel beim ersten Start vergeben")
+        s, kopf, _ = anfrage(netz, "GET", f"/monitor?k={k}")
+        band = kopf.get("Set-Cookie", "").split(";")[0]
+        pruefe(s == 303 and kopf.get("Location") == "/monitor" and band.startswith("lf_monitor="), "Code scannen: Cookie, Schlüssel weg aus der Adresse")
+        s, _, t = anfrage(netz, "GET", "/monitor", kopf={"Cookie": band})
+        pruefe(s == 200 and "<title>Monitor</title>" in t, "Monitor-Seite")
+        s, _, t = anfrage(netz, "GET", "/monitor/status?aux=2", kopf={"Cookie": band})
+        d = json.loads(t) if s == 200 else {}
+        pruefe(s == 200 and d.get("aux") == 2 and [x["nr"] for x in d["kanaele"]] == [5, 6], "Status: Aux 2, nur Pult-Kanäle")
+        _r = befehl(netz, {"aktion": "ton_send", "aux": 2, "kanal": 5, "wert": 700}, band)
+        pruefe(_r in (200, 204)
+               and p.mischer.sends.get((2, 5)) == 700, "Aux-Send setzen geht")
+        pruefe(befehl(netz, {"aktion": "ton_setzen", "kanal": 5, "param": "on", "wert": 0}, band) == 401, "ON-Taste des Kanals: nein")
+        pruefe(befehl(netz, {"aktion": "ablauf_weiter"}, band) == 401, "Ablauf: nein")
+        pruefe(status(netz, band)[0] == 401 and anfrage(netz, "GET", "/app", kopf={"Cookie": band})[0] == 303, "Ablauf-Status und App: nein")
+        s, _, t = anfrage(netz, "GET", "/monitor/qr", kopf={"Cookie": band})
+        pruefe(s == 200 and "qr" in json.loads(t), "QR zum Weiterzeigen abrufbar")
+        s, _, t = anfrage(netz, "GET", "/monitor?k=falsch")
+        pruefe(s == 200 and "gilt nicht" in t, "falscher Code: Hinweis")
+        s, _, _ = anfrage(netz, "GET", "/monitor/status")
+        pruefe(s == 401, "ohne Code: 401")
+        s, _, _ = anfrage(netz, "GET", "/monitor/status?aux=1", kopf={"Cookie": cookie2})
+        pruefe(s == 200, "mit PIN angemeldet geht der Monitor auch")
+        pruefe(befehl(netz, {"aktion": "fern_monitor_neu"}, band) == 401 and fern.monitor_schluessel == k, "neuer Code nicht vom Handy")
+        befehl(lokal, {"aktion": "fern_monitor_neu"})
+        pruefe(fern.monitor_schluessel != k and anfrage(netz, "GET", "/monitor/status", kopf={"Cookie": band})[0] == 401,
+               "Neuer Band-Code: alter gilt nicht mehr")
+        p.mischer = None
 
         print("9) Beenden des Plugins")
         fern.stoppen()

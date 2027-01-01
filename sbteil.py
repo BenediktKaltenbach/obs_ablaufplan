@@ -121,6 +121,10 @@ class SbTeil:
             self._cache[schluessel] = bild
         return bild
 
+    def plan(self) -> list[dict]:
+        """SongBeamers Plan wie in der App: Autosave.col plus eben Hinzugefuegtes (auch fuer die Auswahl im Ablauf)."""
+        return self._plan()
+
     def _plan(self) -> list[dict]:
         try:
             plan = list(sbplan.aktueller_plan()[1])

@@ -69,6 +69,11 @@ stehen die drei Teile nebeneinander, am Handy wischt man zwischen ihnen.
 
 Die App braucht eine PIN. Sie läuft nur im eigenen WLAN, nicht über das Internet.
 
+**Monitor-Mix für die Band:** eine eigene kleine Seite, mit der Musiker ihren Monitor-Weg (Aux)
+selbst abmischen: nur Fader und An/Aus je Mikro, zuerst die Mikros, die schon auf dem Monitor
+liegen oder im Gottesdienst vorkommen. Sie hat einen eigenen QR-Code ohne PIN, der nur diese Seite
+öffnet. Stream, Raum und Ablauf bleiben unberührt.
+
 ## Weitere Teile
 
 - **Programmfenster „Regie“:** ein eigenes Fenster mit den Bereichen Live, Vorbereiten und

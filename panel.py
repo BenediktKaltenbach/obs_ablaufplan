@@ -85,6 +85,10 @@ class Panel:
 
 
 COOKIE = "lf_handy"
+# Monitor-Mix fuer die Band (Nutzer, 01.01.2027): eigener QR-Code ohne PIN, darf nur diese Seiten und Aux-Sends
+MONITOR_COOKIE = "lf_monitor"
+MONITOR_PFADE = ("/monitor", "/monitor/", "/monitor/status", "/monitor/qr", "/ton/pegel")
+MONITOR_BEFEHLE = ("ton_send", "ton_send_an")
 GESCHUETZT_JSON = ("/status", "/ablauf/status", "/ablauf/medien", "/ablauf/lieder", "/ablauf/liedwahl", "/ablauf/kamerabild", "/ablauf/medienbild", "/ablauf/livebild",
                    "/ton/status", "/ton/pegel", "/sb/status", "/sb/hintergrund", "/sb/folie", "/ton/abhoeren")  # ohne Anmeldung: 401 statt Login-Seite
 
@@ -119,6 +123,15 @@ def starte_panel(port: int, warten_s: float = 10, fern=None) -> Panel | None:
             except Exception:
                 return False
             return self._handy().angemeldet(c[COOKIE].value if COOKIE in c else None)
+
+        def _nur_monitor(self) -> bool:
+            """Mit dem Band-Code angemeldet (nur Monitor-Mix)."""
+            from http.cookies import SimpleCookie
+            try:
+                c = SimpleCookie(self.headers.get("Cookie", ""))
+            except Exception:
+                return False
+            return self._handy().monitor_ok(c[MONITOR_COOKIE].value if MONITOR_COOKIE in c else None)
 
         def _login_seite(self, meldung: str = "") -> None:
             from fernbedienung import LOGIN_SEITE
@@ -177,8 +190,17 @@ def starte_panel(port: int, warten_s: float = 10, fern=None) -> Panel | None:
                 if pfad == "/login":
                     self._login_seite()
                     return
-                if not self._angemeldet():
-                    if pfad in GESCHUETZT_JSON:
+                if pfad in ("/monitor", "/monitor/") and "k=" in self.path:  # Band-QR-Code: Schluessel ins Cookie
+                    from urllib.parse import parse_qs, urlsplit
+                    k = parse_qs(urlsplit(self.path).query).get("k", [""])[0]
+                    if self._handy().monitor_ok(k):
+                        self._antwort(303, kopf={"Location": "/monitor", "Set-Cookie":
+                                                 f"{MONITOR_COOKIE}={k}; Path=/; Max-Age=31536000; HttpOnly; SameSite=Lax"})
+                    else:
+                        self._login_seite("Dieser Band-Code gilt nicht mehr – lass dir den neuen zeigen.")
+                    return
+                if not self._angemeldet() and not (pfad in MONITOR_PFADE and self._nur_monitor()):
+                    if pfad in GESCHUETZT_JSON or pfad.startswith("/monitor/"):
                         self._antwort(401)
                     elif pfad in ("/app", "/app/"):  # nach der PIN zurueck in die App
                         self._antwort(303, kopf={"Location": "/login",
@@ -198,6 +220,30 @@ def starte_panel(port: int, warten_s: float = 10, fern=None) -> Panel | None:
                 self._antwort(200, ABLAUF_SEITE.read_bytes(), "text/html; charset=utf-8")
             elif pfad in ("/app", "/app/"):  # Handy-App: Ablauf | Ton | SongBeamer
                 self._antwort(200, APP_SEITE.read_bytes(), "text/html; charset=utf-8")
+            elif pfad in ("/monitor", "/monitor/"):  # Monitor-Mix fuer die Band
+                self._antwort(200, SEITE.with_name("monitor.html").read_bytes(), "text/html; charset=utf-8")
+            elif pfad == "/monitor/status":
+                from urllib.parse import parse_qs, urlsplit
+                try:
+                    aux = int(parse_qs(urlsplit(self.path).query).get("aux", ["1"])[0])
+                except ValueError:
+                    aux = 1
+                if panel.mischer is None:
+                    self._antwort(200, b'{"laedt": true}')
+                    return
+                relevant, namen = None, {}
+                a = panel.ablauf
+                if a is not None and a.punkte:
+                    try:
+                        relevant, namen = a.relevante_mikros(), dict(a.kanal_namen)
+                    except Exception as fehler:
+                        log.debug("Monitor: %s", fehler)
+                stand = panel.mischer.monitor_stand(aux, relevant, namen)
+                self._antwort(200, json.dumps(stand, ensure_ascii=False).encode())
+            elif pfad == "/monitor/qr":  # zum Weiterzeigen an der Band
+                f = panel.fern
+                self._antwort(200, json.dumps({"qr": f.monitor_qr() if f else "", "adresse": f.monitor_adresse() if f else ""},
+                                              ensure_ascii=False).encode())
             elif pfad in APP_DATEIEN or pfad in ("/app.apk", "/app/apk-version"):
                 self._app_datei(pfad)
             elif pfad == "/sb/hintergrund":  # Hintergrund des laufenden Lieds (verkleinert)
@@ -308,8 +354,9 @@ def starte_panel(port: int, warten_s: float = 10, fern=None) -> Panel | None:
                 self._antwort(200, json.dumps(liste, ensure_ascii=False).encode())
             elif pfad == "/ablauf/liedwahl":  # Liedpunkt: Lieder im SongBeamer-Plan + Vorschlaege mit Statistik
                 from urllib.parse import parse_qs, urlsplit
-                i = parse_qs(urlsplit(self.path).query).get("i", ["-1"])[0]
-                liste = panel.ablauf.lied_wahl(int(i) if i.lstrip("-").isdigit() else -1) if panel.ablauf else {}
+                q = parse_qs(urlsplit(self.path).query)
+                i = q.get("i", ["-1"])[0]
+                liste = panel.ablauf.lied_wahl(int(i) if i.lstrip("-").isdigit() else -1, nur_plan=q.get("nur_plan") == ["1"]) if panel.ablauf else {}
                 self._antwort(200, json.dumps(liste, ensure_ascii=False).encode())
             elif pfad == "/ablauf/status":
                 panel.zuletzt_abgefragt = time.monotonic()  # Starter: Seite noch offen?
@@ -340,7 +387,8 @@ def starte_panel(port: int, warten_s: float = 10, fern=None) -> Panel | None:
             if self.path != "/befehl" or self.headers.get("X-Liedfilter") != "1":
                 self._antwort(403)
                 return
-            if self._handy() and not self._angemeldet():
+            nur_monitor = bool(self._handy()) and not self._angemeldet()
+            if nur_monitor and not self._nur_monitor():
                 self._antwort(401)
                 return
             try:
@@ -353,6 +401,9 @@ def starte_panel(port: int, warten_s: float = 10, fern=None) -> Panel | None:
                 self._antwort(400)
                 return
             aktion = str(befehl.get("aktion", ""))
+            if nur_monitor and aktion not in MONITOR_BEFEHLE:
+                self._antwort(401)  # Band-Code: nur Aux-Sends
+                return
             if self._handy() and (aktion in ("beenden", "ablauf_col_ordner") or aktion.startswith(("fern_", "prog_"))):
                 self._antwort(403)  # nur am Rechner selbst
                 return

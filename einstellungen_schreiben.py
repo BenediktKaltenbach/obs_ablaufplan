@@ -35,10 +35,22 @@ FELDER = {
                    "Solange an einem Punkt ein Video läuft."),
     "tagesplan": ("songbeamer", "tagesplan", "schalter", True, "Beim Start", "SongBeamer mit dem Plan von heute öffnen",
                   "Nimmt die .col mit dem heutigen Datum. Der alte Plan wird vorher gesichert."),
+    "minimieren_abfangen": ("songbeamer", "minimieren_abfangen", "schalter", True, "SongBeamer", "Beamer-Bild beim Minimieren behalten",
+                            "Wird SongBeamer minimiert, ist auch das Bild auf dem Beamer weg. Das Plugin holt SongBeamer "
+                            "dann sofort zurück – hinter das Programm, zu dem du wechseln wolltest. Der Beamer bleibt an."),
     "programm_mit_start": ("programm", "mit_start", "schalter", True, "Beim Start", "Dieses Fenster öffnen",
                            "Beim Anmelden am PC, zusammen mit dem Regie-Plugin."),
     "nur_protokollieren": ("betrieb", "nur_protokollieren", "schalter", False, "Liedfilter", "Probebetrieb",
                            "Der Liedfilter schaltet nichts, er schreibt nur ins Protokoll. Im Gottesdienst aus lassen."),
+}
+
+
+# Wer so einen Schalter ausschaltet, sieht erst diese Warnung und muss nochmal klicken (Nutzer, 01.01.2027:
+# niemand soll es aus Versehen abschalten)
+WARNUNG_AUS = {
+    "minimieren_abfangen": "Ohne das wird der Beamer schwarz, sobald jemand SongBeamer minimiert – im Gottesdienst "
+                           "schon passiert. Zum Wechseln in ein anderes Programm musst du nichts abschalten. "
+                           "Ausschalten nur, wenn SongBeamer wirklich ganz weg soll.",
 }
 
 
@@ -48,6 +60,8 @@ def lesen(szenen: list[str] = (), pfad: Path | None = None) -> list[dict]:
     for name, (abschnitt, schluessel, art, standard, gruppe, text, hilfe, *rest) in FELDER.items():
         wert = d.get(abschnitt, {}).get(schluessel, standard)
         f = {"name": name, "art": art, "gruppe": gruppe, "text": text, "hilfe": hilfe, "wert": wert}
+        if name in WARNUNG_AUS:
+            f["warnung_aus"] = WARNUNG_AUS[name]
         if art == "zahl":
             f["von"], f["bis"], f["einheit"] = rest[0]
         elif art == "szene":
@@ -115,6 +129,10 @@ def setzen(name: str, wert, ablauf=None, einst=None, pfad: Path | None = None) -
         with ablauf.lock:
             setattr(ablauf, name, float(wert) if FELDER[name][2] == "zahl" else wert)
             ablauf._geaendert(speichern=False)
+    if name == "minimieren_abfangen":
+        import sbfenster
+        if sbfenster.waechter is not None:
+            sbfenster.waechter.an = wert
     if name == "nur_protokollieren" and einst is not None:
         einst.nur_protokollieren = wert
     log.info("EINSTELLUNG: [%s] %s = %r", abschnitt, schluessel, wert)

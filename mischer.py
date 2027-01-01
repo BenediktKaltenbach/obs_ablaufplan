@@ -54,6 +54,14 @@ RAUM_BUSSE = 4
 # Kanal-Fader (10 bit). AM PULT PRUEFEN. Bewusst ohne ON (Nutzer: „On/Off sollte gar nicht existieren“).
 SUMMEN = {"bus": ("43103e7f012b00", 8), "aux": ("43103e7f013900", 8)}
 SUMMEN_ABFRAGE_S = 20
+# Monitor-Mix fuer die Band (Nutzer, 01.01.2027, monitor.html): Aux-Send je Kanal. Nach kryops/01v96-remote:
+# Element 0x23, Parameter 3 x Aux - 1, Kanal-Byte = Kanal - 1, Daten wie beim Kanal-Fader (10 bit). AM PULT PRUEFEN.
+# „Aus“ in der Monitor-App = Send auf −∞, der alte Wert wird gemerkt („an“ holt ihn zurueck). Die ON-Taste des
+# Kanals bleibt unberuehrt: sie schaltet auch Stream und Raum.
+SEND_KOPF = "43103e7f0123"
+AUX_ANZAHL = 8
+SEND_STANDARD = 623      # „an“ ohne gemerkten Wert: etwa −10 dB
+SEND_ABFRAGE_S = 20
 PAAR_FENSTER_S = 0.08   # CC und Parameter Change derselben Bewegung kommen so dicht hintereinander
 PAAR_NOETIG = 2          # so oft dieselbe Zuordnung gesehen -> gilt
 EQ_PARAMS = ("eq_on", *[f"{b}_{x}" for b in BAENDER for x in ("g", "f", "q")])
@@ -164,6 +172,9 @@ class Mischer:
         self.raum: list[dict] = []    # gelernte Bus-Vorlagen: {"kopf": hex ohne Kanal-Byte, "an": Wert}
         self.summen: dict[tuple[str, int], int] = {}  # ("bus"|"aux", 1-8) -> Fader 0-1023, vom Pult gemeldet
         self._summen_gefragt = 0.0
+        self.sends: dict[tuple[int, int], int] = {}        # (Aux 1-8, Pult-Kanal) -> Send 0-1023, vom Pult gemeldet
+        self.send_vorher: dict[tuple[int, int], int] = {}  # „aus“ in der Monitor-App: Wert davor
+        self._sends_gefragt: dict[int, float] = {}
         self.raum_kanal_byte = -1     # Position des Kanal-Bytes im Kopf (vom Ende), siehe _lernen_auswerten
         self.lernen_bis = 0.0
         self._gelernt: list[tuple[str, int]] = []
@@ -212,6 +223,12 @@ class Mischer:
         self.ansichten = {str(k): v for k, v in d.get("ansichten", {}).items() if isinstance(v, dict)}
         self.eq_vorlagen = {str(k): {p: int(w) for p, w in v.items() if p in EQ_PARAMS}
                             for k, v in d.get("eq_vorlagen", {}).items() if isinstance(v, dict)}
+        for k, v in (d.get("send_vorher") or {}).items():
+            try:
+                a, n = (int(x) for x in str(k).split(":"))
+                self.send_vorher[(a, n)] = max(1, min(1023, int(v)))
+            except (TypeError, ValueError):
+                continue
 
     def _speichern(self) -> None:
         try:
@@ -219,6 +236,7 @@ class Mischer:
             neu.write_text(json.dumps({"raum": self.raum, "vorlagen": self.vorlagen, "obs_quellen": self.obs_quellen,
                                               "ansichten": self.ansichten, "eq_vorlagen": self.eq_vorlagen,
                                               "szenen": {str(k): v for k, v in sorted(self.szenen.items())},
+                                              "send_vorher": {f"{a}:{n}": v for (a, n), v in sorted(self.send_vorher.items())},
                                               "app_stand": self.app_stand}, ensure_ascii=False, indent=1), encoding="utf-8")
             neu.replace(self.datei)
         except OSError as fehler:
@@ -393,6 +411,76 @@ class Mischer:
                 p._sysex(b"\xF0" + bytes(b) + b"\xF7")
                 time.sleep(0.002)
 
+    # --- Monitor-Mix (Aux-Sends) ----------------------------------------------------
+    @staticmethod
+    def _send_kopf(aux: int) -> str:
+        return SEND_KOPF + f"{3 * aux - 1:02x}"
+
+    def send_setzen(self, aux: int, kanal: int, wert: int) -> bool:
+        p = self.pult
+        if not (1 <= aux <= AUX_ANZAHL and 1 <= kanal <= 32) or p is None or not getattr(p, "aus", None):
+            return False
+        wert = max(0, min(1023, int(wert)))
+        if not self._aendern(self._send_kopf(aux), kanal - 1, wert):
+            return False
+        with self.lock:
+            self.sends[(aux, kanal)] = wert
+            weg = self.send_vorher.pop((aux, kanal), None) if wert > 0 else None
+            self.version += 1
+        if weg is not None:
+            self._speichern()
+        return True
+
+    def send_an(self, aux: int, kanal: int, an: bool) -> bool:
+        """An/Aus der Monitor-App: aus = −∞ und den Wert merken, an = gemerkten Wert zurueck."""
+        with self.lock:
+            ist = self.sends.get((aux, kanal))
+            ziel = self.send_vorher.get((aux, kanal), SEND_STANDARD) if an else 0
+        if an and ist:
+            return True  # schon an
+        if not an and ist == 0:
+            return True
+        if not self.send_setzen(aux, kanal, ziel):
+            return False
+        if not an and ist:
+            with self.lock:
+                self.send_vorher[(aux, kanal)] = ist
+            self._speichern()
+        return True
+
+    def sends_abfragen(self, aux: int, kanaele: list[int] | None = None, sofort: bool = False) -> None:
+        """Sends eines Aux beim Pult erfragen (hoechstens alle SEND_ABFRAGE_S, nur solange die Monitor-App schaut)."""
+        p = self.pult
+        if not 1 <= aux <= AUX_ANZAHL or p is None or not getattr(p, "aus", None):
+            return
+        if not sofort and time.monotonic() - self._sends_gefragt.get(aux, 0.0) < SEND_ABFRAGE_S:
+            return
+        self._sends_gefragt[aux] = time.monotonic()
+        for k in (kanaele if kanaele is not None else self._alle_kanaele()):
+            self._anfrage(self._send_kopf(aux), k - 1)
+
+    def monitor_stand(self, aux: int, relevant: list[str] | None = None, namen: dict | None = None) -> dict:
+        """Fuer die Monitor-App: nur Pult-Kanaele, mit Send, gemerktem „aus“ und ob sie im Gottesdienst vorkommen."""
+        self._anmelden()
+        aux = max(1, min(AUX_ANZAHL, int(aux)))
+        rel = set(relevant or [])
+        kanaele, gesehen = [], set()
+        for k in self._kanal_liste():
+            nr = self._nr(k)
+            if not nr or nr in gesehen:  # zwei Namen fuer denselben Kanal: einmal
+                continue
+            gesehen.add(nr)
+            with self.lock:
+                send = self.sends.get((aux, nr))
+                gemerkt = (aux, nr) in self.send_vorher
+            kanaele.append({"name": k["name"], "anzeige": (namen or {}).get(k["name"]) or k["name"], "nr": nr,
+                            "send": send, "gemerkt": gemerkt, "relevant": k["name"] in rel})
+        if getattr(self.mikros, "verbunden", False):
+            threading.Thread(target=self.sends_abfragen, args=(aux, [x["nr"] for x in kanaele]), daemon=True).start()
+        return {"verbunden": bool(getattr(self.mikros, "verbunden", False)), "aux": aux, "aux_anzahl": AUX_ANZAHL,
+                "kanaele": kanaele, "godi": relevant is not None, "version": self.version,
+                "meldung": self.meldung if self.meldung and time.time() - self.meldung["zeit"] < 8 else None}
+
     # --- Raum (Bus 1-4) ----------------------------------------------------------
     @staticmethod
     def _mit_vorzeichen(w: int) -> int:
@@ -460,6 +548,11 @@ class Mischer:
             with self.lock:
                 if self._fang is not None:
                     self._fang[(nk, b[-1])] = wert
+        if len(b) == 8 and nk.startswith(SEND_KOPF) and (b[6] + 1) % 3 == 0 and 1 <= (b[6] + 1) // 3 <= AUX_ANZAHL:
+            with self.lock:  # Aux-Send (Monitor-Mix), auch Antwort auf eine Anfrage
+                self.sends[((b[6] + 1) // 3, b[-1] + 1)] = max(0, min(1023, wert))
+                self.version += 1
+            return
         param = self._kopf_param.get(nk)
         if param:  # bekannte Adresse (auch Antwort auf eine Anfrage): Wert uebernehmen
             v = self._mit_vorzeichen(wert) + self.vorlagen[param]["versatz"]
@@ -1024,6 +1117,14 @@ class Mischer:
             except (TypeError, ValueError):
                 return
             if not self.summe_setzen(str(b.get("typ", "")), nr, wert):
+                self._melden("Pult nicht erreichbar – nichts gesendet", True)
+        elif a in ("ton_send", "ton_send_an"):  # Monitor-Mix: Aux-Send eines Kanals
+            try:
+                aux, wert = int(b.get("aux", 0)), int(b.get("wert", 0))
+            except (TypeError, ValueError):
+                return
+            ok = self.send_setzen(aux, kanal, wert) if a == "ton_send" else self.send_an(aux, kanal, bool(b.get("an")))
+            if not ok:
                 self._melden("Pult nicht erreichbar – nichts gesendet", True)
         elif a == "ton_raum":
             if not self.raum_setzen(kanal, bool(b.get("an"))):

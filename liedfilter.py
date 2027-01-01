@@ -122,6 +122,10 @@ def _lauf(e, mit_obs: bool) -> None:
     ablauf.songbeamer = songbeamer
     if songbeamer is not None:
         songbeamer.beobachter.append(ablauf.sb_meldung)  # H/B von Hand in SongBeamer
+    # SongBeamer minimiert = Beamer schwarz: sofort zurueckholen, ohne es nach vorne zu holen (sbfenster.py)
+    import sbfenster
+    sbfenster.waechter = sbfenster.Waechter(bool(e.songbeamer.get("minimieren_abfangen", True)))
+    sbfenster.waechter.start()
     # Mischpult (01V96 per USB-MIDI): Mikro-Kanaele je Kategorie
     mikros = None
     if e.mischpult.get("aktiv", True):
@@ -138,6 +142,7 @@ def _lauf(e, mit_obs: bool) -> None:
             from sbteil import SbTeil
             panel.sbteil = SbTeil(songbeamer)
             ablauf.ton_quelle = panel.sbteil.tonspieler  # Ton im Ablauf: derselbe Spieler wie in der App
+            ablauf.plan_quelle = panel.sbteil.plan  # mit eben hinzugefuegten Liedern, die noch nicht in Autosave.col stehen
             from mischer import Mischer
             from obs_anbindung import neuer_client
             from obs_ton import ObsTon

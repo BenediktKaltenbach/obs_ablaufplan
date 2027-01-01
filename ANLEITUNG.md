@@ -92,6 +92,12 @@ und schreibt einen Bericht (`einrichtung_bericht.txt`). Von Hand geht es so:
      `autostart_sicherung\`. Zurück zum alten Eintrag:
      `powershell -ExecutionPolicy Bypass -File autostart_umstellen.ps1 -Zurueck`.
 
+**SongBeamer nicht minimieren lassen:** Wird SongBeamer minimiert, ist auch das Bild auf dem Beamer
+weg. Das Plugin holt SongBeamer dann sofort zurück, und zwar hinter das Programm, zu dem gewechselt
+wurde. Der Beamer ist höchstens einen Augenblick schwarz. Abschalten lässt sich das im Programmfenster
+unter Einstellungen → SongBeamer („Beamer-Bild beim Minimieren behalten“). Vorher kommt eine Warnung,
+denn zum Wechseln in ein anderes Programm muss man nichts abschalten.
+
 Es läuft immer nur ein Liedfilter. Ein zweiter Start bricht ab.
 Von Hand starten geht weiterhin (`.\.venv\Scripts\python.exe liedfilter.py`, Ende mit Strg+C).
 Für den ersten Gottesdienst `nur_protokollieren = true` setzen: Dann wird nichts
@@ -341,7 +347,11 @@ gerade dran ist, darunter die nächsten.
     nächsten Punkts in die Vorschau.
   - **Kameras von Hand:** Der Ablauf schaltet keine Kamera.
 - **×** ganz rechts an einem Punkt (zweimal klicken) nimmt ihn aus der Liste. Die Ablauf-Datei
-  bleibt unverändert. **+ Bild/PP/V** hängt ein Bild, eine PowerPoint oder ein Video an.
+  bleibt unverändert. **+ Lied/Medium** hängt Bilder, PowerPoints, Videos oder Ton an. Ein Punkt kann
+  mehrere haben, Weiter zeigt sie nacheinander. Ein Lied an einem Punkt wie der Predigt wird ein eigener
+  Punkt direkt danach. Ohne Suche stehen oben die Lieder aus SongBeamers Plan. Die Liste liest den Plan
+  jedes Mal neu und alle 5 s, solange sie offen ist, auch mit Liedern, die eben erst über die App
+  dazukamen.
 - **Gelernte Kategorien:** Wurde ein Punkt (z. B. „Musik zur Austeilung“) in mindestens zwei
   Abläufen von Hand gleich eingeordnet, bekommt er diese Kategorie beim Laden von selbst. Im
   Ablauf steht dazu kein Hinweis; die Liste steht im Reiter **Kategorien** unter „Gelernt“, jede
@@ -550,6 +560,21 @@ Wischen nach links/rechts oder oben antippen:
   Raum-Busse werden einmal gelernt (`mischer.json`).
 - **SongBeamer:** Folien des laufenden Lieds, aktuelle mit Rahmen; antippen = diese Folie. Unten
   ☰ Plan (anderes Lied laden), H (nur Hintergrund), B (schwarz).
+
+#### Monitor-Mix für die Band
+Eine eigene kleine Seite (`/monitor`), mit der die Band ihren Monitor selbst abmischt. Ein Monitor
+läuft meist über Aux 1 oder Aux 2.
+- **Zugang:** Im Dock (Reiter Handy) steht in einer eigenen Reihe der QR-Code „Monitor-Mix für die Band“.
+  Er braucht keine PIN, erlaubt aber nur die Aux-Wege: keine ON-Tasten, keinen Stream, keinen Ablauf.
+  In der Seite zeigt **QR-Code** denselben Code zum Weiterzeigen. **Neuer Band-Code** im Dock macht alle alten
+  Codes ungültig.
+- **Bedienung:** Oben den Aux wählen (das Handy merkt ihn sich). Passen nicht alle Mikros nebeneinander, seitlich wischen oder ‹ › tippen. Ganz rechts steht ＋ Mikro. Je Mikro Fader und AN/AUS. AUS stellt
+  den Aux-Weg auf −∞ und merkt den Wert, AN holt ihn zurück. Die ON-Taste des Kanals bleibt, wie sie ist.
+- **Welche Mikros:** zuerst die, die auf diesem Aux schon offen sind, dann die, die im heutigen Ablauf
+  vorkommen. **＋ Mikro** nimmt weitere dazu (nur auf diesem Handy).
+- **Aus der Regie-App:** Ton → Speaker „Bus/Aux ›“ → am Aux-Regler „Monitor ›“.
+- Die Adressen der Aux-Wege stammen aus einem freien Projekt (kryops/01v96-remote) und sind am Pult noch
+  zu prüfen.
 
 Test ohne OBS: `.\.venv\Scripts\python.exe test_ablauf.py`, `test_mischer.py`
 

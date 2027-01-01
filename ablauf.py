@@ -384,6 +384,7 @@ class Ablauf:
         self.kameras_auto = bool(e.get("kameras_auto", True))
         self.songbeamer = None      # songbeamer.SongBeamer (fuer den Cue-Knopf), optional
         self.ton_quelle = None      # () -> tonspieler.Tonspieler: Audio-Medien spielt das Plugin selbst
+        self.plan_quelle = None  # Funktion -> SongBeamers Plan (sbteil.SbTeil.plan), von liedfilter.py gesetzt
         self._datei_titel: dict[str, str] = {}  # "eg 13.sng" -> normalisierter Titel
         self._titel_datei: dict[str, str] = {}  # normalisierter Titel -> voller Pfad der .sng
         self.medien_ordner: Path | None = None  # SongBeamer-Ordner: dort werden Medien gesucht
@@ -1579,6 +1580,19 @@ class Ablauf:
                 gesehen.append(r)
         return aus
 
+    def _sb_plan_eintraege(self, fehler_zeigen: bool = False) -> list[dict]:
+        """SongBeamers Plan fuer die Auswahl: wie in der App (plan_quelle: mit eben hinzugefuegten Liedern, die
+        SongBeamer noch nicht in Autosave.col geschrieben hat), sonst direkt aus der Datei. Jedes Mal frisch gelesen."""
+        import sbplan
+        try:
+            if self.plan_quelle is not None:
+                return list(self.plan_quelle())
+            return list(sbplan.aktueller_plan([self.ordner])[1])
+        except Exception:
+            if fehler_zeigen:
+                raise
+            return []
+
     def medien_auswahl(self, suche: str = "", hoechstens: int = 40) -> dict:
         """Fuer die Bildauswahl im Dock (HTTP-Faden, ohne Sperre): Bilder/Praesentationen/Videos
         aus dem SongBeamer-Ablaufplan (Autosave.col: was das Team dort vorbereitet hat) zuerst,
@@ -1600,9 +1614,7 @@ class Ablauf:
                               "quelle": quelle, "zeit": zeit,
                               "ordner": pfad.parent.name})
         try:
-            import sbplan
-            _, items = sbplan.aktueller_plan([self.ordner])
-            for it in items:
+            for it in self._sb_plan_eintraege(fehler_zeigen=True):
                 if it.get("existiert") and Path(it["datei"]).suffix.lower() in MEDIEN_ENDUNGEN:
                     dazu(Path(it["datei"]), "SongBeamer-Ablaufplan")
         except Exception as fehler:  # sbplan fehlt oder Plan nicht lesbar: nur die Ordner
@@ -3908,7 +3920,7 @@ class Ablauf:
             self._suchindex_daten, self._suchindex_von = idx, ab
         return self._suchindex_daten
 
-    def lied_wahl(self, i: int) -> dict:
+    def lied_wahl(self, i: int, nur_plan: bool = False) -> dict:
         """Fuer den Medien-Kasten eines Liedpunkts (Nutzer, 24.12.2026; HTTP-Faden): Lieder im SongBeamer-Plan und
         Vorschlaege mit Statistik; gesucht wird dazu mit lieder_suche."""
         import liederindex
@@ -3918,11 +3930,8 @@ class Ablauf:
                 return {"plan": [], "vorschlaege": [], "aktuell": ""}
             p = self.punkte[i]
             jetzt = self._lied_datei(p) or ""
-            kand = self._kandidaten(p) if self._abgleich is not None else []
-        try:
-            _, items = sbplan.aktueller_plan([self.ordner])
-        except Exception:
-            items = []
+            kand = self._kandidaten(p) if self._abgleich is not None and not nur_plan else []  # nur_plan: z. B. Predigt
+        items = self._sb_plan_eintraege()
         im_plan = {Path(e["datei"]).name.lower() for e in items if e.get("typ") == "lied" and e.get("datei")}
         gleich = lambda d: bool(jetzt) and Path(d).name.lower() == Path(jetzt).name.lower()
         plan = [{"name": sbplan.anzeige(Path(e["datei"]).stem), "ordner": sbplan.anzeige(Path(e["datei"]).parent.name),

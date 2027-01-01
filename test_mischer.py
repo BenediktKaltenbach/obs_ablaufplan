@@ -808,6 +808,43 @@ _su.befehl({"aktion": "ton_summe", "typ": "bus", "nr": 9, "wert": 512})
 _su.befehl({"aktion": "ton_summe", "typ": "on", "nr": 1, "wert": 0})
 pruefe(not _ps.lang, "Bus 9 und ON gibt es nicht")
 
+print("13. Monitor-Mix: Aux-Sends je Kanal (Nutzer, 01.01.2027)")
+_pm = Pult()
+_mm = mischer.Mischer(SimpleNamespace(pult=_pm, verbunden=True, automatisch=False, soll=lambda: {},
+                                      kanaele=[{"name": "Gitarre", "kanal": "5"}, {"name": "Gesang", "kanal": "6"},
+                                               {"name": "Gesang 2", "kanal": "6"}, {"name": "PC", "kanal": "25-26"},
+                                               {"name": "Beamer", "kanal": ""}]), tmp / "monitor.json")
+st = _mm.monitor_stand(1, ["Gesang"], {"Gitarre": "Solo"})
+pruefe([k["nr"] for k in st["kanaele"]] == [5, 6, 25], f"nur Pult-Kanäle, jeder einmal, Paar über den ersten ({[k['nr'] for k in st['kanaele']]})")
+pruefe(st["kanaele"][0]["anzeige"] == "Solo" and st["kanaele"][1]["relevant"] and not st["kanaele"][0]["relevant"], "Name für heute, im Gottesdienst")
+time.sleep(0.1)
+pruefe(sorted((b[7], b[8]) for b in _pm.lang) == [(2, 4), (2, 5), (2, 24)] and all(b[2] == 0x30 and b[6] == 0x23 for b in _pm.lang),
+       "Abfrage: Element 0x23, Parameter 2 = Aux 1, je Kanal")
+_pm.lang.clear()
+_mm.monitor_stand(1)
+time.sleep(0.1)
+pruefe(not _pm.lang, "nicht bei jedem Blick neu abfragen")
+_pm.melden("sx:43103e7f0123" + "05" + "04", 700)   # Aux 2, Kanal 5
+_pm.melden("sx:43103e7f0123" + "03" + "04", 500)   # Parameter 3: kein Send-Pegel
+pruefe(_mm.sends == {(2, 5): 700}, f"Meldung vom Pult: Aux 2 Kanal 5 ({_mm.sends})")
+_mm.befehl({"aktion": "ton_send", "aux": 2, "kanal": 6, "wert": 823})
+b = _pm.lang[-1]
+pruefe(b[6:9] == bytes([0x23, 5, 5]) and (b[11] << 7 | b[12]) == 823, "Send setzen: richtige Adresse, Wert")
+_mm.befehl({"aktion": "ton_send_an", "aux": 2, "kanal": 5, "an": False})
+pruefe(_mm.sends[(2, 5)] == 0 and _mm.send_vorher[(2, 5)] == 700, "Aus: −∞, alter Wert gemerkt")
+pruefe(mischer.Mischer(_mm.mikros, tmp / "monitor.json").send_vorher.get((2, 5)) == 700, "gemerkt auch nach Neustart")
+st = _mm.monitor_stand(2)
+pruefe(next(k for k in st["kanaele"] if k["nr"] == 5)["gemerkt"], "bleibt in der Liste (gemerkt)")
+_mm.befehl({"aktion": "ton_send_an", "aux": 2, "kanal": 5, "an": True})
+pruefe(_mm.sends[(2, 5)] == 700 and (2, 5) not in _mm.send_vorher, "An: alter Wert zurück")
+_mm.befehl({"aktion": "ton_send_an", "aux": 3, "kanal": 6, "an": True})
+pruefe(_mm.sends[(3, 6)] == mischer.SEND_STANDARD, "An ohne gemerkten Wert: etwa −10 dB")
+n = len(_pm.lang)
+_mm.befehl({"aktion": "ton_send", "aux": 9, "kanal": 5, "wert": 1})
+_mm.befehl({"aktion": "ton_send", "aux": 1, "kanal": 33, "wert": 1})
+pruefe(len(_pm.lang) == n, "Aux 9 / Kanal 33 gibt es nicht")
+pruefe(not _pm.kurz, "kein Control Change: ON und Fader des Kanals bleiben")
+
 print()
 print("FEHLER:", FEHLER)
 sys.exit(1 if FEHLER else 0)

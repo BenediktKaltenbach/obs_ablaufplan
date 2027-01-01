@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#12161d">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="icon" href="/app-symbol.svg">
+<title>Monitor</title>
+<style>
+/* Monitor-Mix fuer die Band (Nutzer, 01.01.2027): nur Aux-Sends, An/Aus und Fader. Farben und Fader wie in app.html. */
+:root {
+  --grund: #12161d; --flaeche: #1d2430; --flaeche2: #273041; --linie: #354052; --text: #e9edf3; --leise: #8c97a8;
+  --gruen: #3fb26b; --rot: #d9534f; --blau: #4a8fd8;
+}
+html { color-scheme: dark; }
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; height: 100%; background: var(--grund); color: var(--text);
+  font: 15px/1.3 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; overflow: hidden; }
+body { display: flex; flex-direction: column; height: 100dvh; padding: env(safe-area-inset-top) 6px 6px; }
+button { font: inherit; color: inherit; background: var(--flaeche2); border: 1px solid var(--linie); border-radius: 10px;
+  padding: 8px 10px; cursor: pointer; touch-action: manipulation; }
+button:active { filter: brightness(1.3); }
+button[disabled] { opacity: .4; }
+#kopf { display: flex; gap: 6px; align-items: center; padding: 6px 0; }
+#kopf h1 { font-size: 17px; margin: 0 4px 0 0; white-space: nowrap; }
+#aux { font: inherit; font-weight: 700; color: #fff; background: var(--blau); border: 0; border-radius: 10px; padding: 7px 8px; }
+#kopf .luecke { flex: 1; }
+#hinweis:empty { display: none; }
+.hinweis { padding: 8px 10px; border-radius: 8px; background: var(--flaeche); margin-bottom: 6px; font-size: 14px; }
+.hinweis.rot { background: #3d1717; color: #f2b8b6; }
+/* Seitenweise statt seitlich scrollen (Nutzer, 01.01.2027): so viele Streifen, wie nebeneinander passen */
+/* Seitlich wischen wie eine Bildergalerie, rastet seitenweise ein (Nutzer, 01.01.2027) */
+#streifen { flex: 1; display: grid; grid-auto-flow: column; gap: 6px; min-height: 0; overflow-x: auto; overflow-y: hidden;
+  scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior-x: contain; }
+#streifen::-webkit-scrollbar { display: none; }
+#leiste { display: flex; gap: 6px; padding-top: 6px; }
+#leiste button { min-height: 48px; }
+#leiste .blaettern { font-size: 22px; min-width: 58px; line-height: 1; }
+#seite { flex: 1; align-self: center; text-align: center; color: var(--leise); font-size: 14px; }
+.streifen { min-width: 0; scroll-snap-align: start; display: flex; flex-direction: column; gap: 6px; background: var(--flaeche);
+  border-radius: 10px; padding: 6px; min-height: 0; }
+.streifen .name { text-align: center; font-weight: 700; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.streifen .unter { text-align: center; font-size: 11px; color: var(--leise); margin-top: -4px; }
+.fader { flex: 1; position: relative; border-radius: 8px; background: #151a22; min-height: 120px; touch-action: pan-x; }
+.fader .kappe { touch-action: none; }
+.fader .schiene { position: absolute; left: 50%; top: 10px; bottom: 10px; width: 6px; margin-left: -3px; border-radius: 3px; background: #0b0e13; }
+.fader .fuell { position: absolute; left: 50%; bottom: 10px; width: 6px; margin-left: -3px; border-radius: 3px; background: var(--blau); }
+.fader .kappe { position: absolute; left: 18%; right: 18%; height: 26px; margin-bottom: -3px; border-radius: 6px;
+  background: linear-gradient(#d9dee6, #9aa3b0); box-shadow: 0 2px 4px #0008; }
+.fader .kappe::after { content: ""; position: absolute; left: 10%; right: 10%; top: 12px; height: 2px; background: #333; }
+.fader .skala { position: absolute; right: 3px; font-size: 9px; color: #5d6878; transform: translateY(50%); }
+.fader.unbekannt .kappe { opacity: .25; }
+.fader.zieht .kappe { background: linear-gradient(#fff, #c3ccd8); box-shadow: 0 0 0 2px var(--blau), 0 2px 6px #000a; }
+.fader .pegel { position: absolute; left: calc(50% - 17px); width: 8px; top: 10px; bottom: 10px; border-radius: 3px;
+  background: linear-gradient(to top, #2fbf5a 0 68%, #d9c23a 68% 88%, #e0453f 88% 100%); overflow: hidden; }
+.fader .pegel i { position: absolute; left: 0; right: 0; top: 0; height: 100%; background: #0b0e13; transition: height .1s linear; }
+.wert { text-align: center; font-variant-numeric: tabular-nums; font-size: 13px; color: var(--leise); }
+.on { min-height: 46px; font-weight: 800; }
+.on.an { background: var(--gruen); border-color: var(--gruen); color: #04190c; }
+.on.aus { background: #2a1717; color: #c98b88; }
+#mehr { scroll-snap-align: start; align-self: stretch; border-style: dashed; color: var(--leise); }
+.leer { margin: auto; color: var(--leise); text-align: center; padding: 20px; }
+#schicht { position: fixed; inset: 0; background: #000a; display: none; align-items: center; justify-content: center; padding: 14px; z-index: 5; }
+#schicht.offen { display: flex; }
+#kasten { background: var(--flaeche); border-radius: 14px; padding: 14px; max-width: 420px; width: 100%; max-height: 90dvh; overflow: auto; }
+#kasten h2 { font-size: 17px; margin: 0 0 10px; }
+#kasten .liste { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 6px; }
+#kasten .liste button.an { background: #1f3d2a; border-color: var(--gruen); }
+#kasten .qr svg { width: 100%; height: auto; max-width: 300px; display: block; margin: 0 auto; background: #fff; border-radius: 8px; }
+.klein { font-size: 13px; color: var(--leise); }
+#kasten .zu { margin-top: 12px; width: 100%; }
+</style>
+</head>
+<body>
+<div id="kopf">
+  <button id="zurueck" hidden aria-label="Zurück zur Regie">‹</button>
+  <h1>Monitor</h1>
+  <select id="aux" aria-label="Aux-Weg"></select>
+  <span class="luecke"></span>
+  <button id="qr" title="Zum Weiterzeigen an die Band">QR-Code</button>
+</div>
+<div id="hinweis"></div>
+<div id="streifen"><div class="leer">Lädt …</div></div>
+<div id="leiste"><button class="blaettern" id="zurueckS" aria-label="Vorige Seite">‹</button><span id="seite"></span>
+  <button class="blaettern" id="vorS" aria-label="Nächste Seite">›</button></div>
+<div id="schicht"><div id="kasten"></div></div>
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const q = new URLSearchParams(location.search);
+const merke = (k, v) => { try { localStorage.setItem(k, v); } catch (_) {} };
+const lies = (k, d) => { try { return localStorage.getItem(k) ?? d; } catch (_) { return d; } };
+let aux = +(q.get("aux") || lies("monAux", "1")) || 1;
+let stand = null, uhr = null;
+const lokal = {};  // Kanal -> {wert, bis}: eigene Eingabe gewinnt kurz gegen alte Meldungen
+if (q.get("von") === "app") { $("zurueck").hidden = false; $("zurueck").onclick = () => history.length > 1 ? history.back() : location.href = "/app"; }
+
+// 0-1023 -> dB wie im Ton-Teil der App (823 = 0 dB, 1023 = +10 dB)
+function faderDb(v) { if (v == null) return null; if (v <= 0) return -Infinity; if (v >= 423) return (v - 823) / 20; return -20 - (423 - v) / 10; }
+const dbText = (d) => d == null ? "?" : d === -Infinity ? "−∞" : (d > 0 ? "+" : "") + d.toFixed(1) + " dB";
+const SKALA = [["+10", 1023], ["0", 823], ["-10", 623], ["-20", 423], ["-40", 223], ["∞", 0]];
+
+async function befehl(d) {
+  try {
+    const r = await fetch("/befehl", { method: "POST", headers: { "Content-Type": "application/json", "X-Liedfilter": "1" }, body: JSON.stringify(d) });
+    if (r.status === 401) kein();
+    return r.ok;
+  } catch (_) { return false; }
+}
+function kein() { $("hinweis").innerHTML = '<div class="hinweis rot">Kein Zugang mehr – lass dir den Band-Code neu zeigen und scanne ihn.</div>'; }
+const dazu = () => JSON.parse(lies("monDazu" + aux, "[]"));  // je Aux von Hand dazugenommene Kanäle (dieses Gerät)
+
+function wert(k) { const l = lokal[k.nr]; return l && l.bis > Date.now() ? l.wert : k.send; }
+// Zuerst, was auf diesem Monitor schon offen ist; dann, was im Gottesdienst vorkommt oder hier zuletzt an war
+// Die Reihenfolge wird beim Öffnen eines Aux festgelegt und bleibt dann: AUS schiebt keinen Streifen weg
+let reihe = [], reiheAux = null;
+function sichtbar() {
+  if (!stand?.kanaele) return [];
+  const d = new Set(dazu());
+  const offen = (k) => (wert(k) || 0) > 0;
+  const liste = stand.kanaele.filter((k) => offen(k) || k.relevant || k.gemerkt || d.has(k.nr))
+    .sort((a, b) => (offen(b) - offen(a)) || a.nr - b.nr);
+  const bekannt = stand.kanaele.some((k) => k.send != null);
+  if (reiheAux !== aux && bekannt) { reihe = liste.map((k) => k.nr); reiheAux = aux; }
+  const neu = liste.filter((k) => !reihe.includes(k.nr)).map((k) => k.nr);
+  if (reiheAux === aux) reihe.push(...neu);
+  const pos = (k) => { const i = reihe.indexOf(k.nr); return i < 0 ? 1e6 + liste.indexOf(k) : i; };
+  return liste.sort((a, b) => pos(a) - pos(b));
+}
+const anzahl = () => Math.max(3, Math.floor(($("streifen").clientWidth + 6) / 76));
+
+const offenS = {};  // je Kanal hoechstens alle 70 ms senden, der letzte Wert kommt immer an
+function senden(k, v) {
+  lokal[k.nr] = { wert: v, bis: Date.now() + 1500 };
+  const o = offenS[k.nr] ??= { neu: null, laeuft: false };
+  o.neu = v;
+  if (o.laeuft) return;
+  o.laeuft = true;
+  (async () => {
+    while (o.neu != null) { const w = o.neu; o.neu = null; await befehl({ aktion: "ton_send", aux, kanal: k.nr, wert: w }); await new Promise((f) => setTimeout(f, 70)); }
+    o.laeuft = false;
+  })();
+}
+
+function streifen() {
+  const d = document.createElement("div"); d.className = "streifen";
+  d.innerHTML = `<div class="name"></div><div class="unter"></div><div class="fader"><div class="pegel"><i></i></div><div class="schiene"></div><div class="fuell"></div><div class="kappe"></div>
+    ${SKALA.map(([t, v]) => `<div class="skala" style="bottom:calc(10px + (100% - 20px) * ${v / 1023})">${t}</div>`).join("")}</div><div class="wert"></div><button class="on"></button>`;
+  const f = d.querySelector(".fader");
+  let zug = null;
+  f.addEventListener("pointerdown", (e) => {
+    const k = d._k, v = wert(k);
+    if (v == null || !stand.verbunden) return;
+    const kap = f.querySelector(".kappe").getBoundingClientRect();
+    if (e.clientY < kap.top - 16 || e.clientY > kap.bottom + 16) return;  // nur an der Kappe ziehen: nie springen
+    zug = { y: e.clientY, a: v / 1023, h: Math.max(40, f.clientHeight - 46) };
+    f.classList.add("zieht"); try { f.setPointerCapture(e.pointerId); } catch (_) {}
+    e.preventDefault();
+  });
+  f.addEventListener("pointermove", (e) => {
+    if (!zug) return;
+    let v = Math.round(Math.max(0, Math.min(1, zug.a + (zug.y - e.clientY) / zug.h)) * 1023);
+    if (Math.abs(v - 823) <= 7) v = 823;  // 0 dB rastet ein
+    if (v !== wert(d._k)) { senden(d._k, v); auffrischen(d); }
+  });
+  const ende = () => { zug = null; f.classList.remove("zieht"); };
+  f.addEventListener("pointerup", ende); f.addEventListener("pointercancel", ende);
+  d.querySelector(".on").onclick = async () => {
+    const k = d._k, an = !((wert(k) || 0) > 0);
+    if (an) delete lokal[k.nr]; else lokal[k.nr] = { wert: 0, bis: Date.now() + 1500 };
+    await befehl({ aktion: "ton_send_an", aux, kanal: k.nr, an });
+    holen();
+  };
+  return d;
+}
+function auffrischen(d) {
+  const k = d._k, v = wert(k), a = v == null ? 0 : v / 1023;
+  d.querySelector(".name").textContent = k.anzeige;
+  d.querySelector(".unter").textContent = k.anzeige !== k.name ? k.name : "K " + k.nr;
+  const f = d.querySelector(".fader"); f.classList.toggle("unbekannt", v == null);
+  f.querySelector(".kappe").style.bottom = `calc(10px + (100% - 46px) * ${a})`;
+  f.querySelector(".fuell").style.height = `calc((100% - 46px) * ${a})`;
+  d.querySelector(".wert").textContent = v == null ? "?" : dbText(faderDb(v));
+  const on = d.querySelector(".on"), an = (v || 0) > 0;
+  on.className = "on " + (v == null ? "" : an ? "an" : "aus"); on.textContent = v == null ? "?" : an ? "AN" : "AUS";
+  on.disabled = !stand.verbunden || v == null;
+}
+
+function zeichnen() {
+  const a = $("aux");
+  if (a.options.length !== (stand.aux_anzahl || 8)) {
+    a.innerHTML = Array.from({ length: stand.aux_anzahl || 8 }, (_, i) => `<option value="${i + 1}">Aux ${i + 1}</option>`).join("");
+  }
+  if (document.activeElement !== a) a.value = aux;
+  const h = [];
+  if (!stand.verbunden) h.push(["Mischpult nicht verbunden – gerade lässt sich nichts ändern.", true]);
+  if (stand.meldung) h.push([stand.meldung.text, stand.meldung.fehler]);
+  $("hinweis").innerHTML = h.map(([t, r]) => `<div class="hinweis${r ? " rot" : ""}">${esc(t)}</div>`).join("");
+  const liste = sichtbar(), s = $("streifen"), n = Math.min(anzahl(), Math.max(3, liste.length + 1));
+  s.style.gridAutoColumns = `calc((100% - ${(n - 1) * 6}px) / ${n})`;
+  const sch = aux + ":" + liste.map((k) => k.nr).join(",");
+  if (s.dataset.sch !== sch) {
+    s.dataset.sch = sch; s.innerHTML = "";
+    for (const k of liste) { const d = streifen(); d._k = k; s.appendChild(d); }
+    if (!liste.length) s.insertAdjacentHTML("beforeend", `<div class="leer">Auf Aux ${aux} ist noch nichts offen${stand.godi ? "" : " und kein Ablauf geladen"}.</div>`);
+    const m = document.createElement("button"); m.id = "mehr"; m.textContent = "＋ Mikro"; m.onclick = mehrZeigen; s.appendChild(m);
+  }
+  seiteZeigen();
+  for (const d of s.querySelectorAll(".streifen")) { d._k = liste.find((k) => k.nr === d._k.nr) || d._k; auffrischen(d); }
+}
+
+$("aux").onchange = () => { aux = +$("aux").value; merke("monAux", aux); $("streifen").dataset.sch = ""; $("streifen").scrollLeft = 0; holen(); };
+function seiteZeigen() {
+  const s = $("streifen"), seiten = Math.max(1, Math.round((s.scrollWidth + 6) / (s.clientWidth + 6)));
+  const jetzt = Math.min(seiten - 1, Math.round(s.scrollLeft / (s.clientWidth + 6)));
+  $("seite").textContent = seiten > 1 ? `Seite ${jetzt + 1} von ${seiten}` : "";
+  $("zurueckS").hidden = $("vorS").hidden = seiten <= 1;
+  $("zurueckS").disabled = s.scrollLeft < 4; $("vorS").disabled = s.scrollLeft + s.clientWidth > s.scrollWidth - 4;
+}
+const blaettern = (r) => { const s = $("streifen"); s.scrollBy({ left: r * (s.clientWidth + 6), behavior: "smooth" }); };
+$("streifen").addEventListener("scroll", seiteZeigen, { passive: true });
+$("zurueckS").onclick = () => blaettern(-1);
+$("vorS").onclick = () => blaettern(1);
+addEventListener("resize", () => { if (stand) zeichnen(); });
+function schicht(html) { $("kasten").innerHTML = html + '<button class="zu">Schließen</button>'; $("schicht").classList.add("offen"); $("kasten").querySelector(".zu").onclick = zu; }
+const zu = () => $("schicht").classList.remove("offen");
+$("schicht").onclick = (e) => { if (e.target.id === "schicht") zu(); };
+function mehrZeigen() {
+  const zeigen = new Set(sichtbar().map((k) => k.nr)), d = new Set(dazu());
+  const rest = (stand?.kanaele || []).filter((k) => !zeigen.has(k.nr) || d.has(k.nr)).sort((a, b) => a.nr - b.nr);
+  schicht(`<h2>Weiteres Mikro auf Aux ${aux}</h2>
+    <div class="liste">${rest.map((k) => `<button data-nr="${k.nr}" class="${d.has(k.nr) ? "an" : ""}">${esc(k.anzeige)}<br><span class="klein">K ${k.nr}</span></button>`).join("") || '<span class="klein">Alle Mikros sind schon zu sehen.</span>'}</div>
+    <p class="klein">Nur auf diesem Handy. Nochmal antippen nimmt es wieder weg.</p>`);
+  for (const b of $("kasten").querySelectorAll("[data-nr]")) b.onclick = () => {
+    const n = +b.dataset.nr, l = dazu(), i = l.indexOf(n);
+    if (i >= 0) l.splice(i, 1); else l.push(n);
+    merke("monDazu" + aux, JSON.stringify(l)); b.classList.toggle("an", i < 0); zeichnen();
+  };
+}
+$("qr").onclick = async () => {
+  let d = null;
+  try { const r = await fetch("/monitor/qr", { cache: "no-store" }); d = r.ok ? await r.json() : null; } catch (_) {}
+  schicht(d && d.qr ? `<h2>Monitor-Mix für die Band</h2><div class="qr">${d.qr}</div>
+    <p class="klein">Scannen, im selben WLAN. Damit geht nur der Monitor-Mix, keine PIN nötig.</p>`
+    : `<h2>Kein QR-Code</h2><p class="klein">Den Code zeigt das Regie-Plugin nur im WLAN des Regie-Rechners.</p>`);
+};
+
+async function holen() {
+  clearTimeout(uhr);
+  if (document.hidden) { uhr = setTimeout(holen, 1000); return; }
+  try {
+    const r = await fetch("/monitor/status?aux=" + aux, { cache: "no-store" });
+    if (r.status === 401) { kein(); return; }
+    const d = await r.json();
+    if (!d.laedt) { stand = d; zeichnen(); }
+  } catch (_) {
+    $("hinweis").innerHTML = '<div class="hinweis rot">Keine Verbindung zum Regie-Plugin – ich versuche es weiter …</div>';
+  }
+  uhr = setTimeout(holen, 700);
+}
+async function pegel() {
+  try {
+    if (!document.hidden && stand) {
+      const r = await fetch("/ton/pegel", { cache: "no-store" }), d = r.ok ? await r.json() : null;
+      for (const s of document.querySelectorAll(".streifen")) {
+        const p = d?.pegel?.[s._k.nr - 1], i = s.querySelector(".pegel i");
+        i.style.height = p == null ? "100%" : (100 - 100 * p / (d.max || 32)) + "%";
+      }
+    }
+  } catch (_) {}
+  setTimeout(pegel, 150);
+}
+document.addEventListener("visibilitychange", () => { if (!document.hidden) holen(); });
+holen(); pegel();
+</script>
+</body>
+</html>

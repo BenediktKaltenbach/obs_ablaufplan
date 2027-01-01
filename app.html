@@ -985,10 +985,11 @@ function streifen(k0) {
   const eq = document.createElement("button"); eq.className = "eq-knopf"; eq.textContent = istObs(k) ? "🎧 Abhören" : istGruppe(k) ? "Kanäle ›" : "EQ ›";
   if (istSumme(k)) {  // keine ON-Taste (Nutzer, 25.12.2026); Raum: Antippen zeigt Bus/Aux einzeln
     on.style.visibility = "hidden";
-    eq.textContent = k.typ === "raum" ? "Bus/Aux ›" : "";
-    if (k.typ !== "raum") eq.style.visibility = "hidden";
+    eq.textContent = k.typ === "raum" ? "Bus/Aux ›" : k.typ === "aux" ? "Monitor ›" : "";
+    if (k.typ === "bus") eq.style.visibility = "hidden";
   }
   eq.onclick = () => {
+    if (istSumme(k) && k.typ === "aux") { location.href = "/monitor?von=app&aux=" + k.snr; return; }  // Monitor-Mix dieses Aux
     if (istSumme(k)) { summenOffen = !summenOffen; gruppeOffen = null; ab = 0; tonZeichnen(); return; }
     if (istObs(k)) { if (hoer) abhoerenStopp(); else abhoerenStart(); tonZeichnenSanft(); return; }
     if (istGruppe(k)) { gruppeOffen = gruppeOffen === k.name ? null : k.name; ab = 0; tonZeichnen(); return; }

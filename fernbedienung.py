@@ -8,6 +8,9 @@
   doppelt so lang (bis 1 h). Beenden und die Einstellungen der Handy-Bedienung gehen nur am
   Rechner selbst.
 - QR-Codes (Adresse und WLAN) fuer das Dock: Paket segno. Fehlt es, zeigt das Dock nur Text.
+- Monitor-Mix fuer die Band (monitor.html, Nutzer 01.01.2027): eigener QR-Code mit Schluessel statt PIN. Er
+  oeffnet nur die Monitor-Seite und erlaubt nur Aux-Sends (kein Ablauf, kein Stream, keine ON-Tasten). Wer ihn
+  hat, kann ihn weiterzeigen. „Neuer Band-Code“ macht alle alten ungueltig.
 - Gespeichert in fernbedienung.json (nicht im Git): PIN, Anmeldungen, WLAN-Name und
   -Passwort (nur fuer den WLAN-QR-Code; das Passwort wird nie protokolliert).
 """
@@ -104,6 +107,7 @@ class Fernbedienung:
         self.anmeldungen: dict[str, float] = {}   # Token -> Zeitpunkt der Anmeldung
         self.wlan_name = ""
         self.wlan_passwort = ""
+        self.monitor_schluessel = ""
         self.fehler = ""
         self.handler = None                         # Handler-Klasse des Bedienfelds (panel.py)
         self.server: ThreadingHTTPServer | None = None
@@ -125,10 +129,12 @@ class Fernbedienung:
         self.anmeldungen = {str(k): float(v) for k, v in (d.get("anmeldungen") or {}).items()}
         self.wlan_name = str(d.get("wlan_name", ""))
         self.wlan_passwort = str(d.get("wlan_passwort", ""))
+        self.monitor_schluessel = str(d.get("monitor_schluessel", ""))
 
     def _speichern(self) -> None:
         daten = {"pin": self.pin, "anmeldungen": self.anmeldungen,
-                 "wlan_name": self.wlan_name, "wlan_passwort": self.wlan_passwort}
+                 "wlan_name": self.wlan_name, "wlan_passwort": self.wlan_passwort,
+                 "monitor_schluessel": self.monitor_schluessel}
         try:
             neu = self.datei.with_suffix(".tmp")
             neu.write_text(json.dumps(daten, ensure_ascii=False, indent=1), encoding="utf-8")
@@ -165,6 +171,19 @@ class Fernbedienung:
         with self.lock:
             return bool(token) and token in self.anmeldungen
 
+    def monitor_ok(self, schluessel: str | None) -> bool:
+        """Schluessel des Band-QR-Codes (nur Monitor-Mix)."""
+        with self.lock:
+            return bool(schluessel) and bool(self.monitor_schluessel) and secrets.compare_digest(str(schluessel), self.monitor_schluessel)
+
+    def monitor_adresse(self) -> str:
+        adressen = lan_adressen() if self.server else []
+        return f"http://{adressen[0]}:{self.port}/monitor?k={self.monitor_schluessel}" if adressen and self.monitor_schluessel else ""
+
+    def monitor_qr(self) -> str:
+        a = self.monitor_adresse()
+        return self._qr(a) if a else ""
+
     # --- Server ----------------------------------------------------------------------------
     def _starten(self) -> None:
         with self._start_lock:
@@ -198,8 +217,9 @@ class Fernbedienung:
     def anwenden(self, handler) -> None:
         """Beim Start des Bedienfelds: Server starten (immer an), noetigenfalls mit neuer PIN."""
         self.handler = handler
-        if not self.pin:
-            self.pin = f"{secrets.randbelow(10000):04d}"
+        if not self.pin or not self.monitor_schluessel:
+            self.pin = self.pin or f"{secrets.randbelow(10000):04d}"
+            self.monitor_schluessel = self.monitor_schluessel or secrets.token_urlsafe(9)
             self._speichern()
         self._starten()
 
@@ -219,6 +239,11 @@ class Fernbedienung:
                 self.anmeldungen = {}
             self._speichern()
             log.info("HANDY: alle Handys abgemeldet")
+        elif a == "fern_monitor_neu":  # alle weitergegebenen Band-Codes ungueltig
+            with self.lock:
+                self.monitor_schluessel = secrets.token_urlsafe(9)
+            self._speichern()
+            log.info("HANDY: neuer Band-Code fuer den Monitor-Mix")
         elif a == "fern_wlan":
             self.wlan_name = str(b.get("name", "")).strip()[:64]
             if "passwort" in b:
@@ -255,6 +280,8 @@ class Fernbedienung:
             # Android-App (Huelle): zum ersten Installieren und fuer Updates dieselbe Adresse
             "apk_qr": self._qr(adresse.replace("/app", "/app.apk")) if adresse and _apk_version() else "",
             "apk_version": _apk_version().get("version"),
+            # Monitor-Mix fuer die Band: eigene Reihe im Dock, ohne PIN, nur Aux-Sends
+            "monitor_qr": self.monitor_qr(),
         }
 
 

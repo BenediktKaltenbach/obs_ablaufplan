@@ -825,6 +825,12 @@ def main() -> None:
         andere = next(l.datei for l in a._abgleich.bib.lieder if l.datei.is_file() and "zion" not in l.datei.name.lower())
         w = a.lied_wahl(z_i)
         pruefe(isinstance(w["vorschlaege"], list) and isinstance(w["plan"], list), f"Liedwahl liefert Plan und Vorschlaege ({len(w['vorschlaege'])})")
+        # Eben in SongBeamer hinzugefuegt, aber noch nicht in Autosave.col (Nutzer, 01.01.2027): trotzdem in der Auswahl
+        a.plan_quelle = lambda: [{"typ": "lied", "datei": str(andere), "existiert": True, "neu": True}]
+        w2 = a.lied_wahl(idx["Segen"], nur_plan=True)
+        pruefe([e["name"] for e in w2["plan"]] == [sbplan.anzeige(Path(andere).stem)] and not w2["vorschlaege"],
+               "Plan aus der App-Sicht (mit eben Hinzugefuegtem), an anderen Punkten ohne Vorschlaege")
+        a.plan_quelle = None
         with a.lock:
             P[z_i]["sb"] = {"datei": str(zion_datei), "vers_order": None, "vers_stop": False, "caption": ""}
             P[z_i]["folge"] = ["Strophe 1"]

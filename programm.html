@@ -202,7 +202,7 @@ async function formular(fuer) {
   let h = "", g = "";
   for (const f of felder) {
     if (f.gruppe !== g) h += `<h2>${esc(g = f.gruppe)}</h2>`;
-    const ein = f.art === "schalter" ? `<button class="schalter" role="switch" id="f-${f.name}" data-feld="${f.name}" aria-checked="${f.wert}">${f.wert ? "An" : "Aus"}</button>`
+    const ein = f.art === "schalter" ? `<button class="schalter" role="switch" id="f-${f.name}" data-feld="${f.name}" aria-checked="${f.wert}"${f.warnung_aus ? ` data-warnung="${esc(f.warnung_aus)}"` : ""}>${f.wert ? "An" : "Aus"}</button>`
       : f.art === "zahl" ? `<input type="number" id="f-${f.name}" data-feld="${f.name}" min="${f.von}" max="${f.bis}" step="1" value="${esc(f.wert)}"><span class="leise">${esc(f.einheit)}</span>`
       : `<select id="f-${f.name}" data-feld="${f.name}"><option value="">nicht umschalten</option>${f.wahl.map(w => `<option${w === f.wert ? " selected" : ""}>${esc(w)}</option>`).join("")}</select>`;
     h += `<div class="feld"><label for="f-${f.name}">${esc(f.text)}</label><span class="leise">${esc(f.hilfe)}</span><div class="ein">${ein}</div><div class="fehler" role="alert"></div></div>`;
@@ -232,7 +232,16 @@ document.addEventListener("click", async ev => {
   else if (b.dataset.vor) vorWahl(b.dataset.vor);
   else if (b.dataset.thema) zeigeThema(b.dataset.thema);
   else if (b.dataset.start) { b.disabled = true; still({ aktion: b.dataset.start }); }
-  else if (b.classList.contains("schalter")) speichern(b, b.getAttribute("aria-checked") !== "true");
+  else if (b.classList.contains("schalter")) {
+    const aus = b.getAttribute("aria-checked") === "true";
+    if (aus && b.dataset.warnung && b.dataset.sicher !== "1") {  // erst warnen, zweiter Klick schaltet aus
+      b.dataset.sicher = "1"; b.textContent = "Trotzdem aus";
+      const fehler = b.closest(".feld").querySelector(".fehler"); fehler.textContent = b.dataset.warnung;
+      setTimeout(() => { if (b.isConnected && b.dataset.sicher === "1") { b.dataset.sicher = ""; b.textContent = "An"; fehler.textContent = ""; } }, 10000);
+      return;
+    }
+    b.dataset.sicher = ""; speichern(b, !aus);
+  }
   else if (b.id === "protokoll") still({ aktion: "prog_protokoll" });
   else if (b.id === "neustart") {
     if (b.dataset.sicher !== "1") {  // zweimal klicken; waehrend des Streams deutlicher
