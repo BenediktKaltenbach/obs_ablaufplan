@@ -1156,7 +1156,7 @@ class Ablauf:
             beginn = startzeit_finden(zeilen[:1]) or startzeit_finden(zeilen)
             if beginn and beginn != self.startzeit and not self._startzeit_von_hand:
                 self.startzeit, self._startzeit_offen = beginn, True
-            self.datum = datum_finden(zeilen[:1]) or datum_finden(zeilen) or self.datum
+            self.datum = self._datum_von(self.datei, zeilen) or self.datum
             self._datei_zeilen, self._datei_neu = _datei_stand(zeilen, texte), None
             teile = [f"{len(u[k])} {wort}" for k, wort in (("neu", "neu"), ("anders", "geändert"), ("weg", "entfernt")) if u[k]]
             self._melden("Ablauf-Datei wurde geändert – übernommen" + (": " + ", ".join(teile) if teile else ""))
@@ -1169,6 +1169,12 @@ class Ablauf:
         if self.ki_modell and not self._laeuft_gerade():
             threading.Thread(target=self._ki_nachpruefen, args=(nr,), name="ki", daemon=True).start()
         self.pruefung_anstossen()
+
+    @staticmethod
+    def _datum_von(name: str, zeilen: list[str]) -> str | None:
+        """Tag des Ablaufs: aus dem Text, sonst aus dem Dateinamen ("261225Weihnachten.docx")."""
+        import liederindex
+        return datum_finden(zeilen[:1]) or datum_finden(zeilen) or liederindex.datum_aus_name(Path(name).name)
 
     def _punkt_aus_datei(self, z: str) -> dict:
         """Zeile der Ablauf-Datei -> Punkt mit Kategorie (Stichworte, Lied, Gelerntes)."""
@@ -1623,7 +1629,7 @@ class Ablauf:
             if self.fragen_popup:
                 self._schon_geladen = [schl] + self._schon_geladen[:299]
             self.startzeit = startzeit or startzeit_finden(zeilen[:1]) or startzeit_finden(zeilen)
-            self.datum = datum or datum_finden(zeilen[:1]) or datum_finden(zeilen)
+            self.datum = datum or self._datum_von(name, zeilen)
             self._startzeit_von_hand = bool(startzeit)
             self.punkte = []
             if self.anfang_szene:

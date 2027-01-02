@@ -115,6 +115,11 @@ def main() -> None:
         pruefe(a.punkte[a.aktuell]["text"] == "Lesung Lk 2" and a._begonnen_bei == a.aktuell,
                "laufender Punkt bleibt, auch wenn er in der Datei fehlt")
 
+        (tmp / "261225Fest.txt").write_text("Gottesdienst am Fest 10 Uhr\nLied EG 1\nSegen", encoding="utf-8")
+        f = neu()
+        f.laden("261225Fest.txt")
+        pruefe(f.datum == "2026-12-25", f"Tag aus dem Dateinamen, wenn er im Text fehlt: {f.datum}")
+
         print("5) Geändert, während das Plugin aus war")
         schreiben(BASIS)
         a = neu()
