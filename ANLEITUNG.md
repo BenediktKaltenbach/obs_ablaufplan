@@ -484,6 +484,8 @@ gerade dran ist, darunter die nächsten.
   dran, auch wenn sich die Reihenfolge spontan ändert. Alles davor gilt dann als erledigt.
 - **⠿ links am Punkt:** anfassen und ziehen, um die Reihenfolge zu ändern. Der laufende Punkt
   bleibt dran.
+- **Lied an einem anderen Punkt** (z. B. Predigt oder Begrüßung): Das Dock fragt, ob das Lied zu diesem Punkt gehört
+  oder ein neuer Punkt danach wird. Genauso im Assistenten.
 - **+ Punkt** (unter der Liste): neuen Punkt unten anhängen, Kategorie wird wie beim Einlesen
   vorgeschlagen. Er ist mit „(neu)“ markiert und lässt sich danach verschieben.
 - Verschieben, neue und entfernte Punkte ändern die Ablauf-Datei nicht. Sie werden für diese

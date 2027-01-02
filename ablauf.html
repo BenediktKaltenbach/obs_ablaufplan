@@ -415,6 +415,7 @@ function mediumHochladen(datei, i) {
 }
 
 // Bildauswahl je Punkt: Bilder aus dem SongBeamer-Ablaufplan und den Medien-Ordnern
+let liedFrage = null;  // Lied an einem Punkt, der kein Liedpunkt ist: {i, text, pfad, name} – dazu oder neuer Punkt?
 let auswahlFuer = null, auswahlSuche = "", auswahlListe = null, auswahlUhr = null;
 
 // Liedpunkt (Nutzer, 24.12.2026): nur Lieder (SongBeamer-Plan, Vorschläge mit Statistik, Suche) und Musik
@@ -449,6 +450,14 @@ function liedEintraege() {
 
 function auswahlEintraege() {
   if (!auswahlListe) return `<div class="leer">lädt …</div>`;
+  const ziel = stand.punkte[auswahlFuer];
+  if (liedFrage && ziel && liedFrage.i === auswahlFuer && liedFrage.text === ziel.text)  // Nutzer, 02.01.2027
+    return `<div style="padding:6px 0"><div>♪ <b>${esc(liedFrage.name)}</b></div>
+      <div style="margin:4px 0">Gehört das Lied zu „${esc(ziel.text)}“ oder ist es ein neuer Punkt?</div>
+      ${ziel.gewaehlt ? `<div class="leise">Dort ist schon „${esc(ziel.gewaehlt)}“ gewählt, das würde ersetzt.</div>` : ""}
+      <button class="klein" data-aktion="lied_dazu">Gehört dazu</button>
+      <button class="klein" data-aktion="lied_neu">Neuer Punkt danach</button>
+      <button class="klein" data-aktion="lied_zurueck">Zurück</button></div>`;
   if (liedPunkt(stand.punkte[auswahlFuer])) return liedEintraege();
   // Ohne Suche: die Lieder aus SongBeamers Plan (Nutzer, 01.01.2027: auch an Punkten wie der Predigt)
   const planLieder = auswahlSuche.trim().length >= 2 ? [] : ((auswahlListe.wahl && auswahlListe.wahl.plan) || []);
@@ -457,8 +466,8 @@ function auswahlEintraege() {
   const p = stand.punkte[auswahlFuer] || {};
   const anPunkt = p.kategorie === "lied" && !p.sb && !p.lied_datei;
   // Lieder (Nutzer, 24.12.2026): wie im Assistenten - an einen Liedpunkt ohne Lied, sonst neuer Punkt danach
-  const liedTeil = lieder.length ? `<div class="leise" style="margin-top:4px">${lieder === planLieder ? "Lieder im SongBeamer-Plan" : "Lieder"} ${anPunkt ? "(für diesen Punkt)" : "(neuer Punkt danach)"}</div>`
-    + lieder.map(e => `<button class="wahl" data-aktion="lied_einfuegen" data-pfad="${esc(e.pfad)}" title="${esc((e.vorschau || [""])[0])}">
+  const liedTeil = lieder.length ? `<div class="leise" style="margin-top:4px">${lieder === planLieder ? "Lieder im SongBeamer-Plan" : "Lieder"} ${anPunkt ? "(für diesen Punkt)" : ""}</div>`
+    + lieder.map(e => `<button class="wahl" data-aktion="lied_einfuegen" data-pfad="${esc(e.pfad)}" data-name="${esc(e.name)}" title="${esc((e.vorschau || [""])[0])}">
       ♪ ${esc(e.name)} <span class="leise">· ${esc(e.ordner)}${e.anzahl ? ` · ${e.anzahl}× gesungen` : ""}</span></button>`).join("") : "";
   let vorher = "";
   return liedTeil + auswahlListe.eintraege.map(e => {
@@ -1339,11 +1348,11 @@ document.addEventListener("click", ev => {
     zweifach(el, "Entfernen?", () => befehl({ aktion: "ablauf_punkt_loeschen", index: +el.dataset.i }));
   else if (el.dataset.aktion === "auswahl") {
     const i = +el.dataset.i;
-    auswahlFuer = auswahlFuer === i ? null : i;
+    auswahlFuer = auswahlFuer === i ? null : i; liedFrage = null;
     if (auswahlFuer !== null) { auswahlListe = null; auswahlHolen(); }
     zeichnen(stand);
     const f = $("auswahl-suche"); if (f) f.focus();
-  } else if (el.dataset.aktion === "auswahl_zu") { auswahlFuer = null; hochFehler = ""; zeichnen(stand); }
+  } else if (el.dataset.aktion === "auswahl_zu") { auswahlFuer = null; liedFrage = null; hochFehler = ""; zeichnen(stand); }
   else if (el.dataset.aktion === "medium_handy") { hochZiel = +el.dataset.i; $("medium-datei").click(); }
   else if (el.dataset.aktion === "lied_frei") befehl({ aktion: "ablauf_lied_setzen", index: +el.dataset.i, pfad: el.dataset.pfad });
   else if (el.dataset.aktion === "lied_setzen") {
@@ -1352,9 +1361,14 @@ document.addEventListener("click", ev => {
     auswahlFuer = null;
   }
   else if (el.dataset.aktion === "lied_einfuegen") {
-    befehl({ aktion: "ablauf_einfuegen", index: auswahlFuer, pfad: el.dataset.pfad });
-    auswahlFuer = null;
+    liedFrage = { i: auswahlFuer, text: stand.punkte[auswahlFuer].text, pfad: el.dataset.pfad, name: el.dataset.name };
+    $("auswahl-liste").innerHTML = auswahlEintraege();
   }
+  else if (el.dataset.aktion === "lied_dazu" || el.dataset.aktion === "lied_neu") {
+    befehl({ aktion: el.dataset.aktion === "lied_dazu" ? "ablauf_lied_setzen" : "ablauf_einfuegen", index: liedFrage.i, pfad: liedFrage.pfad });
+    liedFrage = null; auswahlFuer = null;
+  }
+  else if (el.dataset.aktion === "lied_zurueck") { liedFrage = null; $("auswahl-liste").innerHTML = auswahlEintraege(); }
   else if (el.dataset.aktion === "medium_setzen") {
     befehl({ aktion: "ablauf_medium_setzen", index: auswahlFuer, pfad: el.dataset.pfad });
     auswahlFuer = null;

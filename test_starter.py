@@ -88,6 +88,12 @@ def main() -> int:
         pruefe(len(a.punkte) == len(texte) + 1 and a.punkte[i_pred + 1]["kategorie"] == "lied"
                and a.punkte[i_pred + 1]["text"].startswith("Herr, wir bitten"), "nach der Predigt: neuer Liedpunkt")
         bild = tmp / "SongBeamer" / "Hintergrund" / "Taufe Kerze.jpg"
+        vorher = len(a.punkte)
+        a.befehl({"aktion": "ablauf_lied_setzen", "index": i_pred, "pfad": s["eintraege"][0]["pfad"], "nr": a.nr})
+        p = a.punkte[i_pred]
+        pruefe(len(a.punkte) == vorher and p["kategorie"] == "predigt" and a._lied_datei(p) is not None
+               and a.schnappschuss()["punkte"][i_pred]["lied_datei"], "„Gehört dazu“: Lied am Punkt, Kategorie bleibt, kein neuer Punkt")
+        p.pop("lied"), p.pop("lied_hand")
         a.befehl({"aktion": "ablauf_einfuegen", "index": i_pred, "pfad": str(bild), "nr": a.nr})
         pruefe([m["datei"] for m in a.punkte[i_pred]["medien"]] == [str(bild)], "Bild an der Predigt")
         a.punkte[i_lied]["folge"] = ["Vers 1", "Vers 3"]

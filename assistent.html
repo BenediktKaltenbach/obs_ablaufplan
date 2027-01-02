@@ -58,6 +58,7 @@ const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": 
 const dateiName = d => d.split(/[\\/]/).pop();
 
 const STARTER = new URLSearchParams(location.search).has("starter");  // eigenes Programm (Starter im OneDrive)
+let liedFrage = null;  // Lied an einem Punkt ohne Lied: gehört es dazu oder ist es ein neuer Punkt?
 let suchI = null, suchText = "", suchErg = null, suchUhr = null, beendet = false;  // "+ hinzufuegen" am Ende
 let hochFehler = "", hochLaeuft = false;
 let stand = null, schritt = "start", datei = null, wahl = null, wartenSeit = 0, nrVorher = null, gezeichnet = "";
@@ -97,7 +98,7 @@ function zeichnen() {
   if (schritt === "frage" && !frage()) schritt = "ende";
   if ((schritt === "ende" || schritt === "fertig") && frage()) schritt = "frage";
   const f = frage();
-  const schl = JSON.stringify([schritt, datei, wahl, verlauf.length, f, stand.nr, schritt === "ende" ? [stand.punkte, suchI, suchErg] : null,
+  const schl = JSON.stringify([schritt, datei, wahl, verlauf.length, f, stand.nr, schritt === "ende" ? [stand.punkte, suchI, suchErg, liedFrage] : null,
                                schritt === "fertig" ? [stand.col, beendet] : null,
                                schritt === "start" ? [stand.dateien, stand.datei, hochFehler, hochLaeuft] : null, stand.meldung && stand.meldung.fehler ? stand.meldung.text : ""]);
   if (schl === gezeichnet) return;  // nichts geaendert: nicht neu zeichnen (keine Unruhe beim Lesen)
@@ -184,6 +185,10 @@ function zeichnen() {
 
 function suchKasten() {
   const E = suchErg;
+  if (liedFrage) return `<div style="margin-top:8px">♪ <b>${esc(liedFrage.name)}</b><br>
+    Gehört das Lied zu „${esc((stand.punkte[liedFrage.i] || {}).text || "")}“ oder ist es ein neuer Punkt?
+    <p><button class="k" data-liedfrage="dazu">Gehört dazu</button> <button class="k" data-liedfrage="neu">Neuer Punkt danach</button>
+    <button class="k" data-liedfrage="zurueck">Zurück</button></p></div>`;
   return `<div style="margin:8px 0 4px;padding:8px;border:1px solid #c9d1db;border-radius:5px;background:#f7f9fb">
     <input id="such" type="search" placeholder="Lied, Bild oder Video suchen (z. B. „Großer Gott“, „EG 331“, „Taufe“)"
       style="width:100%;font:inherit;padding:6px 8px;border:1px solid #b7c0cc;border-radius:4px">
@@ -232,14 +237,30 @@ document.addEventListener("click", ev => {
   if (t && suchErg) {
     const e = suchErg[+t.dataset.treffer];
     const i = suchI;
+    if (e.typ === "lied" && stand.punkte[i].kategorie !== "lied") {  // Nutzer, 02.01.2027
+      liedFrage = { i, pfad: e.pfad, name: e.name };
+      zeichnen();
+      return;
+    }
     suchI = null; suchErg = null; suchText = "";
     befehl({ aktion: "ablauf_einfuegen", index: i, pfad: e.pfad });
+    return;
+  }
+  const lf = ev.target.closest("[data-liedfrage]");
+  if (lf && liedFrage) {
+    const q = liedFrage, art = lf.dataset.liedfrage;
+    liedFrage = null;
+    if (art !== "zurueck") {
+      suchI = null; suchErg = null; suchText = "";
+      befehl({ aktion: art === "dazu" ? "ablauf_lied_setzen" : "ablauf_einfuegen", index: q.i, pfad: q.pfad });
+    }
+    zeichnen();
     return;
   }
   const plus = ev.target.closest("[data-plus]");
   if (plus) {
     const i = +plus.dataset.plus;
-    suchI = suchI === i ? null : i; suchErg = null; suchText = "";
+    suchI = suchI === i ? null : i; liedFrage = null; suchErg = null; suchText = "";
     zeichnen();
     return;
   }

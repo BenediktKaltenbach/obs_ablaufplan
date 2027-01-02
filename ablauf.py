@@ -4576,7 +4576,7 @@ class Ablauf:
                        "folge": self._folge_anzeige(p, i),
                        "gewaehlt": _anzeige(Path(self._gewaehlt(p)).stem) if self._gewaehlt(p) and not p.get("sb") else "",
                        # Lieddatei, die geoeffnet wird (auch automatisch gewaehlt) - fuer die Uebersicht im Assistenten
-                       "lied_datei": _anzeige(Path(d).stem) if (self._ist_liedpunkt(p) or p.get("sb"))
+                       "lied_datei": _anzeige(Path(d).stem) if (self._ist_liedpunkt(p) or p.get("sb") or p.get("lied_hand"))
                        and (d := self._lied_datei(p)) else ""}
                       for i, p in enumerate(self.punkte)]
             index = self._index_holen()
