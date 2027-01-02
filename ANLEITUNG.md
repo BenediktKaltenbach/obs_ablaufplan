@@ -475,6 +475,12 @@ gerade dran ist, darunter die nächsten.
       oder die Strophenfolge nennt eine Strophe, die es nicht gibt,
     - Strophen ohne Marker in der Liedatei,
     - Lieder im SongBeamer-Plan, die im Ablauf fehlen.
+  - **⇄ Lieder ↔ SongBeamer** (unter den Warnungen): links der Ablauf, rechts SongBeamers Plan, dazwischen Linien.
+    Passt alles, laufen alle Linien gerade (grün). Rot = über Kreuz, die Reihenfolge stimmt nicht, meist ist
+    dort etwas falsch zugeordnet. Gelb umrandet = ohne Partner. Steht auf beiden Seiten an derselben Stelle genau
+    eins ohne Partner, zeigt eine gestrichelte Linie den Vorschlag, **✓** übernimmt ihn. Zuordnen von Hand: links
+    und rechts je einmal antippen. **＋ in Ablauf** legt ein Lied aus SongBeamer als neuen Punkt an die passende
+    Stelle, **＋♪** an einem Punkt sucht ein Lied und fügt es danach ein.
   - **Video** an einem Punkt: Weiter zeigt es und startet die Wiedergabe in SongBeamer
     (wie „Präsentation starten“), OBS geht auf die Szene **Film** (`[ablauf] film_szene`).
     Der nächste Druck (**Video Stop ■**) stoppt es, macht Schwarz und schaltet zurück zur Kamera

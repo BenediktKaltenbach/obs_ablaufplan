@@ -247,9 +247,34 @@
   .handy-qr { display: flex; gap: 14px; flex-wrap: wrap; margin-top: 8px; }
   .handy-qr > div { text-align: center; font-size: 12px; color: var(--leise); }
   .handy-qr svg { display: block; border-radius: 4px; margin-bottom: 3px; }
+  /* Zuordnung Ablauf <-> SongBeamer-Plan (Nutzer, 02.01.2027) */
+  #zu-schicht[hidden] { display: none; }
+  .zu-kasten { width: 100%; max-width: 900px; background: #1f2630; border-radius: 8px; padding: 10px 12px 14px;
+    box-shadow: 0 6px 24px rgba(0, 0, 0, .5); }
+  .zu-kopf { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+  .zu-kopf b { flex: 1; font-size: 15px; }
+  .zu-legende { font-size: 12px; color: var(--leise); margin-bottom: 8px; display: flex; flex-wrap: wrap; gap: 4px 14px; }
+  .zu-legende i { display: inline-block; width: 22px; height: 0; border-top: 3px solid; vertical-align: middle; margin-right: 4px; }
+  .zu-raster { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 56px minmax(0, 1fr); }
+  .zu-spalte { display: flex; flex-direction: column; gap: 3px; }
+  .zu-spalte h4 { margin: 0 0 4px; font-size: 12px; color: var(--leise); font-weight: 600; }
+  .zu-zeile { display: flex; align-items: center; gap: 6px; min-height: 30px; padding: 3px 7px; border-radius: 5px;
+    border: 1px solid var(--rand); background: var(--karte); font-size: 13px; cursor: default; }
+  .zu-zeile .t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .zu-zeile.klein { min-height: 20px; padding: 1px 7px; border-color: transparent; background: transparent; color: var(--leise); font-size: 12px; }
+  .zu-zeile.waehlbar { cursor: pointer; }
+  .zu-zeile.fehlt { border-color: var(--gelb); background: var(--gelb-bg); }
+  .zu-zeile.kreuzt { border-color: var(--rot); background: var(--rot-bg); }
+  .zu-zeile.gewaehlt { outline: 2px solid var(--blau); outline-offset: 1px; }
+  .zu-zeile.ziel { box-shadow: 0 0 0 2px var(--blau) inset; cursor: pointer; }
+  .zu-zeile button { padding: 1px 7px; font-size: 12px; }
+  .zu-svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
+  .zu-ok { position: absolute; transform: translate(-50%, -50%); padding: 1px 6px; font-size: 12px; z-index: 2;
+    background: var(--gelb-bg); border-color: var(--gelb); }
 </style>
 </head>
 <body>
+<div id="zu-schicht" class="fragen-popup" hidden></div>
 <div id="inhalt"><div class="leer">Ablauf lädt …</div></div>
 <div id="handy-leiste"><div id="live-box"><div id="vor-kachel" hidden><img id="vor-img" alt=""><span class="live-name" id="vor-name"></span><div id="vor-leer"></div></div>
   <div id="live-kachel"><img id="live-img" alt=""><span class="live-name" id="live-name"></span></div></div>
@@ -901,6 +926,116 @@ function verbindungZeile(s) {
   return marken.length ? `<div class="zeile verbindung">${marken.join(" ")}</div>` : "";
 }
 
+// --- Zuordnung Ablauf <-> SongBeamer-Plan: links Punkte, rechts SongBeamer, Linien dazwischen ---------------
+let zuDaten = null, zuWahl = null, zuVersion = null;
+const zuHole = () => fetch("/ablauf/zuordnung", { cache: "no-store" }).then(r => r.json()).catch(() => null);
+async function zuOeffnen() { zuWahl = null; $("zu-schicht").hidden = false; zuDaten = await zuHole(); zuZeichnen(); }
+function zuZu() { $("zu-schicht").hidden = true; zuDaten = null; zuWahl = null; }
+async function zuNeu() { if ($("zu-schicht").hidden) return; zuDaten = await zuHole(); zuZeichnen(); }
+function zuZeichnen() {
+  const d = zuDaten, el = $("zu-schicht");
+  if (el.hidden) return;
+  if (!d || !d.links) { el.innerHTML = `<div class="zu-kasten"><div class="zu-kopf"><b>Lieder ↔ SongBeamer</b><button data-zu="zu">✕</button></div><div class="leer">Lädt …</div></div>`; return; }
+  const linie = {}, rLinie = {};
+  for (const x of d.linien) { linie[x.i] = x; rLinie[x.k] = x; }
+  const vorI = {}, vorK = {};
+  for (const v of d.vorschlaege) { vorI[v.i] = v; vorK[v.k] = v; }
+  const wahlL = zuWahl && zuWahl.l !== undefined, wahlR = zuWahl && zuWahl.r !== undefined;
+  const L = d.links.map(l => {
+    if (!l.lied) return `<div class="zu-zeile klein" data-zl="${l.i}"><span class="t">${esc(l.text)}</span>
+      <button data-zu="danach" data-i="${l.i}" title="Lied suchen und danach einfügen">＋♪</button></div>`;
+    const x = linie[l.i], cls = x ? (x.kreuzt ? " kreuzt" : "") : l.ohne_lied ? "" : " fehlt";
+    const ziel = wahlR ? " ziel" : "";
+    return `<div class="zu-zeile waehlbar${cls}${ziel}${wahlL && zuWahl.l === l.i ? " gewaehlt" : ""}" data-zl="${l.i}" data-zu="l"
+      title="${esc(l.datei || (l.ohne_lied ? "ohne Lied (instrumental)" : "kein Lied zugeordnet"))}">
+      <span class="t">${l.aktuell ? "▶ " : ""}♪ ${esc(l.text)}</span>${l.ohne_lied && !x ? `<span class="leise">instr.</span>` : ""}
+      <button data-zu="danach" data-i="${l.i}" title="Lied suchen und danach einfügen">＋♪</button></div>`;
+  }).join("");
+  const R = d.rechts.map(r => {
+    if (r.typ !== "lied") return `<div class="zu-zeile klein" data-zr="${r.k}"><span class="t">${r.typ === "bild" ? "🖼" : r.typ === "video" ? "🎬" : r.typ === "audio" ? "🎵" : "▪"} ${esc(r.name)}</span></div>`;
+    const x = rLinie[r.k], cls = x ? (x.kreuzt ? " kreuzt" : "") : " fehlt";
+    return `<div class="zu-zeile waehlbar${cls}${wahlL && r.frei ? " ziel" : ""}${wahlR && zuWahl.r === r.k ? " gewaehlt" : ""}" data-zr="${r.k}" data-zu="r"
+      title="${esc(r.pfad)}"><span class="t">♪ ${esc(r.name)}${r.neu ? ` <span class="leise">· neu</span>` : ""}</span>
+      ${r.frei ? `<button data-zu="neu" data-k="${r.k}" title="Als neuen Punkt in den Ablauf (dort, wo es im Plan steht)">＋ in Ablauf</button>` : ""}</div>`;
+  }).join("");
+  const schief = d.linien.filter(x => x.kreuzt).length, offenL = d.links.filter(l => l.lied && !l.ohne_lied && !linie[l.i]).length,
+        offenR = d.rechts.filter(r => r.frei).length;
+  const stand = !d.rechts.length ? "SongBeamer-Plan nicht gefunden oder leer."
+    : !schief && !offenL && !offenR ? "Alles passt – alle Linien gerade."
+    : [schief && `${schief} Linie(n) über Kreuz`, offenL && `${offenL} Punkt(e) ohne Lied`, offenR && `${offenR} Lied(er) aus SongBeamer ohne Punkt`].filter(Boolean).join(" · ");
+  el.innerHTML = `<div class="zu-kasten"><div class="zu-kopf"><b>Lieder ↔ SongBeamer</b><span class="leise">${esc(d.plan || "")}</span><button data-zu="zu">✕</button></div>
+    <div class="zu-legende"><span><i style="border-color:var(--gruen)"></i>zugeordnet</span><span><i style="border-color:var(--rot)"></i>über Kreuz</span>
+      <span><i style="border-color:var(--gelb);border-top-style:dashed"></i>passt wohl – ✓ übernimmt</span>
+      <span>Zuordnen: links und rechts je einmal antippen</span></div>
+    <div class="leise" style="margin-bottom:8px">${esc(stand)}</div>
+    <div class="zu-raster"><div class="zu-spalte"><h4>Ablauf</h4>${L}</div><div></div><div class="zu-spalte"><h4>SongBeamer-Plan</h4>${R}</div>
+      <svg class="zu-svg"></svg></div></div>`;
+  requestAnimationFrame(zuLinien);
+}
+function zuLinien() {
+  const d = zuDaten, raster = document.querySelector("#zu-schicht .zu-raster");
+  if (!d || !raster) return;
+  const b = raster.getBoundingClientRect(), svg = raster.querySelector(".zu-svg");
+  raster.querySelectorAll(".zu-ok").forEach(x => x.remove());
+  const punkt = (sel, rechts) => { const e = raster.querySelector(sel); if (!e) return null;
+    const r = e.getBoundingClientRect(); return [(rechts ? r.left : r.right) - b.left, r.top + r.height / 2 - b.top]; };
+  let h = "";
+  const strich = (a, z, farbe, gestrichelt) => {
+    const mx = (a[0] + z[0]) / 2;
+    h += `<path d="M${a[0]},${a[1]} C${mx},${a[1]} ${mx},${z[1]} ${z[0]},${z[1]}" fill="none" stroke="${farbe}" stroke-width="2.5"${gestrichelt ? ' stroke-dasharray="6 4"' : ""}/>`;
+  };
+  for (const x of d.linien) {
+    const a = punkt(`[data-zl="${x.i}"]`, false), z = punkt(`[data-zr="${x.k}"]`, true);
+    if (a && z) strich(a, z, x.kreuzt ? "var(--rot)" : "var(--gruen)");
+  }
+  for (const v of d.vorschlaege) {
+    const a = punkt(`[data-zl="${v.i}"]`, false), z = punkt(`[data-zr="${v.k}"]`, true);
+    if (!a || !z) continue;
+    strich(a, z, "var(--gelb)", true);
+    const k = document.createElement("button");
+    k.className = "zu-ok"; k.textContent = "✓"; k.title = "Diese Zuordnung übernehmen";
+    k.dataset.zu = "ok"; k.dataset.i = v.i; k.dataset.k = v.k;
+    k.style.left = (a[0] + z[0]) / 2 + "px"; k.style.top = (a[1] + z[1]) / 2 + "px";
+    raster.appendChild(k);
+  }
+  svg.innerHTML = h;
+}
+async function zuSetzen(i, k) {
+  const r = zuDaten && zuDaten.rechts[k];
+  if (!r || !r.pfad) return;
+  zuWahl = null;
+  await befehl({ aktion: "ablauf_lied_setzen", index: i, pfad: r.pfad });
+  setTimeout(zuNeu, 300);
+}
+$("zu-schicht").addEventListener("click", async ev => {
+  if (ev.target.id === "zu-schicht") { zuZu(); return; }
+  const el = ev.target.closest("[data-zu]");
+  if (!el) return;
+  ev.stopPropagation();
+  const a = el.dataset.zu;
+  if (a === "zu") zuZu();
+  else if (a === "ok") zuSetzen(+el.dataset.i, +el.dataset.k);
+  else if (a === "neu") {
+    const r = zuDaten.rechts[+el.dataset.k];
+    await befehl({ aktion: "ablauf_lied_neu", index: r.nach, pfad: r.pfad });
+    setTimeout(zuNeu, 300);
+  } else if (a === "danach") {  // Lied suchen: der bekannte Medien-Kasten an diesem Punkt (neuer Liedpunkt danach)
+    zuZu();
+    auswahlFuer = +el.dataset.i; auswahlListe = null; auswahlHolen(); zeichnen(stand);
+    const f = $("auswahl-suche"); if (f) { f.scrollIntoView({ block: "center" }); f.focus(); }
+  } else if (a === "l") {
+    const i = +el.closest("[data-zl]").dataset.zl;
+    if (zuWahl && zuWahl.r !== undefined) zuSetzen(i, zuWahl.r);
+    else { zuWahl = zuWahl && zuWahl.l === i ? null : { l: i }; zuZeichnen(); }
+  } else if (a === "r") {
+    const k = +el.closest("[data-zr]").dataset.zr;
+    if (zuWahl && zuWahl.l !== undefined) zuSetzen(zuWahl.l, k);
+    else { zuWahl = zuWahl && zuWahl.r === k ? null : { r: k }; zuZeichnen(); }
+  }
+});
+addEventListener("resize", () => { if (!$("zu-schicht").hidden) zuLinien(); });
+addEventListener("keydown", ev => { if (ev.key === "Escape" && !$("zu-schicht").hidden) zuZu(); });
+
 function zeichnen(s) {
   katFarben(s);
   if (TEIL) reiter = TEIL;
@@ -985,6 +1120,8 @@ function zeichnen(s) {
       ${kein.map(p => `<div><b>${esc(p.text)}</b></div>`).join("")}
       <button class="klein" id="b-kein-weg" data-key="kein-weg" title="Zweimal klicken. Die Ablauf-Datei bleibt unverändert.">${kein.length === 1 ? "Entfernen" : "Alle entfernen"}</button>
       <button class="klein ok" id="b-kein-bleibt" title="Bleibt stehen, die KI fragt danach nicht mehr">${kein.length === 1 ? "Behalten" : "Alle behalten"}</button></div>`;
+  if (!HANDY && (s.punkte || []).some(p => p.kategorie === "lied" || p.sb))
+    abl += `<div style="margin-top:6px"><button class="klein" id="b-zuordnung" title="Welche Punkte zu welchen Einträgen im SongBeamer-Plan gehören – mit Linien">⇄ Lieder ↔ SongBeamer</button></div>`;
   if (s.ki_laeuft) abl += `<div class="leise" style="margin-top:6px" title="Die lokale KI ordnet Punkte ein, für die keine Regel passte. Die Liste ist schon nutzbar.">⏳ KI prüft offene Punkte …</div>`;
   if (s.stream_start_um)
     h += `<div class="hinweis" title="Startet OBS den Stream, startet auch die Aufnahme. Früher von Hand starten geht immer.">${s.stream_start_faellig
@@ -1174,6 +1311,7 @@ function zeichnen(s) {
       : `<div class="reiter-inhalt">${teile[reiter].inhalt}</div>`;
   }
   $("inhalt").innerHTML = h + popupHtml;
+  if (!$("zu-schicht").hidden && s.version !== zuVersion) { zuVersion = s.version; zuNeu(); }  // Prüfung lief neu
   if (HANDY) {  // große Knöpfe unten, immer sichtbar (auch in den anderen Reitern)
     const P = s.punkte || [];
     $("handy-knoepfe").innerHTML = !P.length ? ""
@@ -1344,6 +1482,7 @@ document.addEventListener("click", ev => {
   else if (el.id === "b-kein-weg") zweifach(el, "Wirklich entfernen?", () => befehl({ aktion: "ablauf_kein_schritt", wert: "weg" }));
   else if (el.id === "b-kein-bleibt") befehl({ aktion: "ablauf_kein_schritt", wert: "behalten" });
   else if (el.dataset.aktion === "text_zu_punkt") befehl({ aktion: "ablauf_text_zu_punkt", index: +el.dataset.i, text: el.dataset.w });
+  else if (el.id === "b-zuordnung") zuOeffnen();
   else if (el.dataset.aktion === "loeschen")
     zweifach(el, "Entfernen?", () => befehl({ aktion: "ablauf_punkt_loeschen", index: +el.dataset.i }));
   else if (el.dataset.aktion === "auswahl") {

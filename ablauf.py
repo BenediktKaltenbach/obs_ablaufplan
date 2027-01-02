@@ -3384,6 +3384,10 @@ class Ablauf:
                 i = b.get("index")
                 if isinstance(i, int):
                     self._lied_setzen(i, str(b.get("pfad", "")))
+            elif aktion == "ablauf_lied_neu":  # Zuordnung: Lied aus SongBeamer als neuer Punkt nach index (-1 = vorne)
+                i = b.get("index", -1)
+                if isinstance(i, int) and -1 <= i < len(self.punkte):
+                    self._lied_neu(i, str(b.get("pfad", "")))
             elif aktion == "ablauf_einfuegen":  # Lied/Bild/Video aus der Suche an einen Punkt
                 i = b.get("index")
                 if isinstance(i, int) and 0 <= i < len(self.punkte):
@@ -4371,6 +4375,87 @@ class Ablauf:
                                 "im_plan": Path(x["datei"]).name.lower() in im_plan})
         return {"plan": plan, "vorschlaege": vorschlaege, "aktuell": Path(jetzt).stem if jetzt else "",
                 "im_plan": sorted(im_plan)}
+
+    def _lied_neu(self, nach: int, pfad: str) -> bool:
+        """Neuer Liedpunkt mit genau diesem Lied nach Punkt nach (-1 = ganz vorne; unter Sperre)."""
+        d = self.lied_datei(pfad)
+        if d is None:
+            self._melden("Lied nicht in der Bibliothek", fehler=True)
+            return False
+        neu = self._punkt_neu(_anzeige(d.stem), "lied")
+        neu["lied"], neu["lied_hand"] = self._portabel(str(d)), True
+        neu["fragen_weg"] = ["lied"]
+        vorher = list(self.punkte)
+        self.punkte.insert(nach + 1, neu)
+        self._indizes_umrechnen(vorher)
+        log.info("ABLAUF: Lied als neuer Punkt nach %d: %s", nach, d.name)
+        self.fragen_offen = True
+        self._pruefung_um = 0.0
+        self._liste_speichern()
+        return True
+
+    # --- Zuordnung Ablauf <-> SongBeamer-Plan als Uebersicht (Nutzer, 02.01.2027) ---------------------------
+    def zuordnung_uebersicht(self) -> dict:
+        """Links die Punkte, rechts SongBeamers Plan, dazu die Verbindungen (HTTP-Faden).
+        Idealerweise laufen alle Linien gerade nebeneinander; Kreuzungen (Reihenfolge passt nicht) und Luecken
+        (auf beiden Seiten an derselben Stelle etwas ohne Partner = wohl dasselbe) sieht man sofort."""
+        import sbplan
+        plan = self._sb_plan_eintraege()
+        rechts = []
+        for k, e in enumerate(plan):
+            datei = str(e.get("datei") or "")
+            rechts.append({"k": k, "name": (sbplan.anzeige(Path(datei).stem) if datei else "")
+                           or str(e.get("caption_anzeige") or e.get("caption") or "?"),
+                           "typ": e.get("typ") or "", "pfad": datei, "neu": bool(e.get("neu")),
+                           "existiert": bool(e.get("existiert", True))})
+        with self.lock:
+            links = []
+            for i, p in enumerate(self.punkte):
+                d = (p.get("sb") or {}).get("datei") or self._gewaehlt(p) or ""
+                liedartig = bool(p["kategorie"] == "lied" or p.get("sb") or p.get("lied")
+                                 or any(w.startswith("fehlt im SongBeamer") for w in p.get("warnungen") or []))
+                v = p.get("vorschlag") or {}
+                links.append({"i": i, "text": p["text"], "kategorie": p["kategorie"], "lied": liedartig and not p.get("anfang"),
+                              "ohne_lied": self._ohne_lied(p), "datei": str(d), "hand": bool(p.get("lied_hand")),
+                              "vorschlag": str(v.get("datei") or ""), "erledigt": p["erledigt"], "aktuell": i == self.aktuell})
+        # Linien: gleiche Datei, in Reihenfolge (zweimal dasselbe Lied: erstes freies)
+        belegt: set[int] = set()
+        linien = []
+        for l in links:
+            if not l["datei"]:
+                continue
+            name = Path(l["datei"]).name.casefold()
+            k = next((r["k"] for r in rechts if r["k"] not in belegt and r["pfad"]
+                      and Path(r["pfad"]).name.casefold() == name), None)
+            if k is not None:
+                belegt.add(k)
+                linien.append({"i": l["i"], "k": k})
+        ks = [x["k"] for x in linien]
+        for n, x in enumerate(linien):  # kreuzt eine andere Linie = Reihenfolge stimmt nicht
+            x["kreuzt"] = any((ks[m] > x["k"]) if m < n else (ks[m] < x["k"]) for m in range(len(linien)) if m != n)
+        # Luecken: zwischen zwei Linien links genau ein Liedpunkt ohne Lied, rechts genau ein freies Lied -> Vorschlag
+        vorschlaege = []
+        zu_i = {x["i"] for x in linien}
+        grenzen = [(-1, -1)] + [(x["i"], x["k"]) for x in sorted(linien, key=lambda x: x["i"]) if not x["kreuzt"]] \
+            + [(len(links), len(rechts))]
+        for (i0, k0), (i1, k1) in zip(grenzen, grenzen[1:]):
+            l_frei = [l for l in links[i0 + 1:i1] if l["lied"] and not l["ohne_lied"] and l["i"] not in zu_i]
+            r_frei = [r for r in rechts[k0 + 1:k1] if r["typ"] == "lied" and r["k"] not in belegt]
+            if len(l_frei) == 1 and len(r_frei) == 1:
+                vorschlaege.append({"i": l_frei[0]["i"], "k": r_frei[0]["k"]})
+        for l in links:  # Strophenanfang/KI hatte schon einen Vorschlag
+            if l["vorschlag"] and l["i"] not in zu_i and not any(v["i"] == l["i"] for v in vorschlaege):
+                k = next((r["k"] for r in rechts if r["k"] not in belegt and r["pfad"]
+                          and Path(r["pfad"]).name.casefold() == Path(l["vorschlag"]).name.casefold()), None)
+                if k is not None:
+                    vorschlaege.append({"i": l["i"], "k": k})
+        for r in rechts:
+            r["frei"] = r["typ"] == "lied" and r["k"] not in belegt
+            # wohin ein freies Lied als neuer Punkt kaeme: nach dem Punkt, dessen Lied im Plan davor steht
+            davor = [x["i"] for x in linien if x["k"] < r["k"] and not x["kreuzt"]]
+            r["nach"] = max(davor) if davor else -1
+        return {"links": links, "rechts": rechts, "linien": linien, "vorschlaege": vorschlaege,
+                "plan": self.pruefung.get("plan", ""), "zeit": self.pruefung.get("zeit")}
 
     def _lied_setzen(self, i: int, pfad: str) -> bool:
         """Lied eines Punkts von Hand festlegen (unter Sperre): nur Lieder der geladenen Bibliothek."""

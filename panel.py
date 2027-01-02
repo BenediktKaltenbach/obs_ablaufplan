@@ -89,7 +89,7 @@ COOKIE = "lf_handy"
 MONITOR_COOKIE = "lf_monitor"
 MONITOR_PFADE = ("/monitor", "/monitor/", "/monitor/status", "/monitor/qr", "/ton/pegel")
 MONITOR_BEFEHLE = ("ton_send", "ton_send_an")
-GESCHUETZT_JSON = ("/status", "/ablauf/status", "/ablauf/medien", "/ablauf/lieder", "/ablauf/liedwahl", "/ablauf/kamerabild", "/ablauf/medienbild", "/ablauf/livebild",
+GESCHUETZT_JSON = ("/status", "/ablauf/status", "/ablauf/medien", "/ablauf/lieder", "/ablauf/liedwahl", "/ablauf/zuordnung", "/ablauf/kamerabild", "/ablauf/medienbild", "/ablauf/livebild",
                    "/ton/status", "/ton/pegel", "/sb/status", "/sb/hintergrund", "/sb/folie", "/ton/abhoeren")  # ohne Anmeldung: 401 statt Login-Seite
 
 
@@ -365,6 +365,9 @@ def starte_panel(port: int, warten_s: float = 10, fern=None) -> Panel | None:
                 from urllib.parse import parse_qs, urlsplit
                 q = parse_qs(urlsplit(self.path).query).get("q", [""])[0][:100]
                 liste = panel.ablauf.lieder_suche(q) if panel.ablauf else {"eintraege": [], "gesamt": 0}
+                self._antwort(200, json.dumps(liste, ensure_ascii=False).encode())
+            elif pfad == "/ablauf/zuordnung":  # Uebersicht Ablauf <-> SongBeamer-Plan mit Linien
+                liste = panel.ablauf.zuordnung_uebersicht() if panel.ablauf else {}
                 self._antwort(200, json.dumps(liste, ensure_ascii=False).encode())
             elif pfad == "/ablauf/liedwahl":  # Liedpunkt: Lieder im SongBeamer-Plan + Vorschlaege mit Statistik
                 from urllib.parse import parse_qs, urlsplit
