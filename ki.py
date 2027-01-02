@@ -26,9 +26,10 @@ KATEGORIEN = ["lied", "liturgie", "pult", "predigt", "abendmahl", "sonstiges"]
 ANWEISUNG = """Du hilfst bei der Technik eines evangelischen Gottesdienstes (Livestream).
 Du bekommst die Zeilen eines Gottesdienst-Ablaufs, nummeriert. Gib fuer JEDE Zeile an:
 
-1. "ablaufpunkt": true, wenn die Zeile ein Programmpunkt des Gottesdienstes ist
-   (z. B. "Begruessung", "Lied: EG 1", "Predigt", "Fuerbitten", "Segen", "Orgelvorspiel").
-   false, wenn es angehaengter oder ausformulierter Text ist, der zu einem Punkt gehoert,
+1. "ablaufpunkt": fast immer true - im Ablauf ist normalerweise jede Zeile ein Programmpunkt
+   (z. B. "Begruessung", "Lied: EG 1", "Predigt", "Fuerbitten", "Segen", "Orgelvorspiel",
+   "Interview mit N. N.", "Fragen an N. N.", "Hoeret den Trost", "Der Herr sei mit euch").
+   Im Zweifel true. false nur, wenn es angehaengter oder ausformulierter Text ist, der zu einem Punkt gehoert,
    aber selbst kein Programmpunkt ist: ausgeschriebene Gebete und Fuerbitten-Texte
    ("Wir bitten dich fuer ..."), Bibeltexte im Wortlaut, Liedstrophen, Antworten der Gemeinde,
    Notizen fuer Mitwirkende, Namen-Listen. Programmpunkte sind meist kurz (wenige Woerter),
@@ -124,6 +125,48 @@ def ablauf_einordnen(ueberschrift: str, zeilen: list[str], modell: str,
         erg.append({"ablaufpunkt": bool(e.get("ablaufpunkt", True)),
                     "kategorie": kat if kat in erlaubt else ""})
     return erg
+
+
+TEXT_ANWEISUNG = """Du hilfst bei der Technik eines evangelischen Gottesdienstes (Livestream).
+Im Ablauf stehen unter manchen Programmpunkten Zeilen, die als Notiz zum Punkt gelten. Pruefe jede
+Zeile: Ist sie doch ein eigener Programmpunkt, bei dem etwas Neues passiert (ein Lied, eine Lesung, ein
+Interview, ein Gebet, der Segen, Musik, eine Aktion einer anderen Person)?
+
+"punkt": true  = eigener Programmpunkt, z. B. "Interview mit N. N.", "Lob, Anbetung, Ruhm und Ehre" (Lied),
+                 "Einsetzung", "Austeilung", "Flötengruppe", "Kinder kommen nach vorn".
+"punkt": false = Notiz: Stichworte fuer den Sprecher, Dank an Personen, Termine und Hinweise innerhalb der
+                 Ansagen, Fragen innerhalb eines Gespraechs, Namen, ausformulierte Saetze.
+
+Antworte nur mit JSON nach dem vorgegebenen Schema, ein Eintrag je Zeile, gleiche Nummern."""
+
+TEXT_SCHEMA = {
+    "type": "object",
+    "properties": {"zeilen": {"type": "array", "items": {
+        "type": "object",
+        "properties": {"nr": {"type": "integer"}, "punkt": {"type": "boolean"}},
+        "required": ["nr", "punkt"]}}},
+    "required": ["zeilen"],
+}
+
+
+def text_pruefen(paare: list[tuple[str, str]], modell: str, adresse: str = ADRESSE, timeout: float = 300) -> list[bool]:
+    """[(Programmpunkt, Zeile darunter)] -> je Zeile: doch ein eigener Programmpunkt? Fehlendes = nein.
+    Wirft eine Ausnahme, wenn Ollama nicht antwortet oder Unsinn liefert."""
+    teile, davor = [], None
+    for n, (punkt, zeile) in enumerate(paare, 1):
+        if punkt != davor:
+            teile.append(f"Unter dem Programmpunkt \"{punkt}\":")
+            davor = punkt
+        teile.append(f"{n}. {zeile}")
+    antwort = _anfrage("/api/chat", {
+        "model": modell,
+        "messages": [{"role": "system", "content": TEXT_ANWEISUNG}, {"role": "user", "content": "\n".join(teile)}],
+        "format": TEXT_SCHEMA, "stream": False, "think": False, "keep_alive": 0,
+        "options": {"temperature": 0, "num_ctx": 8192},
+    }, timeout, adresse)
+    daten = json.loads(antwort["message"]["content"])
+    ja = {int(e["nr"]) for e in daten.get("zeilen", []) if isinstance(e, dict) and "nr" in e and e.get("punkt") is True}
+    return [n in ja for n in range(1, len(paare) + 1)]
 
 
 LIED_ANWEISUNG = """Du hilfst bei der Technik eines evangelischen Gottesdienstes. Im Ablauf steht eine Liedzeile.

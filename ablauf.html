@@ -608,12 +608,12 @@ function folgeTeil(p, i) {
 }
 
 function notizZeilen(p, i) {
-  // Fliesstext, Eingeruecktes und Anhang aus der Ablauf-Datei: kein eigener Punkt, nur zum Nachlesen
+  // Aufzählungen, lange Texte und Anhang aus der Ablauf-Datei: kein eigener Punkt, nur zum Nachlesen
   const n = p.notiz || [];
   if (!n.length) return "";
   const k = "notiz-" + i + "-" + n.length;
-  return `<details class="notiz" data-k="${k}"${offenDetails.has(k) ? " open" : ""}><summary title="Steht in der Ablauf-Datei als Text zu diesem Punkt (ausformuliert, eingerückt oder nach dem Nachspiel) – kein eigener Schritt">Text (${n.length} ${n.length === 1 ? "Zeile" : "Zeilen"})</summary>
-    <div class="leise">${n.map(esc).join("<br>")}</div></details>`;
+  return `<details class="notiz" data-k="${k}"${offenDetails.has(k) ? " open" : ""}><summary title="Steht in der Ablauf-Datei als Text zu diesem Punkt (Aufzählung, langer Text oder Anhang nach dem Nachspiel) – kein eigener Schritt">Text (${n.length} ${n.length === 1 ? "Zeile" : "Zeilen"})</summary>
+    <div class="leise">${n.map(z => `<div>${esc(z)} <button class="klein nur-pc" data-aktion="text_zu_punkt" data-i="${i}" data-w="${esc(z)}" title="Diese Zeile als eigenen Punkt dahinter setzen">→ Punkt</button></div>`).join("")}</div></details>`;
 }
 
 // Fragen nach dem Laden (Multiple Choice): eine nach der anderen, jederzeit wegklickbar
@@ -964,6 +964,11 @@ function zeichnen(s) {
       ${(s.punkte || []).filter(p => (p.warnungen || []).length).map(p => `<div><b>${esc(p.text)}</b>: ${esc(p.warnungen.join("; "))}</div>`).join("")}
       <div class="leise">Weiter funktioniert trotzdem – das sind nur Hinweise. Wird alle 20 s neu geprüft. ${wiederZeigen}</div></details>`;
   else if (weggeklickt) abl += `<div class="leise" style="margin-top:6px">SongBeamer-Plan geprüft – ${wiederZeigen}</div>`;
+  const kein = (s.punkte || []).filter(p => p.kein_schritt);
+  if (kein.length && !HANDY) abl += `<div class="hinweis gelb">Die KI hält ${kein.length === 1 ? "diese Zeile" : `diese ${kein.length} Zeilen`} für keinen eigenen Schritt:
+      ${kein.map(p => `<div><b>${esc(p.text)}</b></div>`).join("")}
+      <button class="klein" id="b-kein-weg" data-key="kein-weg" title="Zweimal klicken. Die Ablauf-Datei bleibt unverändert.">${kein.length === 1 ? "Entfernen" : "Alle entfernen"}</button>
+      <button class="klein ok" id="b-kein-bleibt" title="Bleibt stehen, die KI fragt danach nicht mehr">${kein.length === 1 ? "Behalten" : "Alle behalten"}</button></div>`;
   if (s.ki_laeuft) abl += `<div class="leise" style="margin-top:6px" title="Die lokale KI ordnet Punkte ein, für die keine Regel passte. Die Liste ist schon nutzbar.">⏳ KI prüft offene Punkte …</div>`;
   if (s.stream_start_um)
     h += `<div class="hinweis" title="Startet OBS den Stream, startet auch die Aufnahme. Früher von Hand starten geht immer.">${s.stream_start_faellig
@@ -1318,6 +1323,9 @@ document.addEventListener("click", ev => {
   else if (el.dataset.aktion === "warnung_weg") befehl({ aktion: "ablauf_warnung_weg", index: +el.dataset.i, text: el.dataset.w });
   else if (el.dataset.aktion === "hinweis_weg") befehl({ aktion: "ablauf_hinweis_weg", text: el.dataset.w });
   else if (el.id === "b-speichern") befehl({ aktion: "ablauf_liste_speichern" });
+  else if (el.id === "b-kein-weg") zweifach(el, "Wirklich entfernen?", () => befehl({ aktion: "ablauf_kein_schritt", wert: "weg" }));
+  else if (el.id === "b-kein-bleibt") befehl({ aktion: "ablauf_kein_schritt", wert: "behalten" });
+  else if (el.dataset.aktion === "text_zu_punkt") befehl({ aktion: "ablauf_text_zu_punkt", index: +el.dataset.i, text: el.dataset.w });
   else if (el.dataset.aktion === "loeschen")
     zweifach(el, "Entfernen?", () => befehl({ aktion: "ablauf_punkt_loeschen", index: +el.dataset.i }));
   else if (el.dataset.aktion === "auswahl") {

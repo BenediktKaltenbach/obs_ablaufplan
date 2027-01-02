@@ -171,21 +171,24 @@ nur auf diesem Rechner erreichbar.
 Ein zweites Dock **„Ablauf“** zeigt den Gottesdienst-Ablauf. Oben steht der Punkt, der
 gerade dran ist, darunter die nächsten.
 
-- **Was ein Punkt wird:** Jede Zeile der Ablauf-Datei ist ein Punkt – außer
-  - ausformuliertem Text (ganze Sätze, z. B. Segensworte, Gebete): der hängt als einklappbarer
-    **„Text (n Zeilen)“** am Punkt davor,
-  - eingerückten Notizen (z. B. ein Name unter „Predigt“); sieht die eingerückte Zeile selbst wie
-    ein Programmpunkt aus (Liednummer, „Lesung“ …) oder steht sie unter Abendmahl, wird sie ein Punkt,
-  - allem nach dem **Nachspiel** bzw. „Ausgang…“ (`[ablauf] ende_stichworte`, % = beliebiger Text):
-    das ist Anhang. Steht dort eine Überschrift wie „Eingangsgebet“, kommt der Text danach zum
-    Punkt „Eingangsgebet“, sonst zum Nachspiel.
+- **Was ein Punkt wird:** Eine Zeile der Ablauf-Datei ist ein Punkt, auch wenn sie lang oder mit Tab
+  eingerückt ist. Im Zweifel steht lieber ein Punkt zu viel da als einer zu wenig. In einer Tabelle ist eine
+  Tabellenzeile ein Punkt, der Name kommt in Klammern dazu: „Gebet (N. N.)“. Nur das wird einklappbarer
+  **„Text (n Zeilen)“** am Punkt davor:
+  - eine Word-Aufzählung, die unter einem Punkt eingerückt ist (z. B. Stichworte unter „Ansagen:“), und sehr
+    weit Eingerücktes (ab zwei Tabs) – außer unter Abendmahl und außer Zeilen wie „Lied …“ oder „Segen“,
+  - ausformulierter Text: eine sehr lange Zeile oder mindestens drei ganze Sätze hintereinander,
+  - ein Anhang: Nach Segen und **Nachspiel** (`[ablauf] ende_stichworte`) wiederholt die nächste Zeile einen
+    früheren Punkt, z. B. „Eingangsgebet“. Die Texte danach kommen zu diesen Punkten.
+  **→ Punkt** neben einer Textzeile macht sie doch zu einem eigenen Punkt.
   Ein Ablauf, der gerade in Word offen ist, lässt sich trotzdem laden.
 - **KI-Nachprüfung:** Die Liste ist sofort da. Für Punkte, zu denen keine Regel eine Kategorie
   fand, fragt das Regie-Plugin danach im Hintergrund die lokale KI (Ollama, `[ablauf] ki_modell`,
   nur auf diesem Rechner; „⏳ KI prüft offene Punkte …“, etwa 30 s). Sie kennt die Kategorien
   samt Stichworten aus dem Reiter Kategorien. Ihre Vorschläge tragen ein kleines **KI** neben
-  der Kategorie; hält sie eine Zeile für bloßen Text, kommt die zum Punkt davor (nur, solange
-  der Gottesdienst noch nicht läuft). Was von Hand eingestellt ist, ändert sie nie. Die
+  der Kategorie. Sie versteckt nie etwas: Hält sie eine Zeile für keinen eigenen Schritt, steht oben ein
+  Hinweis mit **Alle entfernen** und **Alle behalten**. Umgekehrt prüft sie auch den Text unter den Punkten
+  und macht daraus einen Punkt, wenn es doch einer ist (nur, solange der Gottesdienst noch nicht läuft). Was von Hand eingestellt ist, ändert sie nie. Die
   Antworten werden gemerkt (`ki_cache.json`), beim nächsten Laden sind sie sofort da.
   Findet das Plugin zu einem Lied nichts im SongBeamer-Plan (z. B. weil der Titel übersetzt ist), fragt es ebenfalls
   die KI und dann dich: „Ist vielleicht dieses Lied gemeint?“ Sie liegt öfter daneben, also bitte prüfen.

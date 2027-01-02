@@ -125,6 +125,7 @@ PRUEF_ABSTAND_S = 20  # so oft wird der SongBeamer-Ablaufplan neu geprueft
 KAMERA_FRIST_S = 5     # aeltere Umschaltwuensche (OBS war weg) verfallen
 VORSCHAU_NACH_S = 2.0  # Vorschau erst nach der Ueberblendung setzen (OBS tauscht sonst evtl. zurueck)
 GODI_VORLAUF_MIN = 10  # „Nur Godi“: Kanaele, die ab so vielen Minuten vor Beginn an waren, gehoeren dazu
+KI_TEXT_WORTE = 14  # laengere Zeilen unter einem Punkt legt das Plugin der KI nicht vor (sicher Text)
 HEUTE_PRUEFEN_S = 60  # so oft wird nachgesehen, ob der heutige Ablauf von selbst geladen werden kann
 HEUTE_ALTER_TAGE = 120  # aeltere Ablauf-Dateien werden dafuer nicht geoeffnet
 GOTTESDIENST_DAUER_H = 6  # so lange nach der Startzeit gilt der Tag des Ablaufs noch als "heute" (ueber Mitternacht)
@@ -184,6 +185,11 @@ def datum_finden(zeilen: list[str]) -> str | None:
             except ValueError:
                 continue
     return None
+
+
+def _ki_schluessel(*teile: str) -> str:
+    """Schluessel in ki_cache.json. "2": seit 02.01.2027 gilt eine Zeile fuer die KI im Zweifel als Punkt."""
+    return "2|" + "|".join(normalisiere(t) for t in teile)
 
 
 def lese_zeilen(pfad: Path) -> list[str]:
@@ -343,7 +349,7 @@ class Ablauf:
         self._index_laeuft = False
         self.stichworte = {k: list(e.get("stichworte", {}).get(k, v)) for k, v in STICHWORTE.items()}
         # Nach dem ersten Punkt, der hierauf passt, ist der Gottesdienst zu Ende: Rest = Anhang
-        # (% = beliebiger Text). Fliesstext und Eingeruecktes werden Text zum Punkt (ordnen.py).
+        # (% = beliebiger Text). Ein Anhang danach wird Text zu den Punkten (ordnen.py).
         import ordnen
         self.ende_muster: list[str] = [str(m) for m in e.get("ende_stichworte", ordnen.ENDE_MUSTER)]
         # Kategorien (im Dock bearbeitbar, gilt fuers Ganze, nicht je Ablauf): [{key, label, farbe}]
@@ -1357,8 +1363,8 @@ class Ablauf:
         self._aus_zeilen(name, zeilen, texte=texte)
 
     def _zeilen_ordnen(self, pfad: Path) -> tuple[list[str], dict[int, list[str]]]:
-        """Zeilen der Datei -> (Ueberschrift + Punkte, Text je Punkt): Fliesstext, Eingeruecktes
-        und alles nach dem Nachspiel werden Text zum Punkt statt eigene Punkte."""
+        """Zeilen der Datei -> (Ueberschrift + Punkte, Text je Punkt). Eine Zeile = ein Punkt; nur
+        Aufzaehlungen, lange Texte und der Anhang werden Text zum Punkt (ordnen.py)."""
         import ordnen
         try:
             import gliederung
@@ -1368,7 +1374,8 @@ class Ablauf:
         except Exception as fehler:  # Einrueckung nicht lesbar: dann ohne
             log.warning("ABLAUF: Einrueckung von %s nicht gelesen: %s", pfad.name, fehler)
             eintraege = [{"text": z, "ebene": 0} for z in lese_zeilen(pfad)]
-        eintraege = [{"text": " ".join(str(e["text"]).split()), "ebene": e.get("ebene", 0)}
+        eintraege = [{"text": " ".join(str(e["text"]).split()), "ebene": e.get("ebene", 0),
+                      "tiefe": e.get("tiefe", 0), "liste": e.get("liste", False)}
                      for e in eintraege if str(e.get("text", "")).strip()]
         zeilen, texte = ordnen.ordnen(eintraege, self.ende_muster)
         weg = sum(len(t) for t in texte.values())
@@ -1447,6 +1454,10 @@ class Ablauf:
             self.aktuell = None
             self._startzeit_offen = self.startzeit is not None
             uebernommen = self._liste_anwenden()
+            eigene = {p["text"] for p in self.punkte if p.get("eigen")}  # schon aus dem Text zum Punkt gemacht
+            for p in self.punkte:
+                if p.get("notiz"):
+                    p["notiz"] = [z for z in p["notiz"] if z not in eigene]
             ohne = sum(1 for p in self.punkte if not p["kategorie"])
             log.info("ABLAUF geladen: %s (%d Punkte, Beginn %s%s)", name, len(self.punkte),
                      self.startzeit or "unbekannt", f", {ohne} ohne Kategorie" if ohne else "")
@@ -1520,25 +1531,28 @@ class Ablauf:
             return {}
 
     def _ki_nachpruefen(self, nr: int) -> None:
-        """Eigener Faden nach dem Laden: offene Punkte der KI vorlegen und einordnen. Ist eine
-        Zeile kein Programmpunkt (ausformulierter Text), wird sie Text zum Punkt davor."""
+        """Eigener Faden nach dem Laden: offene Punkte der KI vorlegen und einordnen. Haelt sie eine Zeile
+        fuer keinen Programmpunkt, wird das nur angezeigt - sie versteckt nie etwas (am 01.01.2027 war so
+        ein Interview verschwunden). Umgekehrt prueft sie den Text unter den Punkten: Was doch ein
+        Programmpunkt ist, wird einer."""
         import ki
         with self.lock:
             if nr != self.nr:
                 return
             texte = list(dict.fromkeys(p["text"] for p in self._ki_offene()))
             ueberschrift = self.ueberschrift
-        if not texte:
+            paare = list(dict.fromkeys((p["text"], z) for p in self.punkte for z in p.get("notiz") or []
+                                       if len(z.split()) <= KI_TEXT_WORTE))
+        if not texte and not paare:
             return
         cache = self._ki_cache()
-        fehlt = [t for t in texte if normalisiere(t) not in cache]
-        if fehlt:
+        fehlt = [t for t in texte if _ki_schluessel(t) not in cache]
+        paare_fehlt = [x for x in paare if _ki_schluessel(*x) not in cache]
+        if fehlt or paare_fehlt:
             vorhanden = ki.modelle()
             if vorhanden is None or not any(m == self.ki_modell or m.split(":")[0] == self.ki_modell for m in vorhanden):
                 log.info("ABLAUF: KI-Nachpruefung uebersprungen (%s)", "Ollama laeuft nicht" if vorhanden is None
                          else f"Modell {self.ki_modell} fehlt")
-                if all(normalisiere(t) not in cache for t in texte):
-                    return
             else:
                 with self.lock:
                     self.ki_laeuft = True
@@ -1547,13 +1561,17 @@ class Ablauf:
                 try:
                     with self.lock:
                         kats = [(k["key"], k["label"], list(self.stichworte.get(k["key"], []))) for k in self.kategorien]
-                    erg = ki.ablauf_einordnen(ueberschrift, fehlt, self.ki_modell, timeout=300, kategorien=kats)
-                    for t, x in zip(fehlt, erg):
-                        cache[normalisiere(t)] = x
-                    neu = self.ki_cache_datei.with_suffix(".tmp")
-                    neu.write_text(json.dumps(cache, ensure_ascii=False, indent=1), encoding="utf-8")
-                    neu.replace(self.ki_cache_datei)
-                    log.info("ABLAUF: KI hat %d offene Punkte geprueft (%.0f s)", len(fehlt), time.monotonic() - t0)
+                    if fehlt:
+                        erg = ki.ablauf_einordnen(ueberschrift, fehlt, self.ki_modell, timeout=300, kategorien=kats)
+                        for t, x in zip(fehlt, erg):
+                            cache[_ki_schluessel(t)] = x
+                        self._ki_cache_schreiben(cache)
+                    if paare_fehlt:
+                        for x, ja in zip(paare_fehlt, ki.text_pruefen(paare_fehlt, self.ki_modell, timeout=300)):
+                            cache[_ki_schluessel(*x)] = {"punkt": ja}
+                        self._ki_cache_schreiben(cache)
+                    log.info("ABLAUF: KI hat %d offene Punkte und %d Textzeilen geprueft (%.0f s)", len(fehlt),
+                             len(paare_fehlt), time.monotonic() - t0)
                 except Exception as fehler:
                     log.warning("ABLAUF: KI-Nachpruefung fehlgeschlagen: %s", fehler)
                 finally:
@@ -1562,31 +1580,75 @@ class Ablauf:
                         self._geaendert(speichern=False)
         self._ki_anwenden(nr, cache)
 
+    def _ki_cache_schreiben(self, cache: dict) -> None:
+        neu = self.ki_cache_datei.with_suffix(".tmp")
+        neu.write_text(json.dumps(cache, ensure_ascii=False, indent=1), encoding="utf-8")
+        neu.replace(self.ki_cache_datei)
+
+    def _text_zu_punkt(self, i: int, text: str) -> bool:
+        """Zeile aus dem Text von Punkt i als eigenen Punkt dahinter setzen (unter Sperre)."""
+        p = self.punkte[i]
+        if text not in (p.get("notiz") or []):
+            return False
+        p["notiz"] = [z for z in p["notiz"] if z != text]
+        vorher = list(self.punkte)
+        self.punkte.insert(i + 1, self._punkt_neu(text))
+        self._indizes_umrechnen(vorher)
+        return True
+
+    def _kein_schritt(self) -> list[dict]:
+        """Punkte, die die KI nicht fuer Programmpunkte haelt und die noch niemand eingestellt hat."""
+        return [p for p in self.punkte if p.get("ki_kein_punkt") and not p.get("kategorie_hand")]
+
+    def _kein_schritt_befehl(self, weg: bool) -> None:
+        """Knoepfe unter dem Hinweis (unter Sperre): alle entfernen oder alle behalten (merkt sich die KI)."""
+        betroffen = self._kein_schritt()
+        if weg:
+            for p in betroffen:
+                i = next(j for j, q in enumerate(self.punkte) if q is p)
+                if i != self.aktuell:
+                    self._punkt_loeschen(i)
+        else:
+            cache = self._ki_cache()
+            for p in betroffen:
+                p.pop("ki_kein_punkt", None)
+                cache[_ki_schluessel(p["text"])] = {**(cache.get(_ki_schluessel(p["text"])) or {}), "ablaufpunkt": True}
+            try:
+                self._ki_cache_schreiben(cache)
+            except OSError as fehler:
+                log.warning("ABLAUF: KI-Antworten nicht gemerkt: %s", fehler)
+        log.info("ABLAUF: %d Zeilen, die die KI fuer keine Schritte haelt: %s", len(betroffen), "entfernt" if weg else "behalten")
+        self._liste_speichern()
+
     def _ki_anwenden(self, nr: int, cache: dict) -> None:
         with self.lock:
             if nr != self.nr:
                 return
             gestartet = self.aktuell is not None and not self.punkte[self.aktuell].get("anfang")
             kats = self.kategorie_namen()
-            eingeordnet, zu_text = 0, 0
+            eingeordnet, fraglich, neue = 0, 0, 0
             for p in list(self._ki_offene()):
-                x = cache.get(normalisiere(p["text"]))
+                x = cache.get(_ki_schluessel(p["text"]))
                 if not isinstance(x, dict):
                     continue
-                i = next(j for j, q in enumerate(self.punkte) if q is p)
-                if x.get("ablaufpunkt") is False and not gestartet and i > 0 and not self.punkte[i - 1].get("anfang"):
-                    davor = self.punkte[i - 1]
-                    davor["notiz"] = list(davor.get("notiz") or []) + [p["text"]] + list(p.get("notiz") or [])
-                    vorher = list(self.punkte)
-                    del self.punkte[i]
-                    self._indizes_umrechnen(vorher)
-                    zu_text += 1
-                elif x.get("kategorie") in kats:
+                if x.get("ablaufpunkt") is False:  # nur anzeigen, der Punkt bleibt
+                    p["ki_kein_punkt"] = True
+                    fraglich += 1
+                if x.get("kategorie") in kats:
                     p["kategorie"], p["kategorie_ki"] = x["kategorie"], True
                     eingeordnet += 1
-            if eingeordnet or zu_text:
-                teile = ([f"{eingeordnet} Punkt{'e' if eingeordnet != 1 else ''} eingeordnet"] if eingeordnet else []) \
-                    + ([f"{zu_text} Zeile{'n' if zu_text != 1 else ''} als Text zum Punkt davor"] if zu_text else [])
+            if not gestartet:  # nie mitten im Gottesdienst Punkte dazu
+                for p in list(self.punkte):
+                    for z in reversed(list(p.get("notiz") or [])):
+                        x = cache.get(_ki_schluessel(p["text"], z))
+                        if isinstance(x, dict) and x.get("punkt") is True and z not in self._geloescht:
+                            neue += self._text_zu_punkt(next(j for j, q in enumerate(self.punkte) if q is p), z)
+            if eingeordnet or fraglich or neue:
+                def zahl(n, einzahl, mehrzahl):
+                    return [f"{n} {einzahl if n == 1 else mehrzahl}"] if n else []
+                teile = zahl(eingeordnet, "Punkt eingeordnet", "Punkte eingeordnet") \
+                    + zahl(neue, "Zeile aus dem Text zum Punkt gemacht", "Zeilen aus dem Text zu Punkten gemacht") \
+                    + zahl(fraglich, "Zeile ist vielleicht kein Schritt", "Zeilen sind vielleicht keine Schritte")
                 self._melden("KI: " + ", ".join(teile) + " – bitte kurz prüfen")
                 log.info("ABLAUF: KI: %s", ", ".join(teile))
                 self._geaendert()
@@ -3151,6 +3213,15 @@ class Ablauf:
                 for p in self.punkte:
                     p.pop("quittiert", None)
                 self._liste_speichern()
+            elif aktion == "ablauf_kein_schritt":  # Zeilen, die die KI fuer keine Schritte haelt
+                self._kein_schritt_befehl(b.get("wert") == "weg")
+                self._pruefung_um = 0.0
+            elif aktion == "ablauf_text_zu_punkt":  # Zeile aus dem Text eines Punkts doch als eigener Punkt
+                i = b.get("index")
+                if isinstance(i, int) and 0 <= i < len(self.punkte) and self._text_zu_punkt(i, str(b.get("text", ""))):
+                    log.info("ABLAUF: Text zum Punkt gemacht: %s", b.get("text"))
+                    self._liste_speichern()
+                    self._pruefung_um = 0.0
             elif aktion == "ablauf_punkt_neu":  # unten anhaengen
                 text = " ".join(str(b.get("text", "")).split())[:200]
                 if not text:
@@ -4222,7 +4293,8 @@ class Ablauf:
                                   if self.mikros is not None else None),
                        "mikros_eigen": p.get("mikros") is not None,
                        "anfang": bool(p.get("anfang")), "erledigt": p["erledigt"], "eigen": bool(p.get("eigen")),
-                       "notiz": p.get("notiz") or [], "kategorie_ki": bool(p.get("kategorie_ki")) and not p.get("kategorie_hand"),
+                       "notiz": p.get("notiz") or [], "kein_schritt": bool(p.get("ki_kein_punkt")) and not p.get("kategorie_hand"),
+                       "kategorie_ki": bool(p.get("kategorie_ki")) and not p.get("kategorie_hand"),
                        "lied": bool(self._titel_von(p)) or bool(self._sb_von(p)),
                        "warnungen": self._offene_warnungen(p),
                        "warnungen_quittiert": len(self._warnungen(p)) - len(self._offene_warnungen(p)),
@@ -4489,7 +4561,7 @@ class Ablauf:
                         "anfang": bool(p.get("anfang")), "quittiert": list(p.get("quittiert") or []),
                         "eigen": bool(p.get("eigen")),
                         "notiz": [str(x) for x in (p.get("notiz") or [])],
-                        **{k: p[k] for k in ("lied", "lied_hand", "folge", "fragen_weg", "kategorie_hand") if p.get(k)},
+                        **{k: p[k] for k in ("lied", "lied_hand", "folge", "fragen_weg", "kategorie_hand", "ki_kein_punkt") if p.get(k)},
                         "medien": [{"datei": str(m["datei"]), "vorschlag": bool(m.get("vorschlag"))}
                                    for m in p.get("medien", []) if isinstance(m, dict) and m.get("datei")]}
                        for p in d.get("punkte", [])]

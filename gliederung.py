@@ -48,6 +48,10 @@ TXT_SPALTE = 180      # .txt: eine Spalte in "twips" (Tab = 4 Spalten, 2 Leerzei
 AUFZAEHLUNG = 360     # von Hand getippter Spiegelstrich ("- ", "• ") zaehlt wie ein kleiner Einzug
 AUFZAEHLUNG_RE = re.compile(r"^[-–—•·*▪◦o](?=\s)")
 
+# Kopfzeile einer Ablauf-Tabelle
+TABELLEN_KOPF = {"was", "wer", "wann", "wo", "wie", "zeit", "uhrzeit", "dauer", "nr", "nr.", "punkt", "ablauf", "inhalt",
+                 "person", "personen", "verantwortlich", "mitwirkende", "technik", "bemerkung", "bemerkungen", "notiz", "notizen"}
+
 ENTSCHEIDUNGEN = ("ein_punkt", "unterpunkte", "beide")
 
 
@@ -206,6 +210,29 @@ def _position(start: int, links: int, tabs: list[int], fuehrend: str, rest: str)
     return pos
 
 
+class _Zeile(tuple):
+    """(Text, Position in twips) - dazu .liste: echte Word-Aufzaehlung/Nummerierung."""
+    liste = False
+
+
+def _tabellenzeile(zellen: list[list[tuple[str, int]]]) -> list[tuple[str, int]]:
+    """Eine Tabellenzeile ("Gebet" | "N. N.") = ein Punkt: "Gebet (N. N.)". Weitere Absaetze der ersten
+    Zelle bleiben eigene Zeilen. Kopfzeile ("Was" | "Wer") faellt weg, Uhrzeit/Nummer vorn auch."""
+    voll = [[z for z in zelle if z[0].strip()] for zelle in zellen]
+    voll = [z for z in voll if z]
+    if len(voll) >= 2 and all(len(z) == 1 and z[0][0].strip(" :").lower() in TABELLEN_KOPF for z in voll):
+        return []
+    while len(voll) >= 2 and len(voll[0]) == 1 and re.fullmatch(r"[\d\s.:,–-]+(uhr|min\.?)?", voll[0][0][0].strip(), re.I):
+        voll.pop(0)
+    if not voll:
+        return []
+    erste, rest = list(voll[0]), [" ".join(t.split()) for zelle in voll[1:] for t, _ in zelle]
+    if rest and sum(len(r.split()) for r in rest) <= 12:
+        erste[0] = _Zeile((f"{erste[0][0].strip()} ({', '.join(rest)})", erste[0][1]))
+        return erste
+    return erste + [_Zeile((r, erste[0][1])) for r in rest]  # lange Texte: lieber eigene Zeilen als verlieren
+
+
 def _docx_roh(pfad: Path) -> list[tuple[str, int]]:
     """-> [(Zeile mit echten Tabs, Position in twips)], auch leere Zeilen."""
     import ordnen
@@ -216,8 +243,9 @@ def _docx_roh(pfad: Path) -> list[tuple[str, int]]:
         numbering = z.read("word/numbering.xml") if "word/numbering.xml" in namen else None
     formate = _Formate(styles, numbering)
     wurzel = ElementTree.fromstring(dokument)
-    erg: list[tuple[str, int]] = []
-    for absatz in wurzel.iter(W + "p"):
+
+    def zeilen(absatz: ElementTree.Element) -> list[tuple[str, int]]:
+        erg: list[tuple[str, int]] = []
         einzug, tabs, liste = formate.absatz(absatz.find(W + "pPr"))
         links = einzug.get("left", 0)
         # Liste: der Text beginnt am linken Einzug (Nummer/Punkt steht im haengenden Teil).
@@ -233,8 +261,25 @@ def _docx_roh(pfad: Path) -> list[tuple[str, int]]:
         for n, teil in enumerate(teile):
             fuehrend, rest = _fuehrend(teil)
             # Nach einem weichen Umbruch beginnt die Zeile am linken Einzug, nicht beim Erstzeileneinzug
-            erg.append((teil, _position(erste if n == 0 else links, links, tabs, fuehrend, rest)))
-    return erg
+            z = _Zeile((teil, _position(erste if n == 0 else links, links, tabs, fuehrend, rest)))
+            z.liste = bool(liste)
+            erg.append(z)
+        return erg
+
+    def durchgehen(el: ElementTree.Element) -> list[tuple[str, int]]:
+        erg: list[tuple[str, int]] = []
+        for kind in el:
+            if kind.tag == W + "p":
+                erg += zeilen(kind)
+                for innen in kind.iter(W + "p"):  # Textfelder im Absatz
+                    if innen is not kind:
+                        erg += zeilen(innen)
+            elif kind.tag == W + "tr":
+                erg += _tabellenzeile([durchgehen(zelle) for zelle in kind.iter(W + "tc")])
+            else:
+                erg += durchgehen(kind)
+        return erg
+    return durchgehen(wurzel)
 
 
 def _txt_roh(pfad: Path) -> list[tuple[str, int]]:
@@ -268,11 +313,12 @@ def ebenen_bilden(positionen: list[int]) -> dict[int, int]:
 
 def lese_gliederung(pfad: Path) -> list[dict]:
     """Nicht leere Zeilen wie ablauf.lese_zeilen (gleicher Text), dazu die Einrueckungsebene:
-    [{"text": str, "ebene": int}]. Ebene 0 = Hauptpunkte (kleinste Einrueckung ohne die
+    [{"text": str, "ebene": int, "tiefe": twips ab dem kleinsten Einzug, "liste": Word-Aufzaehlung}]. Ebene 0 = Hauptpunkte (kleinste Einrueckung ohne die
     Ueberschrift = erste Zeile). Die Ueberschrift bekommt die Ebene ihrer Einrueckung,
     mindestens 0."""
     pfad = Path(pfad)
     roh = _docx_roh(pfad) if pfad.suffix.lower() == ".docx" else _txt_roh(pfad)
+    listen = [bool(getattr(z, "liste", False)) for z in roh if z[0].strip()]
     zeilen = [(" ".join(t.split()), p) for t, p in roh if t.strip()]
     if not zeilen:
         return []
@@ -282,7 +328,9 @@ def lese_gliederung(pfad: Path) -> list[dict]:
         darunter = [w for w in ebene if w <= p]
         return ebene[max(darunter)] if darunter else 0
 
-    return [{"text": t, "ebene": ebene[p] if n else ueberschrift_ebene(p)} for n, (t, p) in enumerate(zeilen)]
+    links = min(ebene)
+    return [{"text": t, "ebene": ebene[p] if n else ueberschrift_ebene(p), "tiefe": max(0, p - links), "liste": listen[n]}
+            for n, (t, p) in enumerate(zeilen)]
 
 
 # ---------------------------------------------------------------- Gruppen und Regeln
