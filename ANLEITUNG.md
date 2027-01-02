@@ -390,9 +390,18 @@ gerade dran ist, darunter die nächsten.
   zurück (die Szene bleibt in OBS). Ab etwa 2-facher Hochrechnung warnt das Dock (unscharf).
   Das Bild im Fenster läuft live mit. Ist die Kamera-Szene weder live noch in der Vorschau, legt das
   Plugin sie für die Dauer des Fensters in die Vorschau (nur im Studiomodus) und danach zurück.
-  **Nach jedem Neustart des Rechners** sind die Nahaufnahmen weg und werden neu eingestellt: Die Kategorien zeigen
-  wieder die Kamera dahinter, die Nah-Szenen löscht das Plugin in OBS. Das passiert nie während eines Gottesdienstes,
-  Streams oder einer Aufnahme. Wird nur OBS oder das Plugin neu gestartet, bleiben sie.
+  **Folgt der Kamera:** Beim Übernehmen merkt sich das Plugin das Kamerabild dazu, mit der Zeit bis zu 6 Bilder aus
+  verschiedenen Kamerastellungen (nur was du bestätigst, nie selbst Nachgeführtes). Bei jedem Start und danach alle
+  20 s vergleicht es das aktuelle Bild mit allen und nimmt den Mittelwert; sind sie sich nicht einig, schlägt es nur vor (markante Punkte wie Altar, Fenster, Kanten; keine KI, Leute im Bild
+  stören kaum). Wurde die Kamera geschwenkt oder gezoomt und steht sie wieder still, verschiebt es den Ausschnitt,
+  sodass wieder dieselbe Stelle zu sehen ist, und meldet das im Dock (**Rückgängig** möglich). Ist es nicht sicher
+  oder läge die Stelle jetzt am Rand, ändert es nichts und schlägt vor: **Vorschlag übernehmen**, **Selbst
+  einstellen** oder **Passt so** (das jetzige Bild kommt zu den Vergleichsbildern). Ab 5 min vor Beginn bis
+  zum Ende, beim Stream und bei Aufnahme ändert sich nichts von selbst. Nahaufnahmen von vor dieser Funktion haben
+  noch kein Vergleichsbild: einmal neu übernehmen.
+  **Nach einem Neustart des Rechners** gilt das auch, sogar kurz vor Beginn: Was sicher wiedererkannt wird, wird
+  nachgeführt. Was nicht, ist weg: Die Kategorien zeigen wieder die Kamera dahinter, die Nah-Szenen löscht das
+  Plugin in OBS. Nie während eines Gottesdienstes, Streams oder einer Aufnahme.
   **Aufräumen:** Wird eine vom Plugin angelegte Nah-Szene nirgends mehr gebraucht (keine Kategorie,
   kein Punkt, kein gespeicherter Ablauf, nicht live/Vorschau), steht sie im Reiter Kategorien unter
   „Nicht mehr benutzt“; „🧹 in OBS löschen“ (zweimal klicken) entfernt sie. Von Hand angelegte

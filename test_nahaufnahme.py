@@ -85,6 +85,12 @@ class FakeObs:
         raise AssertionError(typ)
 
 
+def zurueck(a, obs) -> None:
+    """Wie nach dem Start: erst der Abgleich mit der Kamera (ohne Vorlagen nichts), dann die Neustart-Regel."""
+    a.nah_pruefen()
+    a._nah_zuruecksetzen(obs)
+
+
 def main() -> int:
     print("1) Wo ist das Element auf der Leinwand?")
     pruefe(na.anzeige(tr()) == (0, 0, 1920, 1080), "füllt die Leinwand")
@@ -210,18 +216,18 @@ def main() -> int:
             a._liste_speichern()
             a._geaendert()
             a = start(100)
-            a._nah_zuruecksetzen(obs)
+            zurueck(a, obs)
             pruefe("Nah Liturgie" in fo.szenen and "liturgie" in a.nah, "nur das Plugin neu gestartet: bleibt")
             a = start(200)
             a.sendung = {"stream": True, "aufnahme": False}
-            a._nah_zuruecksetzen(obs)
+            zurueck(a, obs)
             a.sendung = {"stream": None, "aufnahme": None}
-            a._nah_zuruecksetzen(obs)
+            zurueck(a, obs)
             pruefe("Nah Liturgie" in fo.szenen, "nicht beim Stream und nicht, solange OBS unbekannt ist")
             a._speichern()
             a = start(200)
             a.live = "Nah Liturgie"
-            a._nah_zuruecksetzen(obs)
+            zurueck(a, obs)
             pruefe("Nah Liturgie" not in fo.szenen and "Nah Fremd" in fo.szenen and not a.nah and not a.nah_szenen,
                    "später nachgeholt: gelöscht, fremde Szene bleibt")
             pruefe(a.standard_kameras["liturgie"] == "Kamera 1" and a.punkte[1]["kamera"] == "Kamera 1",
@@ -235,7 +241,7 @@ def main() -> int:
             a.befehl({"aktion": "ablauf_nah_setzen", "kategorie": "pult", "basis": "Kamera 1", "zoom": 1.4})
             a._auftraege_abarbeiten(obs)
             a.kameras = list(fo.szenen)
-            a._nah_zuruecksetzen(obs)
+            zurueck(a, obs)
             pruefe("Nah Pult" in fo.szenen and a.standard_kameras["pult"] == "Nah Pult", "nach dem Neustart neu eingestellt: bleibt")
     finally:
         hilfen.anmeldezeit = echt

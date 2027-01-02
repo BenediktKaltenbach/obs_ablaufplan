@@ -926,6 +926,19 @@ function verbindungZeile(s) {
   return marken.length ? `<div class="zeile verbindung">${marken.join(" ")}</div>` : "";
 }
 
+// Nahaufnahme der Kamera nachgeführt oder Vorschlag (kamerafolge.py)
+function nahHinweise(s) {
+  return (s.nah_hinweise || []).map(h => {
+    const k = esc(h.kategorie), b = (w, t, titel, ok) => `<button class="klein${ok ? " ok" : ""}" data-aktion="nah_hinweis" data-kat="${k}" data-w="${w}"${titel ? ` title="${titel}"` : ""}>${t}</button>`;
+    return h.art === "nachgefuehrt"
+      ? `<div class="hinweis">🔍 ${esc(h.text)} ${b("ok", "OK", "", true)} ${b("rueckgaengig", "Rückgängig", "Alten Ausschnitt wiederherstellen")}</div>`
+      : `<div class="hinweis gelb">🔍 ${esc(h.text)}<div class="zeile" style="margin-top:4px">
+          ${h.neu ? b("uebernehmen", "Vorschlag übernehmen", "Ausschnitt so verschieben, dass wieder dieselbe Stelle zu sehen ist", true) : ""}
+          <button class="klein" data-aktion="nah_auf" data-kat="${k}">Selbst einstellen</button>
+          ${b("passt", "Passt so", "Ausschnitt bleibt, das jetzige Kamerabild gilt als neue Vorlage")}</div></div>`;
+  }).join("");
+}
+
 // --- Zuordnung Ablauf <-> SongBeamer-Plan: links Punkte, rechts SongBeamer, Linien dazwischen ---------------
 let zuDaten = null, zuWahl = null, zuVersion = null;
 const zuHole = () => fetch("/ablauf/zuordnung", { cache: "no-store" }).then(r => r.json()).catch(() => null);
@@ -1108,6 +1121,7 @@ function zeichnen(s) {
       ${(s.punkte || []).filter(p => (p.warnungen || []).length).map(p => `<div><b>${esc(p.text)}</b>: ${esc(p.warnungen.join("; "))}</div>`).join("")}
       <div class="leise">Weiter funktioniert trotzdem – das sind nur Hinweise. Wird alle 20 s neu geprüft. ${wiederZeigen}</div></details>`;
   else if (weggeklickt) abl += `<div class="leise" style="margin-top:6px">SongBeamer-Plan geprüft – ${wiederZeigen}</div>`;
+  if (!HANDY) abl += nahHinweise(s);
   if (s.datei_neu && !HANDY) {  // in Word geändert, während der Gottesdienst läuft
     const d = s.datei_neu;
     abl += `<div class="hinweis gelb"><b>Die Ablauf-Datei wurde geändert.</b>
@@ -1216,6 +1230,7 @@ function zeichnen(s) {
       <select id="tausch-b">${s.kameras.map(n => `<option${n === (tauschB || s.kameras[1]) ? " selected" : ""}>${esc(n)}</option>`).join("")}</select>
       <button class="klein" id="b-tauschen">tauschen</button>
       <button class="klein" data-aktion="kameras_aufteilen" title="Fragt nochmal: Steht jemand an der Kamera? Welche ist die Totale, welche die Nah-Kamera, und wofür ist die Nah-Kamera da?">Totale/Nah neu aufteilen …</button></div>` : ""}
+    ${nahHinweise(s)}
     ${(s.nah_unbenutzt || []).length ? `<div class="zeile leise" style="margin:4px 0">Nicht mehr benutzt: ${s.nah_unbenutzt.map(esc).join(", ")}
       <button class="klein" id="b-nah-aufraeumen" data-key="nah-aufraeumen" title="Diese vom Regie-Plugin angelegten Nah-Szenen in OBS löschen (zweimal klicken). Szenen, die noch in einem gespeicherten Ablauf stehen, bleiben.">🧹 in OBS löschen</button></div>` : ""}
     <div class="neu-punkt"><input type="text" id="neu-kat" placeholder="Neue Kategorie, z. B. „Taufe“" value="${esc(neuKat)}">
@@ -1478,6 +1493,7 @@ document.addEventListener("click", ev => {
   else if (el.dataset.aktion === "hinweis_weg") befehl({ aktion: "ablauf_hinweis_weg", text: el.dataset.w });
   else if (el.id === "b-speichern") befehl({ aktion: "ablauf_liste_speichern" });
   else if (el.id === "b-datei-nehmen") befehl({ aktion: "ablauf_datei_neu", wert: "nehmen" });
+  else if (el.dataset.aktion === "nah_hinweis") befehl({ aktion: "ablauf_nah_hinweis", kategorie: el.dataset.kat, wert: el.dataset.w });
   else if (el.id === "b-datei-lassen") befehl({ aktion: "ablauf_datei_neu", wert: "lassen" });
   else if (el.id === "b-kein-weg") zweifach(el, "Wirklich entfernen?", () => befehl({ aktion: "ablauf_kein_schritt", wert: "weg" }));
   else if (el.id === "b-kein-bleibt") befehl({ aktion: "ablauf_kein_schritt", wert: "behalten" });

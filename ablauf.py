@@ -126,6 +126,11 @@ KAMERA_FRIST_S = 5     # aeltere Umschaltwuensche (OBS war weg) verfallen
 VORSCHAU_NACH_S = 2.0  # Vorschau erst nach der Ueberblendung setzen (OBS tauscht sonst evtl. zurueck)
 GODI_VORLAUF_MIN = 10  # „Nur Godi“: Kanaele, die ab so vielen Minuten vor Beginn an waren, gehoeren dazu
 KI_NACHHOLEN_S = 20  # nach dem Start erst OBS und Liedbibliothek, dann die KI
+NAH_PRUEFEN_S = 20   # so oft wird geschaut, ob eine Kamera mit Nahaufnahme verstellt wurde
+NAH_SPERRE_VOR_MIN = 5  # ab so vielen Minuten vor Beginn aendert sich an den Nahaufnahmen nichts mehr von selbst
+NAH_VORLAGEN = "nah_vorlagen"  # Ordner neben dem Stand: Kamerabilder je Nahaufnahme (beim Einstellen gemerkt)
+NAH_MAX_VORLAGEN = 6  # so viele bestaetigte Kamerabilder je Nahaufnahme (nie selbst nachgefuehrte: kein Moving Target)
+NAH_EINIG = 0.012     # so weit duerfen die Ergebnisse der Vergleichsbilder auseinander liegen (Anteil Bildbreite)
 DATEI_PRUEFEN_S = 5  # so oft wird nachgesehen, ob die geladene Ablauf-Datei geaendert wurde
 DATEI_RUHE_S = 2     # so lange muss sie danach in Ruhe sein (Word und OneDrive schreiben in Schritten)
 KI_TEXT_WORTE = 14  # laengere Zeilen unter einem Punkt legt das Plugin der KI nicht vor (sicher Text)
@@ -371,6 +376,10 @@ class Ablauf:
         self._nah_basis: dict[str, str] = {}  # geloeschte Nah-Szene -> Kamera dahinter (fuer gespeicherte Listen)
         import hilfen
         self._rechner_start = hilfen.anmeldezeit()
+        # Nahaufnahmen der Kamera nachfuehren (Nutzer, 02.01.2027): beim Start immer, danach bis kurz vor Beginn
+        self._nah_start_geprueft = False  # erst danach setzt die Neustart-Regel zurueck (nur was nicht sicher war)
+        self._nah_letzt: dict[str, tuple] = {}  # Kategorie -> letztes Ergebnis (Kamera steht erst, wenn es gleich bleibt)
+        self.nah_hinweise: dict[str, dict] = {}  # Kategorie -> {"art": nachgefuehrt|vorschlag, "text", "neu", "alt"}
         self._schon_geladen: list[str] = []  # Ablauf-Dateien, die hier schon geladen waren (neueste zuerst)
         self.fragen_popup = False            # Fragen als Pop-up ueber dem Dock (erstes Laden)
         self._fragen_cache: tuple | None = None
@@ -1024,6 +1033,7 @@ class Ablauf:
         if not getattr(self, "_heute_faden", None):
             self._heute_faden = threading.Thread(target=self._heute_schleife, name="heute-laden", daemon=True)
             self._heute_faden.start()
+            threading.Thread(target=self._nah_schleife, name="nah-folgen", daemon=True).start()
             threading.Thread(target=self._datei_schleife, name="ablauf-datei", daemon=True).start()
             with self.lock:
                 self._speichern()  # Anmeldezeit festhalten
@@ -3408,6 +3418,8 @@ class Ablauf:
                 if n:
                     self.standard_kameras[str(b["kategorie"])] = n["basis"]
                     self._liste_speichern()
+            elif aktion == "ablauf_nah_hinweis":  # Nahaufnahme nachgefuehrt/Vorschlag: uebernehmen, rueckgaengig, passt
+                self._nah_hinweis(b)
             elif aktion == "ablauf_nah_aufraeumen":
                 self._nah_aufraeumen()
             elif aktion == "ablauf_szenen_tauschen":
@@ -3766,11 +3778,30 @@ class Ablauf:
                 e.szenen.append(ziel)
             if hasattr(obs, "_finde_szenenelemente"):
                 obs.ziele, obs._eltern, _ = obs._finde_szenenelemente()
+            daten = self._quellbild(obs, erg["kamera"])
+            try:
+                video = obs._anfrage("GetVideoSettings", None)
+                kam = nahaufnahme.kamera_element(obs._anfrage("GetSceneItemList", {"sceneName": basis})["sceneItems"])
+                geo = (kam["sceneItemTransform"], float(video["baseWidth"]), float(video["baseHeight"]))
+            except Exception:
+                geo = None
             with self.lock:
                 if ziel not in self.nah_szenen:
                     self.nah_szenen.append(ziel)
                 self._nah_alt = [s for s in self._nah_alt if s != ziel]  # frisch eingestellt: bleibt
-                self.nah[kat] = {"basis": basis, "zoom": zoom, "mx": mx, "my": my, "szene": ziel}
+                alt = self.nah.get(kat) or {}
+                vorlagen = alt.get("vorlagen", []) if alt.get("basis") == basis else []
+                self.nah[kat] = {"basis": basis, "zoom": zoom, "mx": mx, "my": my, "szene": ziel,
+                                 "quelle": erg["kamera"], "vorlagen": vorlagen}
+                x, y, bb, hh = erg["ausschnitt"]  # was wirklich zu sehen ist (am Rand ins Bild geschoben)
+                gezeigt = {"mx": (x + bb / 2) / geo[1], "my": (y + hh / 2) / geo[2], "zoom": geo[1] / bb} if geo else None
+                if daten and geo:  # bestaetigt: Kamerabild dazunehmen, alte Bilder auf den neuen Ausschnitt umrechnen
+                    self._nah_vorlagen_faden = threading.Thread(
+                        target=self._nah_vorlage_dazu, args=(kat, daten, geo, gezeigt),
+                        name="nah-vorlage", daemon=True)
+                    self._nah_vorlagen_faden.start()
+                self.nah_hinweise.pop(kat, None)
+                self._nah_letzt.pop(kat, None)
                 self.standard_kameras[kat] = ziel
                 self._szenen_geholt = 0.0
                 scharf = erg["hochskalierung"]
@@ -3782,6 +3813,257 @@ class Ablauf:
                 self._geaendert()
             return erg
         self._obs_auftraege.append((bauen, threading.Event(), []))
+
+    # --- Nahaufnahmen der Kamera nachfuehren (kamerafolge.py) ------------------------------------------------------
+    def _nah_vorlagen_ordner(self) -> Path:
+        return self.stand_datei.parent / NAH_VORLAGEN
+
+    def _nah_vorlage_dazu(self, kat: str, daten: bytes, geo: tuple, rahmen: dict) -> None:
+        """Bestaetigtes Kamerabild zu den Vergleichsbildern. Die alten bekommen den neuen Ausschnitt umgerechnet
+        (dieselbe Stelle); was sich nicht sicher umrechnen laesst oder dieselbe Kamerastellung zeigt, faellt weg."""
+        import kamerafolge
+        neu = kamerafolge.bild(daten)
+        if neu is None:
+            log.info("Nahaufnahme: kein brauchbares Kamerabild als Vergleichsbild (%s)", kat)
+            return
+        t, breite, hoehe = geo
+        ordner = self._nah_vorlagen_ordner()
+        with self.lock:
+            alte = [dict(v) for v in (self.nah.get(kat) or {}).get("vorlagen", [])]
+        behalten, weg = [], []
+        for v in alte:
+            try:
+                bild = kamerafolge.bild((ordner / v["datei"]).read_bytes())
+            except OSError:
+                continue
+            erg = kamerafolge.vergleichen(neu, bild)
+            ziel = kamerafolge.nachfuehren(t, breite, hoehe, rahmen, erg, neu.shape[1], neu.shape[0]) \
+                if erg["sicher"] and not erg["gleich"] else None
+            if ziel and ziel.get("roh"):  # darf ausserhalb dieses Bilds liegen: die Stelle ist trotzdem bekannt
+                behalten.append({**v, **{k: round(ziel["roh"][k], 4) for k in ("mx", "my", "zoom")}})
+            else:
+                weg.append(v["datei"])
+        name = f"{re.sub(r'[^\w-]', '_', kat)}-{int(time.time() * 1000)}.jpg"
+        try:
+            ordner.mkdir(exist_ok=True)
+            (ordner / name).write_bytes(daten)
+        except OSError as fehler:
+            log.warning("Nahaufnahme: Vergleichsbild nicht gespeichert: %s", fehler)
+            return
+        liste = [{"datei": name, **rahmen}] + behalten
+        weg += [v["datei"] for v in liste[NAH_MAX_VORLAGEN:]]
+        with self.lock:
+            if kat in self.nah:
+                self.nah[kat]["vorlagen"] = liste[:NAH_MAX_VORLAGEN]
+                self._speichern()
+        for d in weg:
+            try:
+                (ordner / d).unlink()
+            except OSError:
+                pass
+        log.info("Nahaufnahme: %s hat %d Vergleichsbild(er), %d verworfen", kat, min(len(liste), NAH_MAX_VORLAGEN), len(weg))
+
+    @staticmethod
+    def _quellbild(obs, quelle: str) -> bytes | None:
+        import base64
+        import kamerafolge
+        try:
+            a = obs._anfrage("GetSourceScreenshot", {"sourceName": quelle, "imageFormat": "jpg",
+                                                     "imageWidth": kamerafolge.BREITE, "imageCompressionQuality": 85})
+            return base64.b64decode(a["imageData"].split(",", 1)[1])
+        except Exception as fehler:
+            log.debug("Nahaufnahme: Bild von %s nicht geholt: %s", quelle, fehler)
+            return None
+
+    def _nah_gesperrt(self, start: bool) -> str:
+        """Unter Sperre: Grund, warum gerade nichts nachgefuehrt wird ("" = darf). Nie im Gottesdienst, beim Stream
+        oder bei Aufnahme; ausser beim Start auch nicht ab NAH_SPERRE_VOR_MIN vor Beginn bis zum Ende."""
+        if not self.verbunden:
+            return "OBS nicht verbunden"
+        if self._laeuft_gerade() or self.sendung.get("stream") is not False or self.sendung.get("aufnahme") is not False:
+            return "Gottesdienst, Stream oder Aufnahme"
+        if self._nah_vorschau_alt is not None or time.monotonic() < self._nah_ansicht_bis:
+            return "Nahaufnahme wird gerade eingestellt"
+        if not start and self.startzeit and (not self.datum or self.datum == self._heute()):
+            h, m = map(int, self.startzeit.split(":"))
+            beginn = datetime.datetime.combine(datetime.date.fromisoformat(self._heute()), datetime.time(h, m))
+            jetzt = datetime.datetime.now()
+            if beginn - datetime.timedelta(minutes=NAH_SPERRE_VOR_MIN) <= jetzt \
+                    < beginn + datetime.timedelta(hours=GOTTESDIENST_DAUER_H):
+                return "kurz vor oder im Gottesdienst"
+        return ""
+
+    def _nah_schleife(self) -> None:
+        """Beim Start einmal alle Nahaufnahmen mit der Kamera abgleichen, danach alle NAH_PRUEFEN_S."""
+        import kamerafolge
+        if not kamerafolge.VERFUEGBAR:
+            log.info("Nahaufnahme: OpenCV fehlt – Nahaufnahmen werden nicht nachgeführt")
+            self._nah_start_geprueft = True
+            return
+        while True:
+            try:
+                self.nah_pruefen()
+            except Exception:
+                log.exception("Nahaufnahme: Prüfen fehlgeschlagen")
+                self._nah_start_geprueft = True
+            time.sleep(NAH_PRUEFEN_S)
+
+    def nah_pruefen(self) -> None:
+        """Ein Durchgang: je Kamera ein Standbild, mit den Vorlagen vergleichen; sicher -> nachfuehren, sonst vorschlagen."""
+        import kamerafolge
+        start = not self._nah_start_geprueft
+        with self.lock:
+            if self._nah_gesperrt(start):
+                return
+            ordner = self._nah_vorlagen_ordner()
+            je_basis: dict[str, list[str]] = {}
+            for kat, n in self.nah.items():
+                if n.get("vorlagen") and n.get("szene") in self.nah_szenen:
+                    je_basis.setdefault(n["basis"], []).append(kat)
+        if not je_basis:
+            self._nah_start_geprueft = True
+            return
+        import nahaufnahme
+        for basis, kats in je_basis.items():
+            def holen(obs, basis=basis):
+                video = obs._anfrage("GetVideoSettings", None)
+                kam = nahaufnahme.kamera_element(obs._anfrage("GetSceneItemList", {"sceneName": basis})["sceneItems"])
+                if kam is None:
+                    return None
+                return (kam["sceneItemTransform"], kam["sourceName"], float(video["baseWidth"]), float(video["baseHeight"]),
+                        self._quellbild(obs, kam["sourceName"]))
+            erg = self.obs_auftrag(holen, warten_s=8.0)
+            if not erg:
+                continue
+            t, quelle, breite, hoehe, daten = erg
+            aktuell = kamerafolge.bild(daten)
+            for kat in kats:
+                with self.lock:
+                    n = dict(self.nah.get(kat) or {})
+                if not n:
+                    continue
+                self._nah_bewerten(kat, n, t, breite, hoehe, aktuell, start, ordner)
+        self._nah_start_geprueft = True
+
+    def _nah_kandidaten(self, n, t, breite, hoehe, aktuell, ordner) -> tuple[list, list, dict | None]:
+        """Jedes Vergleichsbild einzeln: -> (sichere Rahmen, Ergebnisse, bester unsicherer Vorschlag)."""
+        import kamerafolge
+        sicher, ergebnisse, bester = [], [], None
+        for v in n.get("vorlagen", []):
+            try:
+                vorlage = kamerafolge.bild((ordner / v["datei"]).read_bytes())
+            except OSError:
+                continue
+            erg = kamerafolge.vergleichen(vorlage, aktuell)
+            rahmen = {k: v[k] for k in ("mx", "my", "zoom")}
+            if erg["gleich"]:
+                ziel = {"ok": True, **rahmen}
+            elif erg["aussage"]:
+                ziel = kamerafolge.nachfuehren(t, breite, hoehe, rahmen, erg, aktuell.shape[1], aktuell.shape[0])
+            else:
+                continue
+            ergebnisse.append(erg)
+            if ziel["ok"] and (erg["sicher"] or erg["gleich"]):
+                sicher.append(ziel)
+            elif bester is None or erg["punkte"] > bester[1]:
+                bester = (ziel, erg["punkte"])
+        return sicher, ergebnisse, bester[0] if bester else None
+
+    def _nah_bewerten(self, kat, n, t, breite, hoehe, aktuell, start, ordner) -> None:
+        name = self.kategorie_namen().get(kat, kat)
+        nach_neustart = n["szene"] in self._nah_alt
+        if aktuell is None:  # kein Bild (Kamera aus): nichts sagen; nach einem Neustart wie bisher zuruecksetzen
+            return
+        sicher, ergebnisse, bester = self._nah_kandidaten(n, t, breite, hoehe, aktuell, ordner)
+        grund, ziel = "Kamerabild nicht sicher wiedererkannt", None
+        if sicher:
+            mitte = {k: sorted(z[k] for z in sicher)[len(sicher) // 2] for k in ("mx", "my", "zoom")}
+            einig = all(abs(z["mx"] - mitte["mx"]) < NAH_EINIG and abs(z["my"] - mitte["my"]) < NAH_EINIG
+                        and abs(z["zoom"] / mitte["zoom"] - 1) < 2 * NAH_EINIG for z in sicher)
+            ziel = {"ok": True, **mitte}
+            if not einig:
+                grund = "die Vergleichsbilder sind sich nicht einig"
+        elif bester:
+            ziel, einig = bester, False
+            grund = bester.get("grund") if not bester["ok"] else "Kamerabild nicht ganz sicher wiedererkannt"
+        else:
+            einig = False
+        if ziel is not None:
+            # Steht die Kamera schon? Beim Start ja, sonst erst, wenn zwei Durchgaenge dasselbe ergeben
+            sig = tuple(round(ziel.get(k, 0), 3) for k in ("mx", "my", "zoom"))
+            alt = self._nah_letzt.get(kat)
+            self._nah_letzt[kat] = sig
+            if not (start or (alt is not None and all(abs(x - y) < 0.006 for x, y in zip(alt, sig)))):
+                return
+        if ziel is not None and einig:
+            schon = abs(ziel["mx"] - n["mx"]) < 0.004 and abs(ziel["my"] - n["my"]) < 0.004 \
+                and abs(ziel["zoom"] - n["zoom"]) < 0.01
+            if not schon:
+                self._nah_nachbauen(kat, ziel, n, name)
+                return
+            with self.lock:
+                self._nah_alt = [s for s in self._nah_alt if s != n["szene"]]
+                if self.nah_hinweise.get(kat, {}).get("art") == "vorschlag":
+                    self.nah_hinweise.pop(kat)
+                    self._geaendert(speichern=False)
+            return
+        if nach_neustart:  # nach einem Neustart: dann wie bisher zuruecksetzen
+            return
+        with self.lock:
+            neu = {k: round(ziel[k], 4) for k in ("mx", "my", "zoom")} if ziel and "mx" in ziel else None
+            h = {"art": "vorschlag", "text": f"Kamera „{n['basis']}“ verstellt? Nahaufnahme „{name}“ prüfen – {grund}",
+                 "neu": neu}
+            alt = self.nah_hinweise.get(kat, {})
+            if alt.get("text") != h["text"] or alt.get("neu") != neu:
+                self.nah_hinweise[kat] = h
+                log.info("Nahaufnahme: Vorschlag %s: %s (%s)", kat, grund,
+                         [{k: e.get(k) for k in ("punkte", "anteil", "dx", "dy", "zoom")} for e in ergebnisse])
+                self._geaendert(speichern=False)
+
+    def _nah_nachbauen(self, kat: str, ziel: dict, n: dict, name: str) -> None:
+        """Szene mit dem nachgefuehrten Rahmen neu bauen (Vorlage und Ur-Rahmen bleiben)."""
+        import nahaufnahme
+        mx, my, zoom = (round(ziel[k], 4) for k in ("mx", "my", "zoom"))
+
+        def bauen(obs):
+            try:
+                nahaufnahme.szene_bauen(obs._anfrage, n["basis"], n["szene"], zoom, mx, my)
+            except ValueError as fehler:
+                log.warning("Nahaufnahme: %s nicht nachgeführt: %s", n["szene"], fehler)
+                return False
+            if hasattr(obs, "_finde_szenenelemente"):
+                obs.ziele, obs._eltern, _ = obs._finde_szenenelemente()
+            return True
+        if not self.obs_auftrag(bauen, warten_s=10.0):
+            return
+        with self.lock:
+            if kat in self.nah:
+                self.nah[kat].update({"mx": mx, "my": my, "zoom": zoom})
+            self._nah_alt = [s for s in self._nah_alt if s != n["szene"]]
+            self.nah_hinweise[kat] = {"art": "nachgefuehrt", "text": f"Kamera „{n['basis']}“ verstellt – Nahaufnahme "
+                                      f"„{name}“ nachgeführt", "alt": {k: n[k] for k in ("mx", "my", "zoom")}}
+            log.info("Nahaufnahme: %s nachgeführt (%.3f/%.3f, %.2f-fach, vorher %.3f/%.3f, %.2f)",
+                     n["szene"], mx, my, zoom, n["mx"], n["my"], n["zoom"])
+            self._speichern()
+            self._geaendert()
+
+    def _nah_hinweis(self, b: dict) -> None:
+        """Knopf am Hinweis (unter Sperre): uebernehmen (Vorschlag), rueckgaengig, passt (so lassen = neue Vorlage)."""
+        kat, wert = str(b.get("kategorie", "")), str(b.get("wert", ""))
+        h, n = self.nah_hinweise.get(kat), self.nah.get(kat)
+        if not h or not n:
+            return
+        if wert == "ok":
+            self.nah_hinweise.pop(kat)
+            self._geaendert(speichern=False)
+            return
+        rahmen = h.get("neu") if wert == "uebernehmen" else h.get("alt") if wert == "rueckgaengig" else \
+            {k: n[k] for k in ("mx", "my", "zoom")} if wert == "passt" else None
+        if not rahmen:
+            return
+        self.nah_hinweise.pop(kat)
+        # Wie selbst eingestellt: Szene bauen und das jetzige Kamerabild als neue Vorlage
+        self._nah_setzen({"kategorie": kat, "basis": n["basis"], **rahmen})
 
     def nah_unbenutzt(self, mit_listen: bool = False) -> list[str]:
         """Vom Plugin angelegte Nah-Szenen, die es in OBS noch gibt und die nirgends mehr gebraucht
@@ -3848,7 +4130,8 @@ class Ablauf:
         """Nahaufnahmen von vor dem Rechner-Neustart: Kategorien und Punkte zurueck auf die Kamera dahinter, Szenen
         in OBS loeschen (nur selbst angelegte). Nie mitten im Gottesdienst, beim Stream oder bei Aufnahme."""
         with self.lock:
-            if (not self._nah_alt or not self.kameras or self._laeuft_gerade() or self._nah_vorschau_alt is not None
+            if (not self._nah_alt or not self._nah_start_geprueft  # erst nachfuehren, was sicher geht
+                    or not self.kameras or self._laeuft_gerade() or self._nah_vorschau_alt is not None
                     or self.sendung.get("stream") is not False or self.sendung.get("aufnahme") is not False):
                 return
             alt, self._nah_alt = self._nah_alt, []
@@ -3874,7 +4157,8 @@ class Ablauf:
                     log.warning("ABLAUF: %s nicht live: %s", ziel, fehler)
         self._nah_szenen_loeschen(obs, weg)
         with self.lock:
-            self._melden("Rechner neu gestartet: Nahaufnahmen zurückgesetzt – im Reiter Kategorien über 🔍 neu einstellen")
+            self._melden("Rechner neu gestartet: Nahaufnahmen, die nicht sicher zur Kamera passen, zurückgesetzt – "
+                         "im Reiter Kategorien über 🔍 neu einstellen")
             if self.datei and self.punkte:
                 self._liste_speichern()
             self._geaendert()
@@ -4721,6 +5005,7 @@ class Ablauf:
                 "fragen": self._fragen() if self.punkte else [], "fragen_offen": self.fragen_offen,
                 "fragen_popup": self.fragen_popup and self.fragen_offen,
                 "nah": self.nah, "nah_zustand": self.nah_zustand, "nah_unbenutzt": self.nah_unbenutzt(),
+                "nah_hinweise": [{"kategorie": k, **h} for k, h in self.nah_hinweise.items()],
                 "optionen": dict(self.optionen), "kanal_namen": dict(self.kanal_namen),
                 "gemeinsam": str(self.gemeinsam() or ""),
                 "col": {"datei": self.col_datei, "name": Path(self.col_datei).name} if self.col_datei else None,

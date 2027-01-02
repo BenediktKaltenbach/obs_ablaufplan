@@ -11,3 +11,4 @@ winrt-Windows.Media.Ocr
 winrt-Windows.Storage.Streams
 segno
 pywebview
+opencv-python-headless

@@ -17,3 +17,4 @@ proxy_tools==0.1.0
 pycparser==3.12
 pythonnet==3.2.1
 pywebview==6.2.1
+opencv-python-headless==5.1.0.95
