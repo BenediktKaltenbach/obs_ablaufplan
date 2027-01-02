@@ -436,6 +436,11 @@ gerade dran ist, darunter die nächsten.
     (Refrain kommt wie gewohnt dazwischen). **Alle Strophen** = wie in SongBeamer.
   - **Mit Headset?** Nein → statt des Headsets geht das Kanzel-Mikro an (`[ablauf] headset_mikro`,
     `ersatz_mikro`). Die Antwort gilt für diesen Ablauf.
+  - **Wer das Headset trägt** (`[ablauf] headset_personen` in `einstellungen.lokal.toml`): Steht so ein Name am
+    Punkt in Klammern, z. B. „Begrüßung (Name)“, geht das Headset an. Allein genannt ersetzt es die Sprechplatz-
+    Mikros der Kategorie (`sprech_mikros`: Pult, Altar, Kanzel), damit kein Doppel-Mikro offen ist. Stehen noch
+    andere dabei („(Name, Lektorin)“, „(Name und …)“), kommt das Headset dazu. Die Kamera bleibt die der Kategorie.
+    Am Punkt selbst Eingetragenes geht vor, und bei „ohne Headset“ gilt die Regel nicht.
   - **Was ist das für ein Punkt?** bei Punkten ohne Kategorie.
   - Steht das Lied schon im SongBeamer-Ablaufplan, gilt dessen Datei – dann wird nicht gefragt.
 - **Psalmen** nimmt das Dock, wenn es sie gibt, immer im Wechsel-Format (Zeilen `##2` Pfarrer,

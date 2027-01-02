@@ -334,6 +334,11 @@ class Ablauf:
         # ersetzt (z. B. Predigt an der Kanzel). Namen am Kirchenrechner pruefen.
         self.headset_wort = str(e.get("headset_mikro", "headset")).casefold()
         self.ersatz_wort = str(e.get("ersatz_mikro", "kanzel")).casefold()
+        # Wer das Headset traegt (Nutzer, 02.01.2027; Namen nur in einstellungen.lokal.toml): steht so ein Name in
+        # Klammern am Punkt ("Begruessung (Name)"), spricht er ins Headset. Allein: Headset statt der Sprechplatz-
+        # Mikros der Kategorie (kein Doppel-Mikro, er steht ja dort). Mit anderen: Headset zusaetzlich.
+        self.headset_personen = [str(n).strip().casefold() for n in e.get("headset_personen", []) if str(n).strip()]
+        self.sprech_worte = [str(w).casefold() for w in e.get("sprech_mikros", ["pult", "altar", "kanzel"])]
         self.optionen: dict = {}            # je Ablauf, z. B. {"headset": False}
         # Namen fuer diesen Gottesdienst (Nutzer, 25.12.2026): Mikro/Kanal -> Name, z. B. {"Kanal1": "Solo Gesang"}.
         # Nur Anzeige (Ton-Teil, Mikro-Chips); geschaltet wird weiter ueber den festen Namen.
@@ -2608,7 +2613,7 @@ class Ablauf:
                 return list(self.mikros.zuordnung("film")["an"])
             if film:
                 p = self.punkte[self.aktuell]
-                return list(self.mikros.zuordnung(p["kategorie"], self._ohne_headset(p["kategorie"], p.get("mikros")))["an"])
+                return list(self.mikros.zuordnung(p["kategorie"], self._ohne_headset(p["kategorie"], p.get("mikros"), p["text"]))["an"])
             return self.mikros.naechste_an()
 
     def naechster_index(self) -> int | None:
@@ -3544,7 +3549,7 @@ class Ablauf:
                         return
                     # nur die Abweichung vom Standard zaehlt (basis), siehe Mikros.zuordnung
                     basis = self.mikros.zuordnung(p["kategorie"])
-                    z = self.mikros.zuordnung(p["kategorie"], self._ohne_headset(p["kategorie"], p.get("mikros")))
+                    z = self.mikros.zuordnung(p["kategorie"], self._ohne_headset(p["kategorie"], p.get("mikros"), p["text"]))
                     z = {s: [n for n in z.get(s, []) if n != name] for s in ("an", "aus")}
                     if wert:
                         z[wert].append(name)
@@ -4079,7 +4084,7 @@ class Ablauf:
             film = False
             for p in self.punkte:
                 kat = p["kategorie"]
-                eigen = self._ohne_headset(kat, p.get("mikros"))
+                eigen = self._ohne_headset(kat, p.get("mikros"), p["text"])
                 namen.update(self.mikros.zuordnung(kat, eigen)["an"])
                 film = film or any(typ_von(m) in ("video", "audio") for m in self._bestaetigte(p))
             if film:
@@ -4110,8 +4115,8 @@ class Ablauf:
         elif self._ton_laeuft():  # Ton vom PC: dieselben Mikros wie beim Video (PC-Kanal)
             kategorie, eigen, text = "film", None, "Ton: " + text
         else:
-            eigen = self._ohne_headset(kategorie, eigen)
-        naechste_eigen = self._ohne_headset(naechste, naechste_eigen)
+            eigen = self._ohne_headset(kategorie, eigen, text)
+        naechste_eigen = self._ohne_headset(naechste, naechste_eigen, q["text"] if q else "")
         # Lied mit H beendet (Text weg, gleich kommt B + naechster Punkt): Mikros des naechsten Punkts schon an
         # (Nutzer, 24.12.2026); kommt danach wieder eine Folie, ist _abgeblendet weg und sie gehen wieder aus
         vorab = bool(p is not None and q is not None and self._abgeblendet and not self._video_laeuft
@@ -4524,12 +4529,39 @@ class Ablauf:
                      + (f" – {', '.join(alt)} zeigt noch die bisherige Kamera: über 🔍 neu einstellen" if alt else ""))
         self._liste_speichern()
 
-    def _ohne_headset(self, kategorie: str | None, eigen: dict | None) -> dict | None:
-        """Mikro-Listen eines Punkts, wenn der Gottesdienst ohne Headset ist: Headset-Mikros
+    def _klammer_personen(self, text: str) -> tuple[bool, bool]:
+        """(Headset-Traeger steht in Klammern, dort stehen noch andere). "(Name)", "(Name, Lektorin)", "(Name und X)"."""
+        if not self.headset_personen:
+            return False, False
+        for inhalt in re.findall(r"\(([^()]*)\)", text):
+            leute = [t for t in re.split(r"\s*(?:,|;|/|&|\+|\bund\b|\bmit\b)\s*", inhalt.casefold()) if t.strip()]
+            traeger = [t for t in leute if any(re.search(rf"\b{re.escape(n)}\b", t) for n in self.headset_personen)]
+            if traeger:
+                return True, len(leute) > len(traeger)
+        return False, False
+
+    def _headset_person(self, kategorie: str, text: str) -> dict | None:
+        """Mikro-Listen, wenn der Headset-Traeger am Punkt in Klammern steht (siehe headset_personen)."""
+        genannt, mehrere = self._klammer_personen(text)
+        if not genannt:
+            return None
+        namen = [k["name"] for k in self.mikros.kanaele]
+        hs = [n for n in namen if self.headset_wort and self.headset_wort in n.casefold()]
+        if not hs:
+            return None
+        z = self.mikros.zuordnung(kategorie)
+        sprech = [] if mehrere else [n for n in z["an"] if n not in hs and any(w in n.casefold() for w in self.sprech_worte)]
+        return {"an": [n for n in z["an"] if n not in sprech] + [n for n in hs if n not in z["an"]],
+                "aus": [n for n in z["aus"] if n not in hs] + [n for n in sprech if n not in z["aus"]]}
+
+    def _ohne_headset(self, kategorie: str | None, eigen: dict | None, text: str = "") -> dict | None:
+        """Mikro-Listen eines Punkts nach Headset-Traeger in Klammern (_headset_person) und "ohne Headset": Headset-Mikros
         bleiben aus, das Ersatz-Mikro (Kanzel) kommt an ihre Stelle - nur beim Standard der Kategorie. Was am
         Punkt selbst eingetragen ist, gilt (24.12.2026: Headset stand am Punkt und wurde trotzdem ausgeschaltet)."""
-        if self.optionen.get("headset") is not False or self.mikros is None or eigen is not None or kategorie is None:
+        if self.mikros is None or eigen is not None or kategorie is None:
             return eigen
+        if self.optionen.get("headset") is not False:
+            return self._headset_person(kategorie, text) if text else None
         z = self.mikros.zuordnung(kategorie, eigen)
         namen = [k["name"] for k in self.mikros.kanaele]
         hs = [n for n in namen if self.headset_wort and self.headset_wort in n.casefold()]
@@ -4568,7 +4600,7 @@ class Ablauf:
         with self.lock:
             punkte = [{"text": p["text"], "kategorie": p["kategorie"], "kamera": p["kamera"],
                        "kamera_wirkt": self.kamera_von(p), "kamera_standard": self.standard_kamera(p),
-                       "mikros": (self.mikros.zuordnung(p["kategorie"], self._ohne_headset(p["kategorie"], p.get("mikros")))
+                       "mikros": (self.mikros.zuordnung(p["kategorie"], self._ohne_headset(p["kategorie"], p.get("mikros"), p["text"]))
                                   if self.mikros is not None else None),
                        "mikros_eigen": p.get("mikros") is not None,
                        "anfang": bool(p.get("anfang")), "erledigt": p["erledigt"], "eigen": bool(p.get("eigen")),

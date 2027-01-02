@@ -96,6 +96,11 @@ gemeinsamer_ordner = "auto"
 # das Mikro mit dem Ersatz-Wort kommt an ihre Stelle (Teil des Namens, gross/klein egal)
 headset_mikro = "headset"
 ersatz_mikro = "kanzel"
+# Wer das Headset traegt: steht so ein Name in Klammern am Punkt ("Begruessung (Name)"), spricht diese Person ins
+# Headset. Allein genannt: Headset statt der Sprechplatz-Mikros (sprech_mikros, Teil des Namens) der Kategorie;
+# mit anderen zusammen: Headset zusaetzlich. Namen nur in einstellungen.lokal.toml eintragen.
+headset_personen = []
+sprech_mikros = ["pult", "altar", "kanzel"]
 # Szenen, die mit diesen Worten anfangen, stehen nicht in der Kamera-Auswahl (Hilfsszenen)
 kamera_ausblenden = ["Szene für"]
 # Kamera des naechsten Punkts schon in die OBS-Vorschau legen (nur im Studiomodus)
