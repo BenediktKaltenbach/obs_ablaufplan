@@ -1068,7 +1068,7 @@ function zeichnen(s) {
       ${mitMikros ? mikroChips(s.mikros.kategorien[k.key] || { an: [], aus: [] }, { kategorie: k.key }, false) : ""}</div>
       ${k.key === "sonstiges" ? `<div class="leise" style="margin-top:4px">nur von Hand wählbar</div>`
         : `<input type="text" class="worte" value="${esc((k.stichworte || []).join(", "))}" data-aktion="kat_worte" data-key="${k.key}"
-          placeholder="Stichworte, mit Komma getrennt" title="Stichworte, an denen ein Punkt beim Laden erkannt wird (Teil des Worts genügt; „=amen“ = nur ganzes Wort). Ändern, dann Enter.">`}
+          placeholder="Stichworte, mit Komma getrennt" title="Stichworte, an denen ein Punkt beim Laden erkannt wird (Teil des Worts genügt; „=amen“ = nur ganzes Wort, „!vorspiel“ = geht vor allen anderen Kategorien). Ändern, dann Enter.">`}
     </div>`).join("")}
     ${mitMikros ? `<div class="kat"><div class="kopf"><b title="Gilt, solange ein Video läuft (Weiter am Video-Punkt), auch wenn die Mikros auf „von Hand“ stehen. Steht der Fader eines An-Mikros bei 5 % oder darunter, geht er auf 24 %. Danach wieder wie vorher.">🎬 Film (Video läuft)</b></div>
       <div style="display:flex;gap:4px;flex-wrap:wrap;align-items:center;margin-top:4px"><span class="leise">Szene: Film</span>

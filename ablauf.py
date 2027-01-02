@@ -155,6 +155,13 @@ def kategorie_erkennen(text: str, stichworte: dict[str, list[str]] = STICHWORTE)
 
 
 def _kategorie(norm: str, stichworte: dict[str, list[str]]) -> str:
+    # "!vorspiel" geht vor allen anderen (Nutzer, 02.01.2027: "Choralvorspiel" ist Instrumental, nicht Lied) -
+    # ausser davor steht ein Lied: "Lied 36 mit Orgelvorspiel" bleibt ein Lied
+    for kat, worte in stichworte.items():
+        for wort in worte:
+            n = norm.find(normalisiere(wort[1:])) if wort.startswith("!") and normalisiere(wort[1:]) else -1
+            if n >= 0 and not re.search(r"lied(er)?\b", norm[:n]):
+                return kat
     for kat in _erkenn_reihenfolge(stichworte):
         for wort in stichworte.get(kat, []):
             if wort.startswith("="):

@@ -495,6 +495,8 @@ gerade dran ist, darunter die nächsten.
   Ausprobieren. Dabei wird keine Kamera geschaltet.
 - **Kategorie:** Lied/Instrumental, Liturgie, Pult, Predigt, Abendmahl oder Sonstiges. Sie wird nach
   Stichworten vorgeschlagen und lässt sich im Dropdown ändern.
+- **Stichwort mit Vorrang:** Ein „!“ davor geht vor allen anderen Kategorien. „!vorspiel“ bei Instrumental macht auch
+  „Choralvorspiel“ instrumental. Steht davor „Lied“ („Lied 36 mit Vorspiel“), bleibt es ein Lied.
 - **Kategorien bearbeiten** (Reiter „Kategorien“): Name, Farbe und Stichworte ändern (Enter),
   mit „+ Kategorie“ neue anlegen, mit × (zweimal) löschen. Die Punkte einer gelöschten Kategorie
   werden neu eingeordnet. Lied und Sonstiges lassen sich nur umbenennen. Eigene Kategorien werden

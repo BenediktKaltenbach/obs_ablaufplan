@@ -195,6 +195,13 @@ def main() -> None:
         a.befehl({"aktion": "ablauf_punkt_loeschen", "nr": a.nr, "index": i + 2})
         pruefe(laden() == [x for x in mit if not x.startswith("Interview")], "gelöscht bleibt gelöscht")
 
+    print("Stichworte mit Vorrang (!)")
+    w = {"lied": ["lied", "chor", "posaune"], "liturgie": ["segen"], "musik": ["!vorspiel", "nachspiel"]}
+    for text, soll in (("Orgelvorspiel/Posaunenvorspiel", "musik"), ("Kurzes Choralvorspiel, wenn möglich zu: Ich steh", "musik"),
+                       ("Vorspiel zum Lied 36", "musik"), ("Lied 36,1-3 mit Orgelvorspiel", "lied"),
+                       ("Lied 36 (mit Vorspiel)", "lied"), ("Chor: Freue dich", "lied"), ("Segen", "liturgie")):
+        pruefe(ab.kategorie_erkennen(text, w) == soll, f"{text} -> {soll}")
+
     print()
     print("Alles in Ordnung" if not fehler else f"{fehler} FEHLER")
     sys.exit(1 if fehler else 0)
