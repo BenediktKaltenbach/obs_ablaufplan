@@ -146,7 +146,15 @@ Ein OBS-Passwort gehört nie in `einstellungen.toml`. Der Liedfilter liest es se
 
 ## Mit mehreren Rechnern arbeiten
 
-- **Vor jedem Gottesdienst:** `git pull`.
+- **Updates von selbst:** Am Regie-Rechner (Autostart eingerichtet) holt das Plugin beim Start die neuesten
+  Commits (`aktualisieren.py`). Nie 30 min vor bis 6 h nach Beginn eines Gottesdienstes, nur „vorspulen“
+  (`--ff-only`). Danach laufen einige schnelle Tests; scheitert einer neu, bleibt der alte Stand, und dieser
+  Commit wird nicht noch einmal versucht. Geänderte Python-Pakete werden nachinstalliert. Ergebnis: Meldung im
+  Dock und im Programmfenster (Einstellungen → Programm → Version, dort auch „Zur vorigen Version“).
+  Abschalten: `[aktualisieren] von_selbst = false`.
+  - Hat der Rechner eine Datei geändert, die auch das Update ändert (z. B. `whitelist.csv` nach Freigaben im
+    Bedienfeld), wird das Update nicht übernommen, bis diese Änderung committet und gepusht ist.
+- **An anderen Rechnern vor dem Gottesdienst:** `git pull`.
 - **Nach Änderungen:** `git add`, `git commit`, `git push`.
 - `einstellungen.lokal.toml` nie committen. Sie steht in `.gitignore`.
 - **Whitelist (`whitelist.csv`):**
@@ -163,6 +171,8 @@ Ein OBS-Passwort gehört nie in `einstellungen.toml`. Der Liedfilter liest es se
 - Nach `git pull` mit Änderungen in `requirements*.txt` noch einmal `einrichten.cmd` starten.
 - OBS vor `git pull` schließen, wenn sich Python-Dateien ändern. Der Liedfilter lädt sie
   erst beim nächsten Start.
+- **Pult-Einstellungen** (Kanäle, gelernte Tasten) stehen je Rechner in `mischpult.lokal.json`. `mischpult.json`
+  im Repo ist nur die Vorlage für einen neuen Rechner. Ein älterer Stand zieht beim ersten Start von selbst um.
 
 ## Was nicht ins Repo kommt
 

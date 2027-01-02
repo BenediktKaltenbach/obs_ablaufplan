@@ -209,11 +209,21 @@ async function formular(fuer) {
   }
   if (fuer === "programm") h += `
     <div class="feld"><label>Start mit Windows</label><span class="leise">${d.autostart ? "Das Regie-Plugin startet beim Anmelden von selbst." : "Nicht eingerichtet: autostart_einrichten.ps1 im Programmordner ausführen."}</span><div class="ein">${d.autostart ? "Eingerichtet" : "Aus"}</div></div>
+    ${updateFeld(d.update || {})}
     <h2>Wenn etwas hängt</h2>
     ${window.pywebview ? `<div class="feld"><label>Regie-Plugin neu starten</label><span class="leise">Dauert etwa 15 Sekunden. OBS und SongBeamer laufen weiter, auch der Stream.</span><div class="ein"><button id="neustart">Neu starten</button></div><div class="fehler" role="alert"></div></div>` : ""}
     <div class="feld"><label>Protokoll</label><span class="leise">Was das Regie-Plugin wann getan hat.</span><div class="ein"><button id="protokoll">Öffnen</button></div></div>
     <div class="feld"><label>Programmordner</label><span class="leise">${esc(d.ordner)}</span></div>`;
   $("thema").innerHTML = `<div class="formular"><div>${h}</div></div>`;
+}
+
+function updateFeld(u) {
+  const info = u.fehler ? `Letzter Versuch ${esc(u.zeit)}: ${esc(u.fehler)}`
+    : u.neu && u.neu.length ? `Aktualisiert ${esc(u.zeit)}: ${esc(u.neu.join(" · "))}`
+    : u.zeit ? `Zuletzt geprüft ${esc(u.zeit)}: ${esc(u.grund || "nichts Neues")}` : "Noch nicht geprüft.";
+  const zur = u.zurueck && window.pywebview
+    ? `<div class="feld"><label>Zur vorigen Version</label><span class="leise">Nimmt das Update vom ${esc(u.letztes_zeit)} zurück und startet neu. Es kommt erst mit der nächsten Änderung wieder.</span><div class="ein"><button id="zurueck">Zurück</button></div><div class="fehler" role="alert"></div></div>` : "";
+  return `<h2>Version</h2><div class="feld"><label>Updates</label><span class="leise">${info}</span></div>${zur}`;
 }
 
 async function speichern(el, wert) {
@@ -243,6 +253,17 @@ document.addEventListener("click", async ev => {
     b.dataset.sicher = ""; speichern(b, !aus);
   }
   else if (b.id === "protokoll") still({ aktion: "prog_protokoll" });
+  else if (b.id === "zurueck") {
+    const fehler = b.closest(".feld").querySelector(".fehler");
+    if (b.dataset.sicher !== "1") { b.dataset.sicher = "1"; b.textContent = "Wirklich zurück?"; setTimeout(() => { if (b.isConnected && !b.disabled) { b.dataset.sicher = ""; b.textContent = "Zurück"; } }, 4000); return; }
+    b.disabled = true; b.textContent = "Startet neu …";
+    try { await befehl({ aktion: "prog_zurueck" }); }
+    catch (f) { fehler.textContent = f.message || "Ging nicht."; b.disabled = false; b.dataset.sicher = ""; b.textContent = "Zurück"; return; }
+    neustart = "Das Regie-Plugin startet neu …";
+    const text = await window.pywebview.api.neustart().catch(() => "Der Neustart hat nicht geklappt.");
+    neustart = "";
+    if (text) fehler.textContent = text; else location.reload();
+  }
   else if (b.id === "neustart") {
     if (b.dataset.sicher !== "1") {  // zweimal klicken; waehrend des Streams deutlicher
       b.dataset.sicher = "1"; b.textContent = stand && stand.sendung && stand.sendung.stream ? "Stream läuft – trotzdem?" : "Wirklich neu starten?";

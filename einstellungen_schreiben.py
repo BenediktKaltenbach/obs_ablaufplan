@@ -38,6 +38,8 @@ FELDER = {
     "minimieren_abfangen": ("songbeamer", "minimieren_abfangen", "schalter", True, "SongBeamer", "Beamer-Bild beim Minimieren behalten",
                             "Wird SongBeamer minimiert, ist auch das Bild auf dem Beamer weg. Das Plugin holt SongBeamer "
                             "dann sofort zurück – hinter das Programm, zu dem du wechseln wolltest. Der Beamer bleibt an."),
+    "von_selbst_aktualisieren": ("aktualisieren", "von_selbst", "schalter", True, "Beim Start", "Updates holen",
+                                 "Holt die neueste Version, nie kurz vor oder im Gottesdienst."),
     "programm_mit_start": ("programm", "mit_start", "schalter", True, "Beim Start", "Dieses Fenster öffnen",
                            "Beim Anmelden am PC, zusammen mit dem Regie-Plugin."),
     "nur_protokollieren": ("betrieb", "nur_protokollieren", "schalter", False, "Liedfilter", "Probebetrieb",
@@ -48,6 +50,8 @@ FELDER = {
 # Wer so einen Schalter ausschaltet, sieht erst diese Warnung und muss nochmal klicken (Nutzer, 01.01.2027:
 # niemand soll es aus Versehen abschalten)
 WARNUNG_AUS = {
+    "von_selbst_aktualisieren": "Dann kommen Änderungen vom Laptop nur noch an, wenn jemand sie von Hand holt "
+                                "(git pull). Ausschalten nur, wenn ein Stand bewusst eingefroren bleiben soll.",
     "minimieren_abfangen": "Ohne das wird der Beamer schwarz, sobald jemand SongBeamer minimiert – im Gottesdienst "
                            "schon passiert. Zum Wechseln in ein anderes Programm musst du nichts abschalten. "
                            "Ausschalten nur, wenn SongBeamer wirklich ganz weg soll.",

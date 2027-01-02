@@ -28,6 +28,10 @@ ablauf_befehl.txt
 ablauf_listen/
 dock_einstellungen.eingetragen
 fernbedienung.json
+mischpult.lokal.json
+mischer.json
+aktualisierung.json
+aktualisierung.sperre
 fernbedienung.tmp
 cue.txt
 cue_taste.txt

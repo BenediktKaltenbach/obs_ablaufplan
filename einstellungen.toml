@@ -161,6 +161,11 @@ abhoeren_geraet = ""
 # Beim eigenstaendigen Start (Autostart) das Programmfenster "Regie" gleich mit oeffnen
 mit_start = true
 
+[aktualisieren]
+# Beim Start die neuesten Commits holen (nur am Regie-Rechner mit Autostart, nie 30 min vor bis 6 h nach
+# Beginn eines Gottesdienstes; neue Tests muessen durchlaufen, sonst bleibt der alte Stand). aktualisieren.py
+von_selbst = true
+
 [ablauf.kameras]
 # Standardkamera (OBS-Szene) je Kategorie - gilt, wenn bei einem Punkt keine eigene
 # gewaehlt ist. Leer = nicht umschalten. Laesst sich auch im Dock einstellen.

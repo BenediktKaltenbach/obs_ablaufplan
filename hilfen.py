@@ -30,3 +30,29 @@ def losgeloest_starten(befehl: list[str], ordner: Path | str, neue_gruppe: bool 
         flags |= getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
     return subprocess.Popen([str(t) for t in befehl], cwd=str(ordner), close_fds=True, stdin=subprocess.DEVNULL,
                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=flags)
+
+
+MISCHPULT_LOKAL = "mischpult.lokal.json"
+
+
+def mischpult_datei(hier: Path | str | None = None) -> Path:
+    """Die Pult-Einstellungen dieses Rechners (Nutzer, 02.01.2027: nicht mehr im Git-Repo, damit das
+    Selbst-Aktualisieren nie daran scheitert). mischpult.json im Repo ist nur noch die Vorlage: Fehlt die lokale
+    Datei, wird sie daraus angelegt. Hatte dieser Rechner mischpult.json schon geaendert (so war es bis
+    02.01.2027), zieht genau dieser Stand um, und mischpult.json wird wieder die unveraenderte Vorlage."""
+    hier = Path(hier) if hier else Path(__file__).parent
+    lokal, vorlage = hier / MISCHPULT_LOKAL, hier / "mischpult.json"
+    if lokal.is_file() or not vorlage.is_file():
+        return lokal
+    import shutil
+    try:
+        shutil.copy2(vorlage, lokal)
+    except OSError:
+        return vorlage  # lieber die alte Datei weiter benutzen als ohne Pult-Einstellungen
+    try:  # Vorlage zuruecksetzen (nur wenn der Umzug sicher angekommen ist)
+        if lokal.read_bytes() == vorlage.read_bytes():
+            subprocess.run(["git", "checkout", "--", vorlage.name], cwd=str(hier), capture_output=True, timeout=20,
+                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    except (OSError, subprocess.SubprocessError):
+        pass
+    return lokal

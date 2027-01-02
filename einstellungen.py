@@ -117,6 +117,7 @@ class Einstellungen:
     mischpult: dict = field(default_factory=dict)  # Abschnitt [mischpult] wie in der Datei
     ton: dict = field(default_factory=dict)  # Abschnitt [ton] wie in der Datei
     programm: dict = field(default_factory=dict)  # Abschnitt [programm] wie in der Datei
+    aktualisieren: dict = field(default_factory=dict)  # Abschnitt [aktualisieren]
 
 
 def lade_einstellungen(pfad: str | Path | None = None) -> Einstellungen:
@@ -163,4 +164,5 @@ def lade_einstellungen(pfad: str | Path | None = None) -> Einstellungen:
         mischpult=d.get("mischpult", {}),
         ton=d.get("ton", {}),
         programm=d.get("programm", {}),
+        aktualisieren=d.get("aktualisieren", {}),
     )

@@ -93,6 +93,19 @@ GESCHUETZT_JSON = ("/status", "/ablauf/status", "/ablauf/medien", "/ablauf/liede
                    "/ton/status", "/ton/pegel", "/sb/status", "/sb/hintergrund", "/sb/folie", "/ton/abhoeren")  # ohne Anmeldung: 401 statt Login-Seite
 
 
+
+def _update_stand() -> dict:
+    """Fuers Programmfenster: letzter Update-Versuch und ob "Zur vorigen Version" geht."""
+    try:
+        import aktualisieren
+        d = aktualisieren.lesen()
+        u = d.get("letztes_update") or {}
+        return {"zeit": d.get("zeit", ""), "neu": d.get("neu", []), "fehler": d.get("fehler", ""),
+                "grund": d.get("grund", ""), "zurueck": bool(u.get("von")), "letztes": u.get("neu", []),
+                "letztes_zeit": u.get("zeit", "")}
+    except Exception:
+        return {}
+
 def starte_panel(port: int, warten_s: float = 10, fern=None) -> Panel | None:
     """None, wenn der Port belegt bleibt - dann laeuft schon ein Liedfilter.
     fern: Handy-Bedienung (fernbedienung.Fernbedienung) oder None."""
@@ -272,7 +285,8 @@ def starte_panel(port: int, warten_s: float = 10, fern=None) -> Panel | None:
                 from liedfilter import autostart_eingerichtet
                 self._antwort(200, json.dumps({
                     "felder": einstellungen_schreiben.lesen(list(panel.ablauf.kameras) if panel.ablauf else []),
-                    "autostart": autostart_eingerichtet(), "ordner": str(SEITE.parent)}, ensure_ascii=False).encode())
+                    "autostart": autostart_eingerichtet(), "ordner": str(SEITE.parent),
+                    "update": _update_stand()}, ensure_ascii=False).encode())
             elif pfad == "/ton/status":
                 stand = panel.mischer.schnappschuss() if panel.mischer else {"laedt": True}
                 if panel.ablauf is not None and not stand.get("laedt"):
@@ -433,6 +447,12 @@ def starte_panel(port: int, warten_s: float = 10, fern=None) -> Panel | None:
                     einstellungen_schreiben.setzen(str(befehl.get("name", "")), befehl.get("wert"), panel.ablauf, panel.einst)
                 except (ValueError, OSError) as fehler:
                     self._antwort(400, json.dumps({"fehler": str(fehler)}, ensure_ascii=False).encode())
+                    return
+            elif aktion == "prog_zurueck":  # letztes Update zuruecknehmen; neu startet das Programmfenster
+                import aktualisieren
+                text = aktualisieren.zurueck()
+                if text:
+                    self._antwort(400, json.dumps({"fehler": text}, ensure_ascii=False).encode())
                     return
             elif aktion == "prog_protokoll":
                 if panel.einst is not None and panel.einst.protokoll:

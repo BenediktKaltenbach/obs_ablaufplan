@@ -52,6 +52,17 @@ def main() -> None:
     mit_obs = "--mit-obs" in sys.argv and not autostart_eingerichtet()
     e = lade_einstellungen(argumente[0] if argumente else None)
     protokoll_einrichten(e.protokoll)
+    # Neueste Commits holen (Nutzer, 02.01.2027), nur am Regie-Rechner und nie kurz vor/in einem Gottesdienst
+    try:
+        import aktualisieren
+        darf = bool(e.aktualisieren.get("von_selbst", True)) and autostart_eingerichtet() \
+            and aktualisieren.NACH_UPDATE not in sys.argv
+        if aktualisieren.beim_start(e, darf):
+            log.info("UPDATE: neuer Stand - Regie-Plugin startet neu")
+            aktualisieren.neu_starten()
+            return
+    except Exception as fehler:  # nie am Update scheitern
+        log.warning("UPDATE: %s", fehler)
     try:
         _lauf(e, mit_obs)
     except Exception:  # ohne Konsole sonst unsichtbar
@@ -109,6 +120,13 @@ def _lauf(e, mit_obs: bool) -> None:
     # Ablauf-Dock: sofort bedienbar, Lieder werden zugeordnet, sobald die Bibliothek geladen ist
     ablauf = Ablauf(e.ablauf_ordner, e.ablauf_stand, e.ablauf)
     ablauf.eigenstaendig = not mit_obs
+    try:  # Ergebnis des Updates beim Start (aktualisieren.py) einmal im Dock zeigen
+        import aktualisieren
+        m = aktualisieren.meldung()
+        if m:
+            ablauf._melden(m["text"], fehler=m["fehler"])
+    except Exception as fehler:
+        log.info("UPDATE: Meldung: %s", fehler)
     if panel:
         panel.ablauf = ablauf
         try:  # Live-Bild fuers Handy (eigene Verbindung, nur solange jemand hinschaut)
@@ -132,7 +150,8 @@ def _lauf(e, mit_obs: bool) -> None:
         from mikros import Mikros
         from mischpult import Mischpult
         from ablauf import MIKRO_KATEGORIEN
-        mikros = Mikros(Path(__file__).with_name("mischpult.json"), Mischpult(e.mischpult.get("name", "01V96")),
+        from hilfen import mischpult_datei
+        mikros = Mikros(mischpult_datei(Path(__file__).parent), Mischpult(e.mischpult.get("name", "01V96")),
                         MIKRO_KATEGORIEN)
         mikros.start()
         ablauf.mikros = mikros

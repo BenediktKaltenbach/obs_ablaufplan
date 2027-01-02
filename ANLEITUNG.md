@@ -522,7 +522,7 @@ gerade dran ist, darunter die nächsten.
     Kanal anders steht als die Kategorie verlangt.
 - Den Zustand kennt der Liedfilter, sobald die ON-Taste einmal gedrückt oder geschaltet wurde.
   Davor steht „?“, und es gibt dafür keine Warnung.
-- Gespeichert in `mischpult.json` (im Git-Repo, gilt für das Pult der Kirche). Abschalten:
+- Gespeichert in `mischpult.lokal.json` (je Rechner, nicht im Repo; `mischpult.json` ist die Vorlage). Abschalten:
   `[mischpult] aktiv = false`.
 - Zum Mitlesen ohne OBS: `.\.venv\Scripts\python.exe mischpult.py 60`. Das geht nur, solange der
   Liedfilter das Pult nicht selbst geöffnet hat.

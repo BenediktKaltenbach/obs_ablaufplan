@@ -26,7 +26,7 @@
   Szenenwechsel.
 - Verbindung: wird alle 2 s geprueft; der Grund, warum keine Verbindung besteht (Kabel, Treiber,
   belegt ...), steht im Dock (mischpult.diagnose_text).
-- Gespeichert in mischpult.json (im Git-Repo: gilt fuer das Pult der Kirche, nicht je Rechner).
+- Gespeichert in mischpult.lokal.json (je Rechner, nicht im Repo; mischpult.json ist die Vorlage, hilfen.mischpult_datei).
 
 AM ECHTEN PULT NOCH ZU PRUEFEN (Stand 21.12.2026, KIRCHENRECHNER_TODO.md Abschnitt 5):
 Program-Change-Nummer <-> Szene (mischpult.szene_aus_programm),
