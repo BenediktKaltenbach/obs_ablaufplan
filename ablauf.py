@@ -125,6 +125,8 @@ PRUEF_ABSTAND_S = 20  # so oft wird der SongBeamer-Ablaufplan neu geprueft
 KAMERA_FRIST_S = 5     # aeltere Umschaltwuensche (OBS war weg) verfallen
 VORSCHAU_NACH_S = 2.0  # Vorschau erst nach der Ueberblendung setzen (OBS tauscht sonst evtl. zurueck)
 GODI_VORLAUF_MIN = 10  # „Nur Godi“: Kanaele, die ab so vielen Minuten vor Beginn an waren, gehoeren dazu
+HEUTE_PRUEFEN_S = 60  # so oft wird nachgesehen, ob der heutige Ablauf von selbst geladen werden kann
+HEUTE_ALTER_TAGE = 120  # aeltere Ablauf-Dateien werden dafuer nicht geoeffnet
 GOTTESDIENST_DAUER_H = 6  # so lange nach der Startzeit gilt der Tag des Ablaufs noch als "heute" (ueber Mitternacht)
 HOTKEY_FRIST_S = 5     # aeltere Tastendruecke (Liedfilter war nicht verbunden) verfallen
 
@@ -279,6 +281,8 @@ class Ablauf:
         self.film_szene: str = e.get("film_szene", "Film")
         self._video_laeuft = False
         self._anfang_fuer = ""  # fuer welchen Ablauf (Datei/Datum/Zeit) die Anfangsszene schon kam
+        self._von_hand_am = ""  # Tag, an dem zuletzt jemand einen Ablauf selbst geladen hat
+        self._datum_cache: dict[str, tuple[float, str | None]] = {}  # Pfad -> (mtime, Datum der Datei)
         # So viele Sekunden nach der Schluss-Szene Stream (und Aufnahme) beenden; 0 = nie.
         # Die YouTube-Uebertragung endet mit, wenn sie mit "Automatisches Beenden" angelegt ist.
         self.stream_beenden_nach_s: float = float(e.get("stream_beenden_nach_s", 20))
@@ -974,6 +978,69 @@ class Ablauf:
         self.index_bauen(nur_wenn_alt=True)
 
     # --- Kategorien bearbeiten ----------------------------------------------------
+        if not getattr(self, "_heute_faden", None):
+            self._heute_faden = threading.Thread(target=self._heute_schleife, name="heute-laden", daemon=True)
+            self._heute_faden.start()
+
+    # --- Heutigen Ablauf von selbst laden (Nutzer, 02.01.2027) --------------------------------------------
+    def _heute_schleife(self) -> None:
+        while True:
+            try:
+                self.heute_laden()
+            except Exception as fehler:  # nie den Faden verlieren
+                log.warning("ABLAUF: heutigen Ablauf nicht geprueft: %s", fehler)
+            time.sleep(HEUTE_PRUEFEN_S)
+
+    def _datei_datum(self, pfad: Path) -> str | None:
+        """Datum eines Ablaufs wie beim Laden (aus dem Text, sonst aus dem Dateinamen), je Datei gemerkt."""
+        try:
+            zeit = pfad.stat().st_mtime
+        except OSError:
+            return None
+        alt = self._datum_cache.get(str(pfad))
+        if alt and alt[0] == zeit:
+            return alt[1]
+        datum = None
+        if time.time() - zeit < HEUTE_ALTER_TAGE * 86400:
+            try:
+                zeilen = lese_zeilen(pfad)
+                datum = datum_finden(zeilen[:1]) or datum_finden(zeilen)
+            except Exception:  # in Word offen, kaputt, ...: dann nur der Name
+                datum = None
+        import liederindex
+        datum = datum or liederindex.datum_aus_name(pfad.name)
+        self._datum_cache[str(pfad)] = (zeit, datum)
+        return datum
+
+    def heute_ablaeufe(self) -> list[str]:
+        """Ablaeufe mit dem heutigen Datum (Namen wie in dateien())."""
+        heute = datetime.date.today().isoformat()
+        haupt = self.ordner.resolve() if self.ordner.is_dir() else None
+        return [p.name if haupt and p.parent.resolve() == haupt else str(p)
+                for p in self._ablauf_pfade() if self._datei_datum(p) == heute]
+
+    def heute_laden(self) -> bool:
+        """Gibt es heute genau einen Ablauf und ist noch keiner von heute geladen, diesen laden (mit der
+        gespeicherten Liste, wie "Ablauf laden"). Nie mitten im Gottesdienst, nie nachdem heute jemand selbst
+        einen Ablauf geladen hat, nie ein Ablauf ohne Datum, den jemand geladen hat."""
+        heute = datetime.date.today().isoformat()
+        with self.lock:
+            if self._von_hand_am == heute:
+                return False
+            if self.punkte and (not self.datum or self.datum == self._heute()):
+                return False  # schon der von heute (auch nach Mitternacht noch), oder ohne Datum bewusst gewaehlt
+        kandidaten = self.heute_ablaeufe()
+        if len(kandidaten) != 1:
+            return False
+        name = kandidaten[0]
+        log.info("ABLAUF: einziger Ablauf von heute wird von selbst geladen: %s", name)
+        self.laden(name)
+        with self.lock:
+            ok = self.datum == heute
+        if ok:
+            self._melden(f"Heutigen Ablauf geladen: {self.ueberschrift or Path(name).stem}")
+        return ok
+
     def kategorie_namen(self) -> dict[str, str]:
         return {k["key"]: k["label"] for k in self.kategorien}
 
@@ -2971,6 +3038,7 @@ class Ablauf:
                 self._geaendert(speichern=False)
                 return
             if aktion == "ablauf_laden":
+                self._von_hand_am = datetime.date.today().isoformat()  # heute nicht mehr von selbst tauschen
                 self.laden(str(b.get("datei", "")))
                 return
             if aktion == "ablauf_text_laden":  # gescannter (und im Dock geprüfter) Ablauf
@@ -4230,7 +4298,7 @@ class Ablauf:
                  "schon_geladen": self._schon_geladen,
                  "nah": self.nah, "nah_szenen": self.nah_szenen,
                  "stream_start_fuer": self._stream_start_fuer, "stream_start_aus_fuer": self._stream_start_aus_fuer,
-                 "anfang_fuer": self._anfang_fuer,
+                 "anfang_fuer": self._anfang_fuer, "von_hand_am": self._von_hand_am,
                  "ordner": str(self.ordner) if self.ordner_aus_dock else "",
                  "optionen": self.optionen, "optionen_weg": sorted(self._optionen_weg), "kanal_namen": self.kanal_namen,
                  "waren_an": self.waren_an,
@@ -4408,6 +4476,7 @@ class Ablauf:
         self._stream_start_fuer = d.get("stream_start_fuer", "")
         self._stream_start_aus_fuer = d.get("stream_start_aus_fuer", "")
         self._anfang_fuer = str(d.get("anfang_fuer", ""))
+        self._von_hand_am = str(d.get("von_hand_am", ""))
         if d.get("ordner"):  # im Dock gewaehlter Ordner geht vor einstellungen.toml
             self.ordner = Path(d["ordner"])
             self.ordner_aus_dock = True

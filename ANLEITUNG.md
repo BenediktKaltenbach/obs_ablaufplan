@@ -210,6 +210,10 @@ gerade dran ist, darunter die nächsten.
     `OneDrive …\Abläufe als doxc`, eingetragen in `einstellungen.lokal.toml`),
   - dazu aus dem SongBeamer-Ordner (dort liegen die `.col`) Dateien wie `261220.docx` oder
     `261220PoCo.docx` (Name beginnt mit JJMMTT). Weitere Ordner: `[ablauf] weitere_ordner`.
+  - **Von selbst:** Gibt es für heute genau einen Ablauf (Datum in der ersten Zeile oder JJMMTT im
+    Namen) und ist noch keiner von heute geladen, lädt das Plugin ihn beim Start und beim Tageswechsel
+    selbst, mit der gespeicherten Liste, und meldet „Heutigen Ablauf geladen“. Bei zwei oder mehr
+    bleibt es bei der Auswahl. Hat heute schon jemand selbst einen Ablauf geladen, tauscht es nichts.
   - Ist der geladene Ablauf von einem vergangenen Tag, steht oben ein roter Hinweis, und
     „Ablauf laden“ ist gleich aufgeklappt, mit der neuesten Datei vorgewählt. Das sieht man
     also schon beim Öffnen von OBS.
