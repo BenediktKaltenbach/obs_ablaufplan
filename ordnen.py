@@ -10,6 +10,8 @@ Nur was sicher kein Punkt ist, wird einklappbarer Text am Punkt davor:
   - Ausformulierter Text: eine sehr lange Zeile oder mindestens BLOCK ganze Saetze hintereinander.
   - Anhang: Nach Segen UND Nachspiel wiederholt die naechste Zeile einen frueheren Punkt
     ("Eingangsgebet"): ab da stehen die Texte zu den Punkten.
+  - Ende: Nach dem letzten Nachspiel (mit Segen davor) ist der Gottesdienst zu Ende, der Rest sind Notizen
+    (Nutzer, 02.01.2027). Sie haengen am Nachspiel; nur Liedzeilen bleiben auch dort Punkte.
 Nie Text wird eine Zeile, die mit einem Programmwort ("Segen ...") oder einer Liednummer anfaengt
 (ausser im Anhang). Die KI stuft nichts herunter, sie macht hoechstens Text wieder zum Punkt.
 """
@@ -110,6 +112,10 @@ def ist_satz(text: str) -> bool:
         re.search(r"([.!?;,]|\bamen)[\s\"“”«»']*$", t, re.I) or t[:1].islower())
 
 
+def ist_nachspiel(text: str) -> bool:
+    return "nachspiel" in normalisiere(text)
+
+
 def ordnen(eintraege: list[dict], ende_muster: list[str] | None = None) -> tuple[list[str], dict[int, list[str]]]:
     """eintraege: [{"text", "ebene", "tiefe", "liste"}] (nur text noetig), erster = Ueberschrift.
     -> (Zeilen: Ueberschrift + Punkte, {Index in Zeilen: Textzeilen dazu})."""
@@ -121,6 +127,7 @@ def ordnen(eintraege: list[dict], ende_muster: list[str] | None = None) -> tuple
     text: dict[int, list[str]] = {}
     ziel: int | None = None      # im Anhang: wohin der Text gerade gehoert (Index in zeilen)
     nach_ende = False            # Zeile davor war das Nachspiel nach dem Segen
+    schluss: int | None = None   # das letzte Nachspiel (Index in zeilen)
     im_abendmahl = False
 
     block = [ist_satz(e["text"]) for e in rest]
@@ -145,6 +152,8 @@ def ordnen(eintraege: list[dict], ende_muster: list[str] | None = None) -> tuple
         if alt is not None:                      # Ueberschrift im Anhang: Texte danach gehoeren dorthin
             ziel, nach_ende = alt, False
             continue
+        if nach_ende and ziel is None and schluss is not None and not ist_nachspiel(t):
+            ziel = schluss                       # Gottesdienst zu Ende: Notizen ans Nachspiel
         if ziel is not None and not LIEDZEILE_RE.search(t):
             text.setdefault(ziel, []).append(t)
             continue
@@ -157,4 +166,8 @@ def ordnen(eintraege: list[dict], ende_muster: list[str] | None = None) -> tuple
         if ebene == 0:
             im_abendmahl = any(w in _n(t) for w in ABENDMAHL_WOERTER)
         nach_ende = any(passt(t, m) for m in muster) and any("segen" in _n(z) for z in zeilen[1:-1])
+        # wirklich das Ende? Nicht, wenn noch ein Nachspiel oder Segen kommt (Taufsegen, Blaesernachspiel mittendrin)
+        spaeter = [_n(x["text"]) for x in rest[nr + 1:]]
+        schluss = len(zeilen) - 1 if nach_ende and ist_nachspiel(t) and not any(
+            "nachspiel" in s or s.startswith(" segen") for s in spaeter) else None
     return zeilen, text

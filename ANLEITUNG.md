@@ -180,6 +180,8 @@ gerade dran ist, darunter die nächsten.
   - ausformulierter Text: eine sehr lange Zeile oder mindestens drei ganze Sätze hintereinander,
   - ein Anhang: Nach Segen und **Nachspiel** (`[ablauf] ende_stichworte`) wiederholt die nächste Zeile einen
     früheren Punkt, z. B. „Eingangsgebet“. Die Texte danach kommen zu diesen Punkten.
+  - alles nach dem letzten **Nachspiel** (mit Segen davor): Dort ist der Gottesdienst zu Ende, der Rest sind Notizen
+    und hängt als Text am Nachspiel. Nur Liedzeilen („Lied 44,1-3“) bleiben auch dort Punkte.
   **→ Punkt** neben einer Textzeile macht sie doch zu einem eigenen Punkt.
   Ein Ablauf, der gerade in Word offen ist, lässt sich trotzdem laden.
 - **Ablauf-Datei in Word geändert:** Das Plugin merkt es nach dem Speichern in wenigen Sekunden (über OneDrive,

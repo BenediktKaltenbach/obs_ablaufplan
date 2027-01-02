@@ -53,7 +53,18 @@ def main() -> None:
     pruefe(t.get(1) == ["Gott, immer und überall bist Du da. Du machst dich klein.", "Notiz für die Technik"],
            f"Gebetstext beim Eingangsgebet {t}")
     z, t = ordnen.ordnen(e("GD", "Segen", "Nachspiel", "Kirchenkaffee im Foyer"))
-    pruefe(z[-1] == "Kirchenkaffee im Foyer" and not t, "kein Anhang: bleibt ein Punkt")
+    pruefe(z[-1] == "Nachspiel" and t == {2: ["Kirchenkaffee im Foyer"]}, "nach dem Nachspiel ist Schluss: Notiz am Nachspiel")
+    z, t = ordnen.ordnen(e("GD", "Predigt", "Segen", "Nachspiel", "Technik: Beamer aus", "Gebet vorbereiten", "Predigt", "Text dazu"))
+    pruefe(z == ["GD", "Predigt", "Segen", "Nachspiel"] and t == {3: ["Technik: Beamer aus", "Gebet vorbereiten"], 1: ["Text dazu"]},
+           f"Notizen ans Nachspiel, danach der Anhang zum gleichnamigen Punkt {t}")
+    z, t = ordnen.ordnen(e("GD", "Segen", "Orgelnachspiel", "Posaunennachspiel", "Notiz", "Lied 44,1-3"))
+    pruefe(z[1:] == ["Segen", "Orgelnachspiel", "Posaunennachspiel", "Lied 44,1-3"] and t == {3: ["Notiz"]},
+           f"zweites Nachspiel und Liedzeile bleiben Punkte {z}")
+    taufe = ["Taufe", "Segen für das Kind", "Bläsernachspiel", "Predigt", "Gebet", "Segen", "Orgelnachspiel"]
+    z, t = ordnen.ordnen(e("GD", *taufe, "Stühle stellen"))
+    pruefe(z[1:] == taufe and t == {7: ["Stühle stellen"]}, "Taufsegen mit Nachspiel mittendrin beendet nichts")
+    z, t = ordnen.ordnen(e("GD", "Segen", "Ausgangslied", "Kirchenkaffee"))
+    pruefe(z[1:] == ["Segen", "Ausgangslied", "Kirchenkaffee"], "ohne Nachspiel bleibt alles ein Punkt")
     mitten = ["Lied 11,1-5", "Bläsernachspiel", "Gedanken", "Lied 11,6", "Vaterunser", "Segen", "Nachspiel"]
     z, t = ordnen.ordnen(e("GD", *mitten))
     pruefe(z[1:] == mitten and not t, "Bläsernachspiel mitten im Gottesdienst: danach geht nichts verloren")

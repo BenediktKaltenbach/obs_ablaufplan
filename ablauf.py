@@ -1754,13 +1754,15 @@ class Ablauf:
         ein Interview verschwunden). Umgekehrt prueft sie den Text unter den Punkten: Was doch ein
         Programmpunkt ist, wird einer."""
         import ki
+        import ordnen
         with self.lock:
             if nr != self.nr:
                 return
             texte = list(dict.fromkeys(p["text"] for p in self._ki_offene()))
             ueberschrift = self.ueberschrift
+            # was hinter dem Nachspiel stand, sind Notizen (Nutzer, 02.01.2027): nie wieder Punkte daraus machen
             paare = list(dict.fromkeys((p["text"], z) for p in self.punkte for z in p.get("notiz") or []
-                                       if len(z.split()) <= KI_TEXT_WORTE))
+                                       if len(z.split()) <= KI_TEXT_WORTE and not ordnen.ist_nachspiel(p["text"])))
         if not texte and not paare:
             return
         cache = self._ki_cache()
@@ -1839,6 +1841,7 @@ class Ablauf:
         self._liste_speichern()
 
     def _ki_anwenden(self, nr: int, cache: dict) -> None:
+        import ordnen
         with self.lock:
             if nr != self.nr:
                 return
@@ -1857,7 +1860,7 @@ class Ablauf:
                     eingeordnet += 1
             if not gestartet:  # nie mitten im Gottesdienst Punkte dazu
                 for p in list(self.punkte):
-                    for z in reversed(list(p.get("notiz") or [])):
+                    for z in [] if ordnen.ist_nachspiel(p["text"]) else reversed(list(p.get("notiz") or [])):
                         x = cache.get(_ki_schluessel(p["text"], z))
                         if isinstance(x, dict) and x.get("punkt") is True and z not in self._geloescht:
                             neue += self._text_zu_punkt(next(j for j, q in enumerate(self.punkte) if q is p), z)
