@@ -125,6 +125,8 @@ PRUEF_ABSTAND_S = 20  # so oft wird der SongBeamer-Ablaufplan neu geprueft
 KAMERA_FRIST_S = 5     # aeltere Umschaltwuensche (OBS war weg) verfallen
 VORSCHAU_NACH_S = 2.0  # Vorschau erst nach der Ueberblendung setzen (OBS tauscht sonst evtl. zurueck)
 GODI_VORLAUF_MIN = 10  # „Nur Godi“: Kanaele, die ab so vielen Minuten vor Beginn an waren, gehoeren dazu
+DATEI_PRUEFEN_S = 5  # so oft wird nachgesehen, ob die geladene Ablauf-Datei geaendert wurde
+DATEI_RUHE_S = 2     # so lange muss sie danach in Ruhe sein (Word und OneDrive schreiben in Schritten)
 KI_TEXT_WORTE = 14  # laengere Zeilen unter einem Punkt legt das Plugin der KI nicht vor (sicher Text)
 HEUTE_PRUEFEN_S = 60  # so oft wird nachgesehen, ob der heutige Ablauf von selbst geladen werden kann
 HEUTE_ALTER_TAGE = 120  # aeltere Ablauf-Dateien werden dafuer nicht geoeffnet
@@ -185,6 +187,19 @@ def datum_finden(zeilen: list[str]) -> str | None:
             except ValueError:
                 continue
     return None
+
+
+def _datei_stand(zeilen: list[str], texte: dict[int, list[str]]) -> dict:
+    return {"zeilen": list(zeilen), "texte": {str(k): list(v) for k, v in texte.items() if v}}
+
+
+def _laengste_folge(werte: list[int]) -> list[int]:
+    """Laengste aufsteigende Teilfolge: diese Zeilen stehen noch in der alten Reihenfolge."""
+    beste: list[list[int]] = []
+    for w in werte:
+        davor = max((f for f in beste if f[-1] < w), key=len, default=[])
+        beste.append(davor + [w])
+    return max(beste, key=len, default=[])
 
 
 def _ki_schluessel(*teile: str) -> str:
@@ -442,6 +457,10 @@ class Ablauf:
         # liefert einen frischen Abgleich (Liedbibliothek neu gelesen) - gesetzt von liedfilter.py
         self.bibliothek_laden = None
         self._geloescht: set[str] = set()
+        # Inhalt der Ablauf-Datei beim letzten Lesen (Vergleich bei Aenderungen), Aenderungsdatum, offene Aenderung
+        self._datei_zeilen: dict | None = None
+        self._datei_zeit = 0.0
+        self._datei_neu: dict | None = None
         self._quittiert_global: set[str] = set()  # weggeklickte allgemeine Hinweise der Pruefung
         self.mikros = None  # mikros.Mikros: Pult-Kanaele je Kategorie (optional)
         self.ton = None  # ton.TonWaechter: Uebersteuerung im Stream-Ton (optional)
@@ -987,6 +1006,181 @@ class Ablauf:
         if not getattr(self, "_heute_faden", None):
             self._heute_faden = threading.Thread(target=self._heute_schleife, name="heute-laden", daemon=True)
             self._heute_faden.start()
+            threading.Thread(target=self._datei_schleife, name="ablauf-datei", daemon=True).start()
+
+    # --- Ablauf-Datei in Word geaendert (Nutzer, 02.01.2027) ------------------------------------------------
+    def _datei_schleife(self) -> None:
+        while True:
+            time.sleep(DATEI_PRUEFEN_S)
+            try:
+                self.datei_pruefen()
+            except Exception as fehler:  # nie den Faden verlieren
+                log.warning("ABLAUF: Ablauf-Datei nicht geprueft: %s", fehler)
+
+    def _datei_pfad(self) -> Path | None:
+        """Die Datei des geladenen Ablaufs, None ohne Datei (Scan, gemerkte Liste)."""
+        name = self.datei
+        if not name:
+            return None
+        pfad = Path(name) if Path(name).is_absolute() else self.ordner / name
+        return pfad if pfad.is_file() else None
+
+    def _laeuft_gerade(self) -> bool:
+        """Mitten im Gottesdienst (unter Sperre): dann aendert sich die Liste nur auf Knopfdruck."""
+        return self.aktuell is not None and not self.punkte[self.aktuell].get("anfang") \
+            and not all(p["erledigt"] for p in self.punkte) and (not self.datum or self.datum == self._heute())
+
+    def datei_pruefen(self) -> bool:
+        """Hat sich die Datei des geladenen Ablaufs geaendert? Vorher gleich uebernehmen, im Gottesdienst nur
+        im Dock anzeigen. True = etwas getan."""
+        with self.lock:
+            pfad, nr, alt = self._datei_pfad(), self.nr, self._datei_zeilen
+            zeit_alt = self._datei_zeit
+        if pfad is None:
+            return False
+        try:
+            zeit = pfad.stat().st_mtime
+            if zeit == zeit_alt or time.time() - zeit < DATEI_RUHE_S:  # gerade erst gespeichert: noch kurz warten
+                return False
+            zeilen, texte = self._zeilen_ordnen(pfad)
+        except (OSError, zipfile.BadZipFile, ElementTree.ParseError, KeyError):
+            return False  # Word/OneDrive schreibt gerade: beim naechsten Mal
+        if len(zeilen) < 2:
+            return False
+        stand = _datei_stand(zeilen, texte)
+        with self.lock:
+            if nr != self.nr:
+                return False
+            self._datei_zeit = zeit
+            if not alt or stand == alt:  # noch kein Vergleich moeglich (aelterer Stand) oder Inhalt gleich
+                self._datei_zeilen, self._datei_neu = stand, None
+                self._speichern()
+                return False
+            if self._laeuft_gerade():
+                self._datei_neu = {"zeilen": zeilen, "texte": texte, **self._datei_unterschied(alt["zeilen"], zeilen)}
+                log.info("ABLAUF: Ablauf-Datei waehrend des Gottesdiensts geaendert - nur angezeigt")
+                self._geaendert(speichern=False)
+                return True
+        self._datei_uebernehmen(nr, zeilen, texte)
+        return True
+
+    @staticmethod
+    def _datei_unterschied(alt: list[str], neu: list[str]) -> dict:
+        """Fuer die Anzeige: {"neu": [...], "weg": [...], "anders": [[alt, neu], ...]} (ohne Ueberschrift)."""
+        import dateivergleich
+        a, n = alt[1:], neu[1:]
+        paare = dateivergleich.vergleichen(a, n)
+        return {"neu": [z for k, z in enumerate(n) if k not in paare],
+                "weg": [z for k, z in enumerate(a) if k not in paare.values()],
+                "anders": [[a[v], n[k]] for k, v in sorted(paare.items()) if a[v] != n[k]]}
+
+    def _umformuliert(self, p: dict, neu: str) -> None:
+        """Zeile hat einen neuen Text: Einstellungen bleiben, das Lied nur, wenn es noch dasselbe ist."""
+        import dateivergleich
+        lied, strophen = dateivergleich.gleiches_lied(p["text"], neu)
+        p["text"] = neu
+        if not lied:
+            for k in ("lied", "lied_hand", "fragen_weg", "sb", "vorschlag"):
+                p.pop(k, None)
+        if not strophen:
+            p.pop("folge", None)
+            p["fragen_weg"] = [x for x in p.get("fragen_weg") or [] if x != "strophen"]
+        p.pop("quittiert", None)
+        p.pop("ki_kein_punkt", None)
+
+    def _datei_uebernehmen(self, nr: int, zeilen: list[str], texte: dict[int, list[str]]) -> None:
+        """Geaenderte Datei in die laufende Liste einarbeiten: Reihenfolge und Einstellungen aus dem Dock bleiben."""
+        import dateivergleich
+        with self.lock:
+            if nr != self.nr or not self._datei_zeilen:
+                return
+            alt, neu = self._datei_zeilen["zeilen"][1:], zeilen[1:]
+            paare = dateivergleich.vergleichen(alt, neu)
+            u = self._datei_unterschied(self._datei_zeilen["zeilen"], zeilen)
+            vorher, laufend = list(self.punkte), self.punkte[self.aktuell] if self.aktuell is not None else None
+            # alte Zeile -> Punkt in der Liste (None: im Dock geloescht)
+            vergeben: list[dict] = []
+            punkt_alt: list[dict | None] = []
+            for z in alt:
+                p = next((p for p in self.punkte if p["text"] == z and not p.get("eigen") and not p.get("anfang")
+                          and not any(p is q for q in vergeben)), None)
+                punkt_alt.append(p)
+                if p is not None:
+                    vergeben.append(p)
+            for k, p in enumerate(punkt_alt):
+                if p is not None and k not in paare.values() and p is not laufend:
+                    self.punkte.pop(next(j for j, q in enumerate(self.punkte) if q is p))
+            # verschobene Zeilen: alles, was nicht mehr in der Reihenfolge der Datei steht, neu einsetzen
+            folge = [paare[k] for k in sorted(paare)]
+            bleiben, hoechste = set(), _laengste_folge(folge)
+            bleiben.update(hoechste)
+            davor: dict | None = None
+            for k, z in enumerate(neu):
+                a = paare.get(k)
+                p = punkt_alt[a] if a is not None else None
+                if a is not None and p is None and alt[a] == z:
+                    continue  # im Dock geloescht, unveraendert: bleibt weg
+                if p is None:  # neu (oder geloescht und jetzt umformuliert: lieber wieder zeigen)
+                    p = self._punkt_aus_datei(z)
+                    einsetzen = True
+                else:
+                    einsetzen = a not in bleiben and p is not laufend
+                    if einsetzen:
+                        self.punkte.pop(next(j for j, q in enumerate(self.punkte) if q is p))
+                    if p["text"] != z:
+                        self._umformuliert(p, z)
+                        frisch = self._punkt_aus_datei(z)
+                        p["titel"] = frisch["titel"]
+                        if not p.get("kategorie_hand"):
+                            p["kategorie"] = frisch["kategorie"]
+                            for m in ("kategorie_ki", "kategorie_gelernt"):
+                                p.pop(m, None)
+                            if frisch.get("kategorie_gelernt"):
+                                p["kategorie_gelernt"] = True
+                if einsetzen:
+                    if davor is not None:
+                        pos = next(j for j, q in enumerate(self.punkte) if q is davor) + 1
+                    else:
+                        pos = 1 if self.punkte and self.punkte[0].get("anfang") else 0
+                    self.punkte.insert(pos, p)
+                davor = p
+                eigene = {q["text"] for q in self.punkte if q.get("eigen")}
+                notiz = [t for t in texte.get(k + 1, []) if t not in eigene]
+                if notiz:
+                    p["notiz"] = notiz
+                else:
+                    p.pop("notiz", None)
+            self._geloescht -= set(u["neu"])
+            self._indizes_umrechnen(vorher)
+            self.ueberschrift = zeilen[0]
+            beginn = startzeit_finden(zeilen[:1]) or startzeit_finden(zeilen)
+            if beginn and beginn != self.startzeit and not self._startzeit_von_hand:
+                self.startzeit, self._startzeit_offen = beginn, True
+            self.datum = datum_finden(zeilen[:1]) or datum_finden(zeilen) or self.datum
+            self._datei_zeilen, self._datei_neu = _datei_stand(zeilen, texte), None
+            teile = [f"{len(u[k])} {wort}" for k, wort in (("neu", "neu"), ("anders", "geändert"), ("weg", "entfernt")) if u[k]]
+            self._melden("Ablauf-Datei wurde geändert – übernommen" + (": " + ", ".join(teile) if teile else ""))
+            log.info("ABLAUF: geaenderte Datei uebernommen: neu %s, anders %s, weg %s", u["neu"], u["anders"], u["weg"])
+            self.fragen_offen = True
+            self._pruefung_um = 0.0
+            self._liste_speichern()
+            self._geaendert()
+        threading.Thread(target=self._medien_vorschlagen, args=(nr,), name="medien", daemon=True).start()
+        if self.ki_modell and not self._laeuft_gerade():
+            threading.Thread(target=self._ki_nachpruefen, args=(nr,), name="ki", daemon=True).start()
+        self.pruefung_anstossen()
+
+    def _punkt_aus_datei(self, z: str) -> dict:
+        """Zeile der Ablauf-Datei -> Punkt mit Kategorie (Stichworte, Lied, Gelerntes)."""
+        kat = kategorie_erkennen(z, self.stichworte)
+        titel = self._lieder_zu(z)
+        if not kat and titel:
+            kat = "lied"
+        punkt = {"text": z, "kategorie": kat, "kamera": KAMERA_STANDARD, "erledigt": False, "titel": titel, "medien": []}
+        gelernt = self.lernen.kategorie(z)
+        if gelernt and gelernt != kat and gelernt in self.kategorie_namen():  # Kategorie evtl. geloescht
+            punkt["kategorie"], punkt["kategorie_gelernt"] = gelernt, True
+        return punkt
 
     # --- Heutigen Ablauf von selbst laden (Nutzer, 02.01.2027) --------------------------------------------
     def _heute_schleife(self) -> None:
@@ -1439,20 +1633,13 @@ class Ablauf:
             self.lernen.listen_ordner = self.listen_ordner
             self.lernen.neu_lesen()
             for nr, z in enumerate(zeilen[1:], 1):
-                kat = kategorie_erkennen(z, self.stichworte)
-                titel = self._lieder_zu(z)
-                if not kat and titel:
-                    kat = "lied"
-                punkt = {"text": z, "kategorie": kat, "kamera": KAMERA_STANDARD,
-                         "erledigt": False, "titel": titel, "medien": []}
+                punkt = self._punkt_aus_datei(z)
                 if texte and texte.get(nr):
                     punkt["notiz"] = list(texte[nr])  # Fliesstext/Eingeruecktes dazu
-                gelernt = self.lernen.kategorie(z)
-                if gelernt and gelernt != kat and gelernt in self.kategorie_namen():  # Kategorie evtl. geloescht
-                    punkt["kategorie"], punkt["kategorie_gelernt"] = gelernt, True
                 self.punkte.append(punkt)
             self.aktuell = None
             self._startzeit_offen = self.startzeit is not None
+            self._datei_zeilen, self._datei_neu, self._datei_zeit = _datei_stand(zeilen, texte or {}), None, 0.0
             uebernommen = self._liste_anwenden()
             eigene = {p["text"] for p in self.punkte if p.get("eigen")}  # schon aus dem Text zum Punkt gemacht
             for p in self.punkte:
@@ -3213,6 +3400,13 @@ class Ablauf:
                 for p in self.punkte:
                     p.pop("quittiert", None)
                 self._liste_speichern()
+            elif aktion == "ablauf_datei_neu":  # waehrend des Gottesdiensts geaenderte Datei: uebernehmen oder nicht
+                d, self._datei_neu = self._datei_neu, None
+                if d and b.get("wert") == "nehmen":
+                    self._datei_uebernehmen(self.nr, d["zeilen"], d["texte"])
+                elif d:
+                    self._datei_zeilen = _datei_stand(d["zeilen"], d["texte"])
+                    log.info("ABLAUF: geaenderte Datei nicht uebernommen")
             elif aktion == "ablauf_kein_schritt":  # Zeilen, die die KI fuer keine Schritte haelt
                 self._kein_schritt_befehl(b.get("wert") == "weg")
                 self._pruefung_um = 0.0
@@ -4313,6 +4507,7 @@ class Ablauf:
             index = self._index_holen()
             return {
                 "nr": self.nr, "version": self.version, "datei": self.datei,
+                "datei_neu": ({k: self._datei_neu[k] for k in ("neu", "weg", "anders")} if self._datei_neu else None),
                 "ueberschrift": self.ueberschrift, "startzeit": self.startzeit, "datum": self.datum,
                 "anfang_szene": self.anfang_szene, "schluss_szene": self.schluss_szene,
                 "anfang_ab": self.anfang_ab().strftime("%H:%M") if self.anfang_ab() else None,
@@ -4371,6 +4566,7 @@ class Ablauf:
                  "nah": self.nah, "nah_szenen": self.nah_szenen,
                  "stream_start_fuer": self._stream_start_fuer, "stream_start_aus_fuer": self._stream_start_aus_fuer,
                  "anfang_fuer": self._anfang_fuer, "von_hand_am": self._von_hand_am,
+                 "datei_zeilen": self._datei_zeilen, "datei_zeit": self._datei_zeit,
                  "ordner": str(self.ordner) if self.ordner_aus_dock else "",
                  "optionen": self.optionen, "optionen_weg": sorted(self._optionen_weg), "kanal_namen": self.kanal_namen,
                  "waren_an": self.waren_an,
@@ -4403,7 +4599,7 @@ class Ablauf:
             return
         daten = {"datei": self.datei, "gespeichert": datetime.datetime.now().isoformat(timespec="seconds"),
                  "ueberschrift": self.ueberschrift, "startzeit": self.startzeit, "datum": self.datum,
-                 "startzeit_von_hand": self._startzeit_von_hand,
+                 "startzeit_von_hand": self._startzeit_von_hand, "datei_zeilen": self._datei_zeilen,
                  "geloescht": sorted(self._geloescht), "hinweise_quittiert": sorted(self._quittiert_global),
                  "optionen": self.optionen, "optionen_weg": sorted(self._optionen_weg), "kanal_namen": self.kanal_namen,
                  "waren_an": self.waren_an,
@@ -4451,6 +4647,16 @@ class Ablauf:
         if not d:
             return ""
         self._geloescht = set(d.get("geloescht", []))
+        alt = d.get("datei_zeilen")
+        if isinstance(alt, dict) and isinstance(alt.get("zeilen"), list) and self._datei_zeilen:
+            # seit dem Merken umformulierte Zeilen behalten ihre Einstellungen
+            import dateivergleich
+            a, n = [str(z) for z in alt["zeilen"][1:]], self._datei_zeilen["zeilen"][1:]
+            for k, v in dateivergleich.vergleichen(a, n).items():
+                g = next((g for g in d.get("punkte", []) if isinstance(g, dict) and g.get("text") == a[v]
+                          and not g.get("eigen")), None) if a[v] != n[k] and n[k] not in a else None
+                if g is not None:
+                    self._umformuliert(g, n[k])
         self._quittiert_global = set(d.get("hinweise_quittiert", []))
         if isinstance(d.get("optionen"), dict):
             self.optionen = {k: v for k, v in d["optionen"].items() if k == "headset" and isinstance(v, bool)}
@@ -4549,6 +4755,9 @@ class Ablauf:
         self._stream_start_aus_fuer = d.get("stream_start_aus_fuer", "")
         self._anfang_fuer = str(d.get("anfang_fuer", ""))
         self._von_hand_am = str(d.get("von_hand_am", ""))
+        z = d.get("datei_zeilen")
+        if isinstance(z, dict) and isinstance(z.get("zeilen"), list):
+            self._datei_zeilen, self._datei_zeit = z, float(d.get("datei_zeit") or 0)
         if d.get("ordner"):  # im Dock gewaehlter Ordner geht vor einstellungen.toml
             self.ordner = Path(d["ordner"])
             self.ordner_aus_dock = True

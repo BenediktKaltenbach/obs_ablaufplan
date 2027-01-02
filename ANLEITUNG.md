@@ -182,6 +182,11 @@ gerade dran ist, darunter die nächsten.
     früheren Punkt, z. B. „Eingangsgebet“. Die Texte danach kommen zu diesen Punkten.
   **→ Punkt** neben einer Textzeile macht sie doch zu einem eigenen Punkt.
   Ein Ablauf, der gerade in Word offen ist, lässt sich trotzdem laden.
+- **Ablauf-Datei in Word geändert:** Das Plugin merkt es nach dem Speichern in wenigen Sekunden (über OneDrive,
+  sobald die Datei hier angekommen ist) und übernimmt es von selbst: neue, geänderte, verschobene und entfernte
+  Zeilen. Kameras, Mikros, Lieder, Medien, eigene Punkte und gelöschte Punkte bleiben, wie sie im Dock stehen. Nennt
+  eine geänderte Zeile ein anderes Lied, wird es neu zugeordnet. Läuft der Gottesdienst schon, zeigt das Dock die
+  Änderungen nur an, mit **Übernehmen** und **Nicht übernehmen**.
 - **KI-Nachprüfung:** Die Liste ist sofort da. Für Punkte, zu denen keine Regel eine Kategorie
   fand, fragt das Regie-Plugin danach im Hintergrund die lokale KI (Ollama, `[ablauf] ki_modell`,
   nur auf diesem Rechner; „⏳ KI prüft offene Punkte …“, etwa 30 s). Sie kennt die Kategorien

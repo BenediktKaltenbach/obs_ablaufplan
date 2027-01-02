@@ -29,7 +29,7 @@ log = logging.getLogger("liedfilter")
 HIER = Path(__file__).resolve().parent
 ERGEBNIS = HIER / "aktualisierung.json"
 SPERRE = HIER / "aktualisierung.sperre"
-PRUEF_TESTS = ["test_heute.py", "test_ordnen.py", "test_listen.py", "test_sbplan.py", "test_ablauf.py", "test_handy.py",
+PRUEF_TESTS = ["test_heute.py", "test_ordnen.py", "test_dateiaenderung.py", "test_listen.py", "test_sbplan.py", "test_ablauf.py", "test_handy.py",
                "test_mischer.py"]
 VOR_BEGINN_MIN = 30
 NACH_UPDATE = "--nach-update"  # der Neustart nach einem Update holt nicht gleich noch einmal

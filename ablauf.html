@@ -964,6 +964,13 @@ function zeichnen(s) {
       ${(s.punkte || []).filter(p => (p.warnungen || []).length).map(p => `<div><b>${esc(p.text)}</b>: ${esc(p.warnungen.join("; "))}</div>`).join("")}
       <div class="leise">Weiter funktioniert trotzdem – das sind nur Hinweise. Wird alle 20 s neu geprüft. ${wiederZeigen}</div></details>`;
   else if (weggeklickt) abl += `<div class="leise" style="margin-top:6px">SongBeamer-Plan geprüft – ${wiederZeigen}</div>`;
+  if (s.datei_neu && !HANDY) {  // in Word geändert, während der Gottesdienst läuft
+    const d = s.datei_neu;
+    abl += `<div class="hinweis gelb"><b>Die Ablauf-Datei wurde geändert.</b>
+      ${d.neu.map(t => `<div>neu: ${esc(t)}</div>`).join("")}${d.anders.map(([a, n]) => `<div>geändert: ${esc(a)} → ${esc(n)}</div>`).join("")}${d.weg.map(t => `<div>entfernt: ${esc(t)}</div>`).join("")}
+      <button class="klein ok" id="b-datei-nehmen" title="Einstellungen und laufender Punkt bleiben">Übernehmen</button>
+      <button class="klein" id="b-datei-lassen">Nicht übernehmen</button></div>`;
+  }
   const kein = (s.punkte || []).filter(p => p.kein_schritt);
   if (kein.length && !HANDY) abl += `<div class="hinweis gelb">Die KI hält ${kein.length === 1 ? "diese Zeile" : `diese ${kein.length} Zeilen`} für keinen eigenen Schritt:
       ${kein.map(p => `<div><b>${esc(p.text)}</b></div>`).join("")}
@@ -1323,6 +1330,8 @@ document.addEventListener("click", ev => {
   else if (el.dataset.aktion === "warnung_weg") befehl({ aktion: "ablauf_warnung_weg", index: +el.dataset.i, text: el.dataset.w });
   else if (el.dataset.aktion === "hinweis_weg") befehl({ aktion: "ablauf_hinweis_weg", text: el.dataset.w });
   else if (el.id === "b-speichern") befehl({ aktion: "ablauf_liste_speichern" });
+  else if (el.id === "b-datei-nehmen") befehl({ aktion: "ablauf_datei_neu", wert: "nehmen" });
+  else if (el.id === "b-datei-lassen") befehl({ aktion: "ablauf_datei_neu", wert: "lassen" });
   else if (el.id === "b-kein-weg") zweifach(el, "Wirklich entfernen?", () => befehl({ aktion: "ablauf_kein_schritt", wert: "weg" }));
   else if (el.id === "b-kein-bleibt") befehl({ aktion: "ablauf_kein_schritt", wert: "behalten" });
   else if (el.dataset.aktion === "text_zu_punkt") befehl({ aktion: "ablauf_text_zu_punkt", index: +el.dataset.i, text: el.dataset.w });
