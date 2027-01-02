@@ -125,6 +125,7 @@ PRUEF_ABSTAND_S = 20  # so oft wird der SongBeamer-Ablaufplan neu geprueft
 KAMERA_FRIST_S = 5     # aeltere Umschaltwuensche (OBS war weg) verfallen
 VORSCHAU_NACH_S = 2.0  # Vorschau erst nach der Ueberblendung setzen (OBS tauscht sonst evtl. zurueck)
 GODI_VORLAUF_MIN = 10  # „Nur Godi“: Kanaele, die ab so vielen Minuten vor Beginn an waren, gehoeren dazu
+KI_NACHHOLEN_S = 20  # nach dem Start erst OBS und Liedbibliothek, dann die KI
 DATEI_PRUEFEN_S = 5  # so oft wird nachgesehen, ob die geladene Ablauf-Datei geaendert wurde
 DATEI_RUHE_S = 2     # so lange muss sie danach in Ruhe sein (Word und OneDrive schreiben in Schritten)
 KI_TEXT_WORTE = 14  # laengere Zeilen unter einem Punkt legt das Plugin der KI nicht vor (sicher Text)
@@ -353,6 +354,11 @@ class Ablauf:
         self._nah_vorschau_alt: str | None = None
         self.nah_zustand: dict = {}  # {"szene", "zustand": aktiv|vorschau|aus}
         self.nah_szenen: list[str] = []  # vom Plugin angelegte Szenen (nur die raeumt es auf)
+        # Nahaufnahmen gelten nur bis zum naechsten Neustart des Rechners (Nutzer, 02.01.2027)
+        self._nah_alt: list[str] = []        # Szenen von vor dem Neustart, noch zu loeschen
+        self._nah_basis: dict[str, str] = {}  # geloeschte Nah-Szene -> Kamera dahinter (fuer gespeicherte Listen)
+        import hilfen
+        self._rechner_start = hilfen.anmeldezeit()
         self._schon_geladen: list[str] = []  # Ablauf-Dateien, die hier schon geladen waren (neueste zuerst)
         self.fragen_popup = False            # Fragen als Pop-up ueber dem Dock (erstes Laden)
         self._fragen_cache: tuple | None = None
@@ -1007,6 +1013,18 @@ class Ablauf:
             self._heute_faden = threading.Thread(target=self._heute_schleife, name="heute-laden", daemon=True)
             self._heute_faden.start()
             threading.Thread(target=self._datei_schleife, name="ablauf-datei", daemon=True).start()
+            with self.lock:
+                self._speichern()  # Anmeldezeit festhalten
+            threading.Thread(target=self._ki_nachholen, name="ki", daemon=True).start()
+
+    def _ki_nachholen(self) -> None:
+        """Nach dem Start: Hat ein Neustart die KI-Nachpruefung des geladenen Ablaufs abgebrochen, jetzt nachholen.
+        Schon Geprueftes steht im Zwischenspeicher, dann kostet das nichts."""
+        time.sleep(KI_NACHHOLEN_S)
+        with self.lock:
+            nr, los = self.nr, bool(self.ki_modell and self.punkte and self.aktuell is None and self._ki_erlaubt())
+        if los:
+            self._ki_nachpruefen(nr)
 
     # --- Ablauf-Datei in Word geaendert (Nutzer, 02.01.2027) ------------------------------------------------
     def _datei_schleife(self) -> None:
@@ -3732,6 +3750,7 @@ class Ablauf:
             with self.lock:
                 if ziel not in self.nah_szenen:
                     self.nah_szenen.append(ziel)
+                self._nah_alt = [s for s in self._nah_alt if s != ziel]  # frisch eingestellt: bleibt
                 self.nah[kat] = {"basis": basis, "zoom": zoom, "mx": mx, "my": my, "szene": ziel}
                 self.standard_kameras[kat] = ziel
                 self._szenen_geholt = 0.0
@@ -3770,28 +3789,76 @@ class Ablauf:
             return
 
         def loeschen(obs):
-            geloescht = []
-            for s in weg:
-                try:
-                    obs._anfrage("RemoveScene", {"sceneName": s})
-                    geloescht.append(s)
-                except Exception as fehler:
-                    log.warning("ABLAUF: Szene %s nicht geloescht: %s", s, fehler)
-            e = getattr(obs, "e", None)
-            if e is not None and getattr(e, "szenen", None):
-                e.szenen[:] = [s for s in e.szenen if s not in geloescht]
-            if hasattr(obs, "_finde_szenenelemente"):
-                obs.ziele, obs._eltern, _ = obs._finde_szenenelemente()
+            geloescht = self._nah_szenen_loeschen(obs, weg)
             with self.lock:
-                self.nah_szenen = [s for s in self.nah_szenen if s not in geloescht]
-                self.kameras = [s for s in self.kameras if s not in geloescht]
-                self._szenen_geholt = 0.0
-                log.info("ABLAUF: Nah-Szenen geloescht: %s", geloescht)
                 self._melden(f"In OBS gelöscht: {', '.join(geloescht) or 'nichts'}"
                              + (f" – {', '.join(rest)} bleibt (steht in einem gespeicherten Ablauf)" if rest else ""),
                              fehler=len(geloescht) < len(weg))
                 self._geaendert()
         self._obs_auftraege.append((loeschen, threading.Event(), []))
+
+    def _nah_szenen_loeschen(self, obs, weg: list[str]) -> list[str]:
+        """Im Hauptfaden: Szenen in OBS loeschen. -> was wirklich geloescht ist."""
+        geloescht = []
+        for s in weg:
+            try:
+                obs._anfrage("RemoveScene", {"sceneName": s})
+                geloescht.append(s)
+            except Exception as fehler:
+                log.warning("ABLAUF: Szene %s nicht geloescht: %s", s, fehler)
+        e = getattr(obs, "e", None)
+        if e is not None and getattr(e, "szenen", None):
+            e.szenen[:] = [s for s in e.szenen if s not in geloescht]
+        if hasattr(obs, "_finde_szenenelemente"):
+            obs.ziele, obs._eltern, _ = obs._finde_szenenelemente()
+        with self.lock:
+            self.nah_szenen = [s for s in self.nah_szenen if s not in geloescht]
+            self.kameras = [s for s in self.kameras if s not in geloescht]
+            self._szenen_geholt = 0.0
+            log.info("ABLAUF: Nah-Szenen geloescht: %s", geloescht)
+        return geloescht
+
+    def _nah_neustart_merken(self, letzter: int) -> None:
+        """Beim Laden des Stands: Wurde der Rechner seither neu gestartet, sind die Nahaufnahmen veraltet."""
+        self._rechner_start = self._rechner_start or letzter
+        if letzter and self._rechner_start != letzter:
+            self._nah_alt = list(dict.fromkeys(self._nah_alt + self.nah_szenen + [n["szene"] for n in self.nah.values()
+                                                                                  if n.get("szene")]))
+
+    def _nah_zuruecksetzen(self, obs) -> None:
+        """Nahaufnahmen von vor dem Rechner-Neustart: Kategorien und Punkte zurueck auf die Kamera dahinter, Szenen
+        in OBS loeschen (nur selbst angelegte). Nie mitten im Gottesdienst, beim Stream oder bei Aufnahme."""
+        with self.lock:
+            if (not self._nah_alt or not self.kameras or self._laeuft_gerade() or self._nah_vorschau_alt is not None
+                    or self.sendung.get("stream") is not False or self.sendung.get("aufnahme") is not False):
+                return
+            alt, self._nah_alt = self._nah_alt, []
+            basis = {n["szene"]: n["basis"] for n in self.nah.values() if n.get("szene") in alt}
+            self._nah_basis.update(basis)
+            for kameras in (self.standard_kameras, self.stichwort_kameras):
+                for k, v in kameras.items():
+                    if v in alt:
+                        kameras[k] = basis.get(v) or self._nah_basis.get(v, "")
+            for p in self.punkte:
+                if p.get("kamera") in alt:
+                    p["kamera"] = basis.get(p["kamera"]) or self._nah_basis.get(p["kamera"], KAMERA_STANDARD)
+            self.nah = {k: n for k, n in self.nah.items() if n.get("szene") not in alt}
+            weg = [s for s in self.nah_szenen if s in alt and s in self.kameras]
+            self.nah_szenen = [s for s in self.nah_szenen if s not in alt or s in weg]
+            live = self.live
+        if live in weg:  # OBS startet mit der letzten Szene
+            ziel = basis.get(live) or self._nah_basis.get(live)
+            if ziel:
+                try:
+                    obs._anfrage("SetCurrentProgramScene", {"sceneName": ziel})
+                except Exception as fehler:
+                    log.warning("ABLAUF: %s nicht live: %s", ziel, fehler)
+        self._nah_szenen_loeschen(obs, weg)
+        with self.lock:
+            self._melden("Rechner neu gestartet: Nahaufnahmen zurückgesetzt – im Reiter Kategorien über 🔍 neu einstellen")
+            if self.datei and self.punkte:
+                self._liste_speichern()
+            self._geaendert()
 
     def obs_ausfuehren(self, obs) -> None:
         """Nach jedem Durchlauf des Liedfilters: anstehende Umschaltungen ausfuehren."""
@@ -3800,6 +3867,8 @@ class Ablauf:
         jetzt = time.monotonic()
         if self._nah_vorschau_alt is not None and jetzt > self._nah_ansicht_bis:
             self._nah_vorschau_zurueck(obs)
+        if self._nah_alt:
+            self._nah_zuruecksetzen(obs)
         with self.lock:
             if not self.verbunden:  # frisch verbunden: Startzeit sicherheitshalber neu setzen
                 self.verbunden = True
@@ -4570,6 +4639,7 @@ class Ablauf:
                  "kamera_aufteilung": self.kamera_aufteilung,
                  "schon_geladen": self._schon_geladen,
                  "nah": self.nah, "nah_szenen": self.nah_szenen,
+                 "nah_alt": self._nah_alt, "nah_basis": self._nah_basis, "rechner_start": self._rechner_start,
                  "stream_start_fuer": self._stream_start_fuer, "stream_start_aus_fuer": self._stream_start_aus_fuer,
                  "anfang_fuer": self._anfang_fuer, "von_hand_am": self._von_hand_am,
                  "datei_zeilen": self._datei_zeilen, "datei_zeit": self._datei_zeit,
@@ -4709,7 +4779,10 @@ class Ablauf:
                 p.pop("kategorie_gelernt", None)
             # vom Lernmodus gesetzt (nicht von Hand): gilt das, was jetzt gelernt bzw. erkannt ist
             kat = p["kategorie"] if g.get("kategorie_gelernt") and not g.get("kategorie_hand") else g.get("kategorie", p["kategorie"])
-            neu = {"kategorie": kat, "kamera": g.get("kamera", p["kamera"]),
+            kamera = g.get("kamera", p["kamera"])
+            if kamera in self._nah_basis and kamera not in self.nah_szenen:  # Nahaufnahme gibt es nicht mehr
+                kamera = self._nah_basis[kamera]
+            neu = {"kategorie": kat, "kamera": kamera,
                    "mikros": _mikro_listen(g.get("mikros")),
                    "folge": [str(x) for x in g["folge"]] if isinstance(g.get("folge"), list) and g["folge"] else None,
                    "medien": [{"datei": self._lokal(str(m["datei"])), "vorschlag": bool(m.get("vorschlag"))}
@@ -4752,6 +4825,11 @@ class Ablauf:
             self.nah = {str(k): dict(v) for k, v in d["nah"].items() if isinstance(v, dict) and v.get("basis")}
         if isinstance(d.get("nah_szenen"), list):
             self.nah_szenen = [str(x) for x in d["nah_szenen"]]
+        if isinstance(d.get("nah_alt"), list):
+            self._nah_alt = [str(x) for x in d["nah_alt"]]
+        if isinstance(d.get("nah_basis"), dict):
+            self._nah_basis = {str(k): str(v) for k, v in d["nah_basis"].items()}
+        self._nah_neustart_merken(int(d.get("rechner_start") or 0))
         if isinstance(d.get("schon_geladen"), list):
             self._schon_geladen = [str(x) for x in d["schon_geladen"]][:300]
         if isinstance(d.get("kamera_aufteilung"), dict):

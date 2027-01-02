@@ -56,3 +56,31 @@ def mischpult_datei(hier: Path | str | None = None) -> Path:
     except (OSError, subprocess.SubprocessError):
         pass
     return lokal
+
+
+def anmeldezeit() -> int:
+    """Wann sich der Nutzer an diesem Rechner angemeldet hat (Windows-Zeitstempel in s), 0 = unbekannt. Aendert sich
+    mit jedem Neustart - anders als die Laufzeit von Windows, die nach "Herunterfahren" wegen des Schnellstarts
+    weiterzaehlt. Sperren und Energiesparen aendern sie nicht."""
+    import ctypes
+    from ctypes import wintypes
+
+    class Info(ctypes.Structure):  # WTSINFOW
+        _fields_ = [("State", ctypes.c_int), ("SessionId", wintypes.DWORD), ("zaehler", wintypes.DWORD * 6),
+                    ("station", wintypes.WCHAR * 32), ("domain", wintypes.WCHAR * 17), ("user", wintypes.WCHAR * 21),
+                    ("zeiten", ctypes.c_longlong * 5)]  # Connect, Disconnect, LastInput, Logon, Current
+
+    try:
+        wts = ctypes.WinDLL("wtsapi32", use_last_error=True)
+        puffer, groesse = ctypes.c_void_p(), wintypes.DWORD()
+        if not wts.WTSQuerySessionInformationW(None, wintypes.DWORD(0xFFFFFFFF), 24, ctypes.byref(puffer),
+                                               ctypes.byref(groesse)):
+            return 0
+        try:
+            if groesse.value < ctypes.sizeof(Info):
+                return 0
+            return int(ctypes.cast(puffer, ctypes.POINTER(Info)).contents.zeiten[3] // 10_000_000)
+        finally:
+            wts.WTSFreeMemory(puffer)
+    except (OSError, AttributeError):
+        return 0

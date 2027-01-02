@@ -178,6 +178,68 @@ def main() -> int:
         b = ab.Ablauf(tmp, tmp / "stand.json", {"anfang_szene": ""})
         pruefe(b.nah_szenen == ["Nah Pult", "Nah Predigt"], "angelegte Szenen bleiben gemerkt")
 
+    print("6) Nach einem Neustart des Rechners: alles zurück, Szenen gelöscht")
+    import hilfen
+    echt = hilfen.anmeldezeit
+    pruefe(echt() > 0 and echt() == echt(), "Anmeldezeit lesbar und gleichbleibend")
+    try:
+        with tempfile.TemporaryDirectory() as tmp_:
+            tmp = Path(tmp_)
+            fo = FakeObs()
+            rufe = []
+
+            def anfrage(typ, daten=None):
+                rufe.append((typ, daten))
+                return {} if typ == "SetCurrentProgramScene" else fo(typ, daten)
+            obs = type("O", (), {"_anfrage": staticmethod(anfrage)})()
+
+            def start(zeit):
+                hilfen.anmeldezeit = lambda: zeit
+                x = ab.Ablauf(tmp, tmp / "stand.json", {"anfang_szene": ""})
+                x.listen_ordner = tmp / "listen"
+                x.kameras, x.verbunden = list(fo.szenen), True
+                x.sendung = {"stream": False, "aufnahme": False}
+                return x
+            (tmp / "a.txt").write_text("Gottesdienst 10 Uhr\nVotum\nPredigt\nSegen", encoding="utf-8")
+            a = start(100)
+            a.laden("a.txt")
+            a.befehl({"aktion": "ablauf_nah_setzen", "kategorie": "liturgie", "basis": "Kamera 1", "zoom": 1.4})
+            a._auftraege_abarbeiten(obs)
+            fo.szenen["Nah Fremd"] = []
+            a.punkte[1]["kamera"] = "Nah Liturgie"
+            a._liste_speichern()
+            a._geaendert()
+            a = start(100)
+            a._nah_zuruecksetzen(obs)
+            pruefe("Nah Liturgie" in fo.szenen and "liturgie" in a.nah, "nur das Plugin neu gestartet: bleibt")
+            a = start(200)
+            a.sendung = {"stream": True, "aufnahme": False}
+            a._nah_zuruecksetzen(obs)
+            a.sendung = {"stream": None, "aufnahme": None}
+            a._nah_zuruecksetzen(obs)
+            pruefe("Nah Liturgie" in fo.szenen, "nicht beim Stream und nicht, solange OBS unbekannt ist")
+            a._speichern()
+            a = start(200)
+            a.live = "Nah Liturgie"
+            a._nah_zuruecksetzen(obs)
+            pruefe("Nah Liturgie" not in fo.szenen and "Nah Fremd" in fo.szenen and not a.nah and not a.nah_szenen,
+                   "später nachgeholt: gelöscht, fremde Szene bleibt")
+            pruefe(a.standard_kameras["liturgie"] == "Kamera 1" and a.punkte[1]["kamera"] == "Kamera 1",
+                   "Kategorie und Punkt wieder auf Kamera 1")
+            pruefe(("SetCurrentProgramScene", {"sceneName": "Kamera 1"}) in rufe, "war sie live: erst auf die Kamera dahinter")
+            liste = next((tmp / "listen").glob("*.json"))
+            liste.write_text(liste.read_text(encoding="utf-8").replace('"kamera": "Kamera 1"', '"kamera": "Nah Liturgie"'), encoding="utf-8")
+            a.laden("a.txt")
+            pruefe(a.punkte[1]["kamera"] == "Kamera 1", "gespeicherte Liste mit alter Nahaufnahme: Kamera dahinter")
+            a = start(300)
+            a.befehl({"aktion": "ablauf_nah_setzen", "kategorie": "pult", "basis": "Kamera 1", "zoom": 1.4})
+            a._auftraege_abarbeiten(obs)
+            a.kameras = list(fo.szenen)
+            a._nah_zuruecksetzen(obs)
+            pruefe("Nah Pult" in fo.szenen and a.standard_kameras["pult"] == "Nah Pult", "nach dem Neustart neu eingestellt: bleibt")
+    finally:
+        hilfen.anmeldezeit = echt
+
     print("Alles in Ordnung" if FEHLER == 0 else f"{FEHLER} FEHLER")
     return 1 if FEHLER else 0
 

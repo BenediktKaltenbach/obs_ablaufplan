@@ -388,6 +388,9 @@ gerade dran ist, darunter die nächsten.
   zurück (die Szene bleibt in OBS). Ab etwa 2-facher Hochrechnung warnt das Dock (unscharf).
   Das Bild im Fenster läuft live mit. Ist die Kamera-Szene weder live noch in der Vorschau, legt das
   Plugin sie für die Dauer des Fensters in die Vorschau (nur im Studiomodus) und danach zurück.
+  **Nach jedem Neustart des Rechners** sind die Nahaufnahmen weg und werden neu eingestellt: Die Kategorien zeigen
+  wieder die Kamera dahinter, die Nah-Szenen löscht das Plugin in OBS. Das passiert nie während eines Gottesdienstes,
+  Streams oder einer Aufnahme. Wird nur OBS oder das Plugin neu gestartet, bleiben sie.
   **Aufräumen:** Wird eine vom Plugin angelegte Nah-Szene nirgends mehr gebraucht (keine Kategorie,
   kein Punkt, kein gespeicherter Ablauf, nicht live/Vorschau), steht sie im Reiter Kategorien unter
   „Nicht mehr benutzt“; „🧹 in OBS löschen“ (zweimal klicken) entfernt sie. Von Hand angelegte
